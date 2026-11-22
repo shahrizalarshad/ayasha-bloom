@@ -1,11 +1,18 @@
 import Link from "next/link";
 import { STATUS_COLORS, STATUS_SHORT, formatDate, formatRM, todayMY, type OrderSummary } from "@/lib/orders";
-import { StatusDot } from "./StatusBadge";
+import { StatusBadge, StatusDot } from "./StatusBadge";
 
-type Props = { orders: OrderSummary[]; empty: string; showDate?: boolean };
+type Props = { orders: OrderSummary[]; empty: string; showDate?: boolean; compact?: boolean };
 
-/** Senarai order padat: satu baris setiap order, sesuai untuk telefon. */
-export function OrderTable({ orders, empty, showDate = true }: Props) {
+function owes(o: OrderSummary) {
+  return Number(o.balance) > 0 && !["inquiry", "quotation", "batal"].includes(o.status);
+}
+
+/**
+ * Senarai order. Telefon: satu baris padat setiap order.
+ * Desktop (lg): jadual penuh, kecuali `compact` (untuk panel sempit).
+ */
+export function OrderTable({ orders, empty, showDate = true, compact = false }: Props) {
   if (orders.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">
@@ -14,11 +21,16 @@ export function OrderTable({ orders, empty, showDate = true }: Props) {
     );
   }
   const thisYear = todayMY().slice(0, 4);
+  const shortDate = (d: string) => formatDate(d).replace(` ${thisYear}`, "");
+
   return (
-    <ul className="divide-y divide-line-soft overflow-hidden rounded-2xl border border-line bg-surface">
-      {orders.map((o) => {
-        const owes = Number(o.balance) > 0 && !["inquiry", "quotation", "batal"].includes(o.status);
-        return (
+    <>
+      <ul
+        className={`divide-y divide-line-soft overflow-hidden rounded-2xl border border-line bg-surface ${
+          compact ? "" : "lg:hidden"
+        }`}
+      >
+        {orders.map((o) => (
           <li key={o.id}>
             <Link
               href={`/orders/${o.id}`}
@@ -28,20 +40,62 @@ export function OrderTable({ orders, empty, showDate = true }: Props) {
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[15px] font-semibold">{o.customer_name}</span>
                 <span className="block truncate text-[13px] text-muted">
-                  {showDate && <>{formatDate(o.due_date).replace(` ${thisYear}`, "")} · </>}
+                  {showDate && <>{shortDate(o.due_date)} · </>}
                   {o.order_no} · {o.design}
                 </span>
               </span>
               <span className="shrink-0 text-right">
                 <span className="block text-[15px] font-semibold">{formatRM(o.total)}</span>
-                <span className={`block text-xs ${owes ? "font-medium text-brand" : STATUS_COLORS[o.status].text}`}>
-                  {owes ? `baki ${formatRM(o.balance)}` : STATUS_SHORT[o.status]}
+                <span className={`block text-xs ${owes(o) ? "font-medium text-brand" : STATUS_COLORS[o.status].text}`}>
+                  {owes(o) ? `baki ${formatRM(o.balance)}` : STATUS_SHORT[o.status]}
                 </span>
               </span>
             </Link>
           </li>
-        );
-      })}
-    </ul>
+        ))}
+      </ul>
+
+      {!compact && (
+        <div className="hidden overflow-hidden rounded-2xl border border-line bg-surface lg:block">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-line bg-canvas/60 text-xs font-medium text-muted">
+              <tr>
+                {showDate && <th className="px-5 py-3 font-medium">Tarikh</th>}
+                <th className="px-5 py-3 font-medium">Pelanggan</th>
+                <th className="px-5 py-3 font-medium">Design</th>
+                <th className="px-5 py-3 font-medium">Status</th>
+                <th className="px-5 py-3 text-right font-medium">Jumlah</th>
+                <th className="px-5 py-3 text-right font-medium">Baki</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line-soft">
+              {orders.map((o) => (
+                <tr key={o.id} className="group relative transition hover:bg-canvas">
+                  {showDate && <td className="px-5 py-3.5 whitespace-nowrap text-muted">{shortDate(o.due_date)}</td>}
+                  <td className="px-5 py-3.5">
+                    <Link href={`/orders/${o.id}`} className="font-semibold after:absolute after:inset-0">
+                      {o.customer_name}
+                    </Link>
+                    <div className="text-xs text-muted">{o.order_no}</div>
+                  </td>
+                  <td className="max-w-64 truncate px-5 py-3.5">{o.design}</td>
+                  <td className="px-5 py-3.5">
+                    <StatusBadge status={o.status} short />
+                  </td>
+                  <td className="px-5 py-3.5 text-right font-medium whitespace-nowrap">{formatRM(o.total)}</td>
+                  <td
+                    className={`px-5 py-3.5 text-right whitespace-nowrap ${
+                      owes(o) ? "font-medium text-brand" : "text-faint"
+                    }`}
+                  >
+                    {Number(o.balance) > 0 && o.status !== "batal" ? formatRM(o.balance) : "-"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
   );
 }

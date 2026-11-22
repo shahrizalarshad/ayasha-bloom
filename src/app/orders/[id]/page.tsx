@@ -107,8 +107,8 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <div className="space-y-4 md:col-span-2">
+      <div className="grid gap-4 lg:grid-cols-3 lg:gap-6">
+        <div className="space-y-4 lg:col-span-2">
           <section className="card">
             <h2 className="section-title">Butiran order</h2>
             <dl className="-my-1 divide-y divide-line-soft">

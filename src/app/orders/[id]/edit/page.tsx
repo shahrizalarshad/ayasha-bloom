@@ -13,7 +13,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
   const order = data as OrderSummary;
 
   return (
-    <div className="space-y-4">
+    <div className="max-w-3xl space-y-4">
       <Link href={`/orders/${id}`} className="inline-block text-sm font-medium text-muted hover:text-ink">
         ← Kembali ke {order.order_no}
       </Link>
