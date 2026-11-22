@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useRef } from "react";
 import { PAYMENT_KINDS, PAYMENT_KIND_LABELS, PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from "@/lib/orders";
 import { submitWith } from "@/lib/useFormSubmit";
-import type { FormState } from "@/app/orders/actions";
+import type { FormState } from "@/app/(staf)/orders/actions";
 
 type Props = {
   action: (prev: FormState, formData: FormData) => Promise<FormState>;

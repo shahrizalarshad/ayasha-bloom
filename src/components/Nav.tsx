@@ -27,6 +27,24 @@ function PlusIcon() {
   );
 }
 
+function FlowerIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <circle cx="12" cy="9" r="2.2" />
+      <path d="M12 6.8C12 4.5 13.5 3 15 3.5c1.4.5 1.3 2.6-.8 4.2M14.2 9c2.3 0 3.8 1.5 3.3 3-.5 1.4-2.6 1.3-4.2-.8M12 11.2c0 2.3-1.5 3.8-3 3.3-1.4-.5-1.3-2.6.8-4.2M9.8 9C7.5 9 6 7.5 6.5 6c.5-1.4 2.6-1.3 4.2.8M12 13v8M12 18c-1.5-1.8-3.5-2.3-5-2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function GearIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+    </svg>
+  );
+}
+
 const ITEMS = [
   { href: "/", label: "Hari ini", icon: HomeIcon, match: (p: string) => p === "/" },
   {
@@ -35,7 +53,9 @@ const ITEMS = [
     icon: ListIcon,
     match: (p: string) => p.startsWith("/orders") && p !== "/orders/new",
   },
-  { href: "/orders/new", label: "Order baru", icon: PlusIcon, match: (p: string) => p === "/orders/new" },
+  { href: "/orders/new", label: "Baru", icon: PlusIcon, match: (p: string) => p === "/orders/new" },
+  { href: "/produk", label: "Produk", icon: FlowerIcon, match: (p: string) => p.startsWith("/produk") },
+  { href: "/tetapan", label: "Tetapan", icon: GearIcon, match: (p: string) => p.startsWith("/tetapan") },
 ];
 
 /** Menu tepi untuk skrin besar (desktop). */
@@ -82,7 +102,7 @@ export function BottomNav() {
   const path = usePathname();
   return (
     <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-      <div className="grid grid-cols-3">
+      <div className="grid grid-cols-5">
         {ITEMS.map((item) => {
           const active = item.match(path);
           const Icon = item.icon;

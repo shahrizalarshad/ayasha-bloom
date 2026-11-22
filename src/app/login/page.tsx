@@ -8,7 +8,7 @@ export default function LoginPage() {
   const [state, action, pending] = useActionState<LoginState, FormData>(login, {});
 
   return (
-    <div className="mx-auto mt-12 max-w-sm sm:mt-20">
+    <div className="mx-auto max-w-sm px-4 pt-16 sm:pt-24">
       <div className="mb-8 text-center">
         <h1 className="font-serif text-[40px] leading-none font-semibold text-brand">Ayasha Blooms</h1>
         <p className="eyebrow mt-3">Sistem order · log masuk staf</p>
