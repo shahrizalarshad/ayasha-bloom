@@ -1,33 +1,42 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import type { FormState } from "@/app/(staf)/orders/actions";
+import { useActionState, useEffect, useState } from "react";
+import type { ActionResult } from "@/lib/actionState";
 import { slugify, type Category, type Product } from "@/lib/catalog";
 import { useT } from "@/lib/i18n/client";
 import { submitWith } from "@/lib/useFormSubmit";
 
 type Props = {
-  action: (prev: FormState, formData: FormData) => Promise<FormState>;
+  action: (prev: ActionResult, formData: FormData) => Promise<ActionResult>;
   product?: Product;
   imageUrl?: string | null;
   categories: Category[];
 };
 
 export function ProductForm({ action, product, imageUrl, categories }: Props) {
-  const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
+  const [state, formAction, pending] = useActionState<ActionResult, FormData>(action, {});
   const [name, setName] = useState(product?.name ?? "");
   const [slugTouched, setSlugTouched] = useState(!!product);
   const [slug, setSlug] = useState(product?.slug ?? "");
   const { t } = useT();
   const f = t.productForm;
-  const [preview, setPreview] = useState<string | null>(imageUrl ?? null);
+  const [localPreview, setLocalPreview] = useState<string | null>(null);
+  const [removeExisting, setRemoveExisting] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (localPreview) URL.revokeObjectURL(localPreview);
+    };
+  }, [localPreview]);
+
+  const preview = localPreview ?? (removeExisting ? null : (imageUrl ?? null));
 
   return (
     <form onSubmit={submitWith(formAction)} className="space-y-4">
       <div className="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
         <section className="card space-y-3">
           <h2 className="section-title">{f.image}</h2>
-          <div className="aspect-square overflow-hidden rounded-xl border border-line bg-canvas">
+          <div className="aspect-[4/5] overflow-hidden rounded-xl border border-line bg-canvas">
             {preview ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={preview} alt="" className="size-full object-cover" />
@@ -41,10 +50,27 @@ export function ProductForm({ action, product, imageUrl, categories }: Props) {
             accept="image/jpeg,image/png,image/webp"
             className="file-input"
             onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) setPreview(URL.createObjectURL(f));
+              const file = e.target.files?.[0];
+              if (file) {
+                setLocalPreview(URL.createObjectURL(file));
+                setRemoveExisting(false);
+              } else {
+                setLocalPreview(null);
+              }
             }}
           />
+          {imageUrl && !localPreview && (
+            <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm text-muted">
+              <input
+                type="checkbox"
+                name="remove_image"
+                checked={removeExisting}
+                onChange={(e) => setRemoveExisting(e.target.checked)}
+                className="size-4 accent-brand"
+              />
+              {f.removeImage}
+            </label>
+          )}
           <p className="text-xs text-faint">{f.imageHint}</p>
         </section>
 
@@ -94,7 +120,7 @@ export function ProductForm({ action, product, imageUrl, categories }: Props) {
               />
             </div>
           </div>
-          <label className="flex items-center gap-2.5 text-sm">
+          <label className="flex min-h-10 cursor-pointer items-center gap-2.5 text-sm">
             <input type="checkbox" name="price_from" defaultChecked={product?.price_from} className="size-4 accent-brand" />
             {f.priceFrom}
           </label>
@@ -136,7 +162,7 @@ export function ProductForm({ action, product, imageUrl, categories }: Props) {
               <p className="mt-1 text-xs text-faint">{f.sortHint}</p>
             </div>
           </div>
-          <label className="flex items-center gap-2.5 text-sm font-medium">
+          <label className="flex min-h-10 cursor-pointer items-center gap-2.5 text-sm font-medium">
             <input type="checkbox" name="active" defaultChecked={product?.active ?? true} className="size-4 accent-brand" />
             {f.active}
           </label>
@@ -144,9 +170,11 @@ export function ProductForm({ action, product, imageUrl, categories }: Props) {
       </div>
 
       {state.error && (
-        <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{state.error}</p>
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          {state.error}
+        </p>
       )}
-      <div className="sticky bottom-[calc(3.8rem+env(safe-area-inset-bottom))] z-10 -mx-4 border-t border-line bg-canvas/95 px-4 py-3 backdrop-blur lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0">
+      <div className="sticky bottom-[calc(3.8rem+env(safe-area-inset-bottom))] z-10 -mx-4 border-t border-line bg-canvas/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0">
         <button className="btn w-full lg:w-auto" disabled={pending}>
           {pending ? t.common.saving : f.save}
         </button>

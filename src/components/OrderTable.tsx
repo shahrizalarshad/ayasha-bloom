@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getT } from "@/lib/i18n/server";
 import { STATUS_COLORS, formatDate, formatRM, todayMY, type OrderSummary } from "@/lib/orders";
+import { ClickableRow } from "./ClickableRow";
 import { StatusBadge, StatusDot } from "./StatusBadge";
 
 type Props = { orders: OrderSummary[]; empty: string; showDate?: boolean; compact?: boolean };
@@ -36,7 +37,7 @@ export async function OrderTable({ orders, empty, showDate = true, compact = fal
           <li key={o.id}>
             <Link
               href={`/orders/${o.id}`}
-              className="flex items-center gap-3 px-4 py-3.5 transition hover:bg-canvas active:bg-line-soft"
+              className="flex min-h-16 items-center gap-3 px-4 py-3.5 transition hover:bg-canvas active:bg-line-soft"
             >
               <StatusDot status={o.status} />
               <span className="min-w-0 flex-1">
@@ -75,10 +76,10 @@ export async function OrderTable({ orders, empty, showDate = true, compact = fal
             </thead>
             <tbody className="divide-y divide-line-soft">
               {orders.map((o) => (
-                <tr key={o.id} className="group relative transition hover:bg-canvas">
+                <ClickableRow key={o.id} href={`/orders/${o.id}`}>
                   {showDate && <td className="px-5 py-3.5 whitespace-nowrap text-muted">{shortDate(o.due_date)}</td>}
                   <td className="px-5 py-3.5">
-                    <Link href={`/orders/${o.id}`} className="font-semibold after:absolute after:inset-0">
+                    <Link href={`/orders/${o.id}`} className="font-semibold text-ink hover:text-brand">
                       {o.customer_name}
                     </Link>
                     <div className="text-xs text-muted">{o.order_no}</div>
@@ -95,7 +96,7 @@ export async function OrderTable({ orders, empty, showDate = true, compact = fal
                   >
                     {Number(o.balance) > 0 && o.status !== "batal" ? formatRM(o.balance) : "-"}
                   </td>
-                </tr>
+                </ClickableRow>
               ))}
             </tbody>
           </table>

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { FormState } from "@/app/(staf)/orders/actions";
+import type { ActionResult } from "@/lib/actionState";
 import { readImage } from "@/lib/catalog";
 import { normalizePhone, parseAmount } from "@/lib/orders";
 import { getT } from "@/lib/i18n/server";
@@ -17,7 +17,7 @@ function int(formData: FormData, key: string, min: number, max: number): number 
   return Number.isFinite(n) && n >= min && n <= max ? n : null;
 }
 
-export async function saveSettings(_prev: FormState, formData: FormData): Promise<FormState & { ok?: boolean }> {
+export async function saveSettings(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
   const { t } = await getT();
   const e = t.settings;
   const daily = int(formData, "daily_order_limit", 0, 100);
@@ -60,19 +60,33 @@ export async function saveSettings(_prev: FormState, formData: FormData): Promis
   if (error) return { error: error.message };
   revalidatePath("/tetapan");
   revalidatePath("/katalog", "layout");
-  return { ok: true };
+  return { ok: e.saved, ts: Date.now() };
 }
 
-export async function addClosedDate(formData: FormData) {
+export async function addClosedDate(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+  const { t } = await getT();
   const day = text(formData, "day");
-  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return { error: t.orderForm.errDate };
   const supabase = await createClient();
-  await supabase.from("closed_dates").upsert({ day, reason: text(formData, "reason") });
+  const { error } = await supabase.from("closed_dates").upsert({ day, reason: text(formData, "reason") });
+  if (error) return { error: error.message };
   revalidatePath("/tetapan");
+  revalidatePath("/katalog", "layout");
+  return { ok: t.settings.closedAdded, ts: Date.now() };
 }
 
-export async function removeClosedDate(day: string) {
+export async function removeClosedDate(
+  day: string,
+  _prev: ActionResult,
+  _formData: FormData,
+): Promise<ActionResult> {
+  void _prev;
+  void _formData;
+  const { t } = await getT();
   const supabase = await createClient();
-  await supabase.from("closed_dates").delete().eq("day", day);
+  const { error } = await supabase.from("closed_dates").delete().eq("day", day);
+  if (error) return { error: error.message };
   revalidatePath("/tetapan");
+  revalidatePath("/katalog", "layout");
+  return { ok: t.settings.closedRemoved, ts: Date.now() };
 }

@@ -1,7 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
-import { getT } from "@/lib/i18n/server";
 import { ConfirmButton } from "@/components/ConfirmButton";
+import { InlineActionForm } from "@/components/InlineActionForm";
+import { SubmitButton } from "@/components/SubmitButton";
+import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import { publicImageUrl, type Category, type Product } from "@/lib/catalog";
 import { formatRM } from "@/lib/orders";
@@ -10,14 +12,13 @@ import { addCategory, deleteCategory, toggleProduct } from "./actions";
 export const dynamic = "force-dynamic";
 
 export default async function ProductsPage() {
-  const supabase = await createClient();
+  const [supabase, { t }] = await Promise.all([createClient(), getT()]);
   const [{ data: productData, error }, { data: categoryData }] = await Promise.all([
     supabase.from("products").select("*").order("sort").order("name"),
     supabase.from("product_categories").select("*").order("sort").order("name"),
   ]);
   const products = (productData ?? []) as Product[];
   const categories = (categoryData ?? []) as Category[];
-  const { t } = await getT();
   const pt = t.products;
   const catName = new Map(categories.map((c) => [c.id, c.name]));
 
@@ -28,17 +29,21 @@ export default async function ProductsPage() {
           <h1 className="font-serif text-[32px] leading-none font-semibold">{pt.title}</h1>
           <p className="mt-2 text-sm text-muted">
             {pt.shownIn}{" "}
-            <Link href="/katalog" target="_blank" className="font-medium text-brand">
+            <Link href="/katalog" target="_blank" rel="noopener noreferrer" className="font-medium text-brand hover:underline">
               {pt.catalogLink}
             </Link>
           </p>
         </div>
-        <Link href="/produk/baru" className="btn btn-sm">
+        <Link href="/produk/baru" className="btn btn-sm shrink-0">
           {pt.newBtn}
         </Link>
       </div>
 
-      {error && <p className="text-sm text-red-700">{pt.readError(error.message)}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-red-700">
+          {pt.readError(error.message)}
+        </p>
+      )}
 
       {products.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-line px-4 py-10 text-center text-sm text-muted">
@@ -49,21 +54,27 @@ export default async function ProductsPage() {
           {products.map((p) => {
             const img = publicImageUrl(p.image_path);
             return (
-              <li key={p.id} className="overflow-hidden rounded-2xl border border-line bg-surface">
-                <Link href={`/produk/${p.id}`} className="block">
-                  <div className="relative aspect-square bg-canvas">
+              <li key={p.id} className="flex flex-col overflow-hidden rounded-2xl border border-line bg-surface">
+                <Link href={`/produk/${p.id}`} className="group block flex-1">
+                  <div className="relative aspect-[4/5] overflow-hidden bg-canvas">
                     {img ? (
-                      <Image src={img} alt={p.name} fill sizes="(min-width: 1024px) 25vw, 50vw" className="object-cover" />
+                      <Image
+                        src={img}
+                        alt={p.name}
+                        fill
+                        sizes="(min-width: 1024px) 25vw, 50vw"
+                        className="object-cover transition duration-300 group-hover:scale-[1.02]"
+                      />
                     ) : (
                       <div className="grid size-full place-items-center text-xs text-faint">{t.common.noImage}</div>
                     )}
                     {!p.active && (
-                      <span className="absolute top-2 left-2 rounded-full bg-ink/80 px-2 py-0.5 text-[11px] font-medium text-white">
+                      <span className="absolute top-2 left-2 rounded-full bg-ink/80 px-2.5 py-0.5 text-[11px] font-medium text-white">
                         {pt.hidden}
                       </span>
                     )}
                   </div>
-                  <div className="px-3 pt-2.5">
+                  <div className="px-3 pt-2.5 pb-2">
                     <div className="truncate text-[15px] font-semibold">{p.name}</div>
                     <div className="truncate text-xs text-muted">
                       {(p.category_id && catName.get(p.category_id)) || t.common.noCategory}
@@ -74,11 +85,16 @@ export default async function ProductsPage() {
                     </div>
                   </div>
                 </Link>
-                <form action={toggleProduct.bind(null, p.id, !p.active)} className="px-3 pt-1 pb-3">
-                  <button className="text-xs font-medium text-muted hover:text-brand">
+                <InlineActionForm
+                  action={toggleProduct.bind(null, p.id, !p.active)}
+                  compact
+                  hideOk
+                  className="border-t border-line-soft px-3 py-1"
+                >
+                  <SubmitButton className="flex min-h-10 w-full cursor-pointer items-center justify-start text-xs font-medium text-muted transition hover:text-brand disabled:opacity-50">
                     {p.active ? pt.hide : pt.show}
-                  </button>
-                </form>
+                  </SubmitButton>
+                </InlineActionForm>
               </li>
             );
           })}
@@ -90,26 +106,33 @@ export default async function ProductsPage() {
         {categories.length > 0 && (
           <ul className="mb-3 flex flex-wrap gap-2">
             {categories.map((c) => (
-              <li key={c.id} className="flex items-center gap-1 rounded-full border border-line py-1 pr-1 pl-3 text-sm">
-                {c.name}
-                <form action={deleteCategory.bind(null, c.id)}>
+              <li
+                key={c.id}
+                className="flex min-h-11 items-center gap-1 rounded-full border border-line py-1 pr-1 pl-3.5 text-sm"
+              >
+                <span>{c.name}</span>
+                <InlineActionForm action={deleteCategory.bind(null, c.id)} compact hideOk>
                   <ConfirmButton
                     message={t.confirm.deleteCategory(c.name)}
-                    className="grid size-6 place-items-center rounded-full text-faint hover:bg-red-50 hover:text-red-700"
+                    confirmLabel={t.common.remove}
+                    destructive
+                    className="grid size-9 cursor-pointer place-items-center rounded-full text-base text-faint transition hover:bg-red-50 hover:text-red-700"
                     aria-label={pt.deleteCategory(c.name)}
                     title={pt.deleteCategoryHint}
                   >
                     ×
                   </ConfirmButton>
-                </form>
+                </InlineActionForm>
               </li>
             ))}
           </ul>
         )}
-        <form action={addCategory} className="flex gap-2">
-          <input name="name" required placeholder={pt.categoryPlaceholder} className="input" />
-          <button className="btn-secondary shrink-0">{t.common.add}</button>
-        </form>
+        <InlineActionForm action={addCategory} resetOnSuccess>
+          <div className="flex gap-2">
+            <input name="name" required placeholder={pt.categoryPlaceholder} className="input" />
+            <SubmitButton className="btn-secondary shrink-0">{t.common.add}</SubmitButton>
+          </div>
+        </InlineActionForm>
       </section>
     </div>
   );

@@ -35,7 +35,7 @@ export function LangSwitch({ className = "" }: { className?: string }) {
               router.refresh();
             })
           }
-          className={`rounded-full px-2.5 py-1 transition ${
+          className={`min-h-8 cursor-pointer rounded-full px-3 py-1 transition ${
             lang === l ? "bg-brand text-white" : "text-muted hover:text-ink"
           }`}
         >

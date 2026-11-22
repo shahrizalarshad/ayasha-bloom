@@ -86,8 +86,9 @@ function Chip({ href, on, label }: { href: string; on: boolean; label: string })
   return (
     <Link
       href={href}
-      className={`flex h-9 shrink-0 items-center rounded-full border px-4 text-sm font-medium transition ${
-        on ? "border-brand bg-brand text-white" : "border-line bg-surface text-muted hover:text-ink"
+      aria-current={on ? "page" : undefined}
+      className={`flex h-10 shrink-0 items-center rounded-full border px-4 text-sm font-medium transition ${
+        on ? "border-brand bg-brand text-white" : "border-line bg-surface text-muted hover:border-brand/40 hover:text-ink"
       }`}
     >
       {label}

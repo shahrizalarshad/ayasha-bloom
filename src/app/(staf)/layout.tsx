@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { InstallApp } from "@/components/InstallApp";
 import { ConfirmButton } from "@/components/ConfirmButton";
+import { InstallApp } from "@/components/InstallApp";
 import { LangSwitch } from "@/components/LangSwitch";
 import { BottomNav, SideNav } from "@/components/Nav";
 import { getT } from "@/lib/i18n/server";
@@ -13,19 +13,46 @@ export const metadata: Metadata = { title: "Ayasha Blooms · Staf" };
 
 export default async function StaffLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [{ data: userData }, { t }] = await Promise.all([supabase.auth.getUser(), getT()]);
+  const user = userData.user;
   if (!user) redirect("/login");
+
   const email = user.email ?? "";
+  const { data: staffRow } = await supabase.from("staff").select("user_id").eq("user_id", user.id).maybeSingle();
+
+  if (!staffRow) {
+    return (
+      <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10">
+        <div className="mb-6 flex justify-end">
+          <LangSwitch />
+        </div>
+        <div className="card space-y-4 p-6 text-center">
+          <p className="font-serif text-[28px] leading-none font-semibold text-brand">Ayasha Blooms</p>
+          <h1 className="text-lg font-semibold text-ink">{t.staffGate.title}</h1>
+          <p className="text-sm leading-relaxed text-muted">{t.staffGate.body(email)}</p>
+          <p className="rounded-xl bg-canvas px-4 py-3 text-xs leading-relaxed text-muted">{t.staffGate.hint}</p>
+          <div className="flex flex-col gap-2 pt-2">
+            <form action={logout}>
+              <button type="submit" className="btn w-full">
+                {t.nav.logout}
+              </button>
+            </form>
+            <Link href="/katalog" className="btn-secondary w-full">
+              {t.login.backToCatalog}
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const initials = (email || "?").slice(0, 2).toUpperCase();
-  const { t } = await getT();
 
   return (
     <>
       <SideNav email={email} logout={logout} />
       <header className="sticky top-0 z-10 border-b border-line/70 bg-canvas/90 backdrop-blur lg:hidden">
-        <div className="mx-auto flex h-14 max-w-3xl items-center gap-4 px-4 sm:h-16 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-4 sm:h-16 sm:px-6">
           <Link href="/" className="font-serif text-[22px] leading-none font-semibold text-brand">
             Ayasha Blooms
           </Link>
@@ -33,7 +60,8 @@ export default async function StaffLayout({ children }: { children: React.ReactN
           <form action={logout}>
             <ConfirmButton
               message={t.confirm.logout}
-              className="grid size-9 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand"
+              confirmLabel={t.nav.logout}
+              className="grid size-11 cursor-pointer place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand transition hover:bg-brand hover:text-white"
               title={t.nav.logoutAs(email)}
               aria-label={t.nav.logout}
             >

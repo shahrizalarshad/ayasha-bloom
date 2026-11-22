@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ConfirmButton } from "@/components/ConfirmButton";
+import { InlineActionForm } from "@/components/InlineActionForm";
 import { PaymentForm } from "@/components/PaymentForm";
 import { StatusBadge } from "@/components/StatusBadge";
+import { SubmitButton } from "@/components/SubmitButton";
 import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -17,7 +19,7 @@ import {
   type PaymentKind,
   type PaymentMethod,
 } from "@/lib/orders";
-import { addNote, addPayment, changeStatus } from "../actions";
+import { addNote, addPayment, changeStatus, deletePayment } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -53,7 +55,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 export default async function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const supabase = await createClient();
+  const [supabase, { lang, t }] = await Promise.all([createClient(), getT()]);
 
   const [{ data: orderData }, { data: paymentData }, { data: eventData }] = await Promise.all([
     supabase.from("order_summaries").select("*").eq("id", id).maybeSingle(),
@@ -75,7 +77,6 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
     });
   }
 
-  const { lang, t } = await getT();
   const d = t.orderDetail;
   const next = NEXT_STATUS[order.status];
   const waLink = whatsAppLink(order.customer_phone, orderWhatsAppMessage(order, lang));
@@ -83,7 +84,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
 
   return (
     <div className="space-y-4">
-      <Link href="/orders" className="inline-block text-sm font-medium text-muted hover:text-ink">
+      <Link href="/orders" className="inline-flex min-h-10 items-center text-sm font-medium text-muted hover:text-ink">
         {d.back}
       </Link>
 
@@ -113,7 +114,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
             <dl className="-my-1 divide-y divide-line-soft">
               <Row label={d.customer}>
                 {order.customer_name} ·{" "}
-                <a href={`tel:+${order.customer_phone}`} className="text-brand">
+                <a href={`tel:+${order.customer_phone}`} className="text-brand underline-offset-2 hover:underline">
                   +{order.customer_phone}
                 </a>
               </Row>
@@ -131,17 +132,19 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
 
           <section className="card">
             <h2 className="section-title">{d.changeStatus}</h2>
-            <div className="flex flex-wrap gap-2">
+            <div className="space-y-3">
               {next && (
-                <form action={statusAction}>
+                <InlineActionForm action={statusAction}>
                   <input type="hidden" name="status" value={next} />
-                  <button className="btn">{d.markAs(t.status[next])}</button>
-                </form>
+                  <SubmitButton className="btn w-full sm:w-auto">{d.markAs(t.status[next])}</SubmitButton>
+                </InlineActionForm>
               )}
               <details className="w-full">
-                <summary className="cursor-pointer py-1 text-sm font-medium text-muted">{d.otherOptions}</summary>
-                <form action={statusAction} className="mt-3 space-y-2">
-                  <select name="status" defaultValue={order.status} className="input">
+                <summary className="inline-flex min-h-10 cursor-pointer items-center py-1 text-sm font-medium text-muted hover:text-ink">
+                  {d.otherOptions}
+                </summary>
+                <InlineActionForm action={statusAction} className="mt-2 space-y-2.5">
+                  <select name="status" defaultValue={order.status} key={order.status} className="input">
                     {ORDER_STATUSES.map((s) => (
                       <option key={s} value={s}>
                         {t.status[s]}
@@ -153,39 +156,44 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
                       name="tracking_no"
                       placeholder={d.trackingPlaceholder}
                       defaultValue={order.tracking_no ?? ""}
+                      key={order.tracking_no ?? ""}
                       className="input"
                     />
                   )}
                   <input name="note" placeholder={t.common.optionalNote} className="input" />
                   <ConfirmButton
-                    className="btn-secondary"
+                    className="btn-secondary w-full sm:w-auto"
                     message={t.confirm.cancelOrder(order.order_no)}
+                    destructive
+                    pendingLabel={t.common.saving}
                     onlyIf={{ name: "status", value: "batal" }}
                   >
                     {d.saveStatus}
                   </ConfirmButton>
-                </form>
+                </InlineActionForm>
               </details>
             </div>
           </section>
 
           <section className="card">
             <h2 className="section-title">{d.history}</h2>
-            <form action={addNote.bind(null, id)} className="mb-3 flex gap-2">
-              <input name="note" placeholder={d.addNote} className="input" required />
-              <button className="btn-secondary">{t.common.add}</button>
-            </form>
-            <ul className="space-y-2 text-sm">
+            <InlineActionForm action={addNote.bind(null, id)} resetOnSuccess className="mb-4">
+              <div className="flex gap-2">
+                <input name="note" placeholder={d.addNote} className="input" required />
+                <SubmitButton className="btn-secondary shrink-0">{t.common.add}</SubmitButton>
+              </div>
+            </InlineActionForm>
+            <ul className="divide-y divide-line-soft text-sm">
               {events.map((e) => (
-                <li key={e.id} className="flex gap-3">
-                  <span className="w-36 shrink-0 text-muted">
+                <li key={e.id} className="flex flex-col gap-0.5 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:gap-3">
+                  <span className="shrink-0 text-xs text-muted sm:w-40 sm:text-sm">
                     {new Date(e.created_at).toLocaleString(t.locale, {
                       timeZone: "Asia/Kuala_Lumpur",
                       dateStyle: "medium",
                       timeStyle: "short",
                     })}
                   </span>
-                  <span>{e.note}</span>
+                  <span className="min-w-0 flex-1 break-words">{e.note}</span>
                 </li>
               ))}
             </ul>
@@ -221,31 +229,45 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
             </dl>
 
             {payments.length > 0 && (
-              <ul className="mt-3 space-y-2 border-t border-line-soft pt-3 text-sm">
+              <ul className="mt-3 space-y-3 border-t border-line-soft pt-3 text-sm">
                 {payments.map((p) => (
-                  <li key={p.id}>
-                    <div className="flex justify-between">
-                      <span>
-                        {t.paymentKind[p.kind]} · {formatDate(p.paid_at, lang)}
-                      </span>
-                      <span className="font-medium">{formatRM(p.amount)}</span>
-                    </div>
-                    <div className="text-xs text-muted">
-                      {t.paymentMethod[p.method]}
-                      {p.note && ` · ${p.note}`}
-                      {p.receipt_path && receiptUrls.get(p.receipt_path) && (
-                        <>
-                          {" · "}
-                          <a
-                            href={receiptUrls.get(p.receipt_path)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-brand underline"
+                  <li key={p.id} className="space-y-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div>
+                          {t.paymentKind[p.kind]} · {formatDate(p.paid_at, lang)}
+                        </div>
+                        <div className="text-xs text-muted">
+                          {t.paymentMethod[p.method]}
+                          {p.note && ` · ${p.note}`}
+                          {p.receipt_path && receiptUrls.get(p.receipt_path) && (
+                            <>
+                              {" · "}
+                              <a
+                                href={receiptUrls.get(p.receipt_path)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-brand underline"
+                              >
+                                {d.viewReceipt}
+                              </a>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <div className="font-medium">{formatRM(p.amount)}</div>
+                        <InlineActionForm action={deletePayment.bind(null, id, p.id)} compact hideOk>
+                          <ConfirmButton
+                            message={t.confirm.deletePayment(formatRM(p.amount))}
+                            confirmLabel={d.deletePayment}
+                            destructive
+                            className="inline-flex min-h-9 cursor-pointer items-center px-1 text-xs font-medium text-muted hover:text-red-700"
                           >
-                            {d.viewReceipt}
-                          </a>
-                        </>
-                      )}
+                            {d.deletePayment}
+                          </ConfirmButton>
+                        </InlineActionForm>
+                      </div>
                     </div>
                   </li>
                 ))}

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import type { ActionResult } from "@/lib/actionState";
 import type { Dict } from "@/lib/i18n/dict";
 import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
@@ -14,9 +15,10 @@ import {
   formatRM,
   normalizePhone,
   parseAmount,
+  type PaymentKind,
 } from "@/lib/orders";
 
-export type FormState = { error?: string };
+export type FormState = ActionResult;
 
 function pick<T extends readonly string[]>(list: T, raw: FormDataEntryValue | null, fallback: T[number]) {
   const v = String(raw ?? "");
@@ -80,6 +82,8 @@ function readOrderForm(formData: FormData, t: Dict) {
 
   const fulfilment = pick(FULFILMENTS, formData.get("fulfilment"), "pickup");
   const deliveryAddress = text(formData, "delivery_address");
+  const hasTracking = formData.has("tracking_no");
+  const trackingNo = text(formData, "tracking_no");
 
   return {
     customer: { name, phone, address: fulfilment === "pickup" ? null : deliveryAddress },
@@ -91,6 +95,7 @@ function readOrderForm(formData: FormData, t: Dict) {
       due_date: dueDate,
       fulfilment,
       delivery_address: fulfilment === "pickup" ? null : deliveryAddress,
+      ...(hasTracking ? { tracking_no: fulfilment === "pickup" ? null : trackingNo } : {}),
       item_price: itemPrice,
       delivery_fee: fulfilment === "pickup" ? 0 : deliveryFee,
       notes: text(formData, "notes"),
@@ -162,17 +167,23 @@ export async function updateOrder(
   redirect(`/orders/${orderId}`);
 }
 
-export async function changeStatus(orderId: string, formData: FormData) {
+export async function changeStatus(
+  orderId: string,
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const { t } = await getT();
   const status = formData.get("status");
-  if (!isOrderStatus(status)) return;
+  if (!isOrderStatus(status)) return { error: t.common.errorGeneric };
   const note = text(formData, "note");
+  const hasTrackingField = formData.has("tracking_no");
   const trackingNo = text(formData, "tracking_no");
 
   const supabase = await createClient();
-  const update: Record<string, string> = { status };
-  if (trackingNo) update.tracking_no = trackingNo;
+  const update: Record<string, string | null> = { status };
+  if (hasTrackingField) update.tracking_no = trackingNo;
   const { error } = await supabase.from("orders").update(update).eq("id", orderId);
-  if (error) throw new Error(error.message);
+  if (error) return { error: error.message };
   if (note) {
     await supabase.from("order_events").insert({ order_id: orderId, status, note });
   }
@@ -180,15 +191,22 @@ export async function changeStatus(orderId: string, formData: FormData) {
   revalidatePath("/");
   revalidatePath("/orders");
   revalidatePath(`/orders/${orderId}`);
+  return { ok: t.orderDetail.statusSaved, ts: Date.now() };
 }
 
-export async function addNote(orderId: string, formData: FormData) {
+export async function addNote(
+  orderId: string,
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const { t } = await getT();
   const note = text(formData, "note");
-  if (!note) return;
+  if (!note) return {};
   const supabase = await createClient();
   const { error } = await supabase.from("order_events").insert({ order_id: orderId, note });
-  if (error) throw new Error(error.message);
+  if (error) return { error: error.message };
   revalidatePath(`/orders/${orderId}`);
+  return { ok: t.orderDetail.noteAdded, ts: Date.now() };
 }
 
 const MAX_RECEIPT_BYTES = 5 * 1024 * 1024;
@@ -250,5 +268,45 @@ export async function addPayment(
   revalidatePath("/");
   revalidatePath("/orders");
   revalidatePath(`/orders/${orderId}`);
-  return {};
+  return { ok: pe.saved, ts: Date.now() };
+}
+
+export async function deletePayment(
+  orderId: string,
+  paymentId: string,
+  _prev: ActionResult,
+  _formData: FormData,
+): Promise<ActionResult> {
+  void _prev;
+  void _formData;
+  const { t } = await getT();
+  const supabase = await createClient();
+
+  const { data: existing, error: readErr } = await supabase
+    .from("payments")
+    .select("amount, kind, receipt_path")
+    .eq("id", paymentId)
+    .eq("order_id", orderId)
+    .maybeSingle();
+  if (readErr) return { error: readErr.message };
+  if (!existing) return { error: t.common.errorGeneric };
+
+  const { error } = await supabase.from("payments").delete().eq("id", paymentId).eq("order_id", orderId);
+  if (error) return { error: error.message };
+
+  if (existing.receipt_path) {
+    // Non-fatal: bucket "resit" mungkin belum ada polisi DELETE di RLS (dirujuk dalam docs/BACKEND_HANDOFF.md).
+    await supabase.storage.from("resit").remove([existing.receipt_path]).catch(() => {});
+  }
+
+  const kind = existing.kind as PaymentKind;
+  await supabase.from("order_events").insert({
+    order_id: orderId,
+    note: t.orderDetail.paymentDeleteEvent(t.paymentKind[kind], formatRM(existing.amount)),
+  });
+
+  revalidatePath("/");
+  revalidatePath("/orders");
+  revalidatePath(`/orders/${orderId}`);
+  return { ok: t.orderDetail.paymentDeleted, ts: Date.now() };
 }

@@ -30,6 +30,14 @@
   button {
     font: inherit;
   }
+  a:focus-visible,
+  button:focus-visible,
+  summary:focus-visible,
+  input[type="checkbox"]:focus-visible,
+  input[type="radio"]:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
 }
 
 @layer components {
@@ -50,10 +58,10 @@
     @apply mb-1.5 block text-[13px] font-medium text-muted;
   }
   .btn {
-    @apply inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-[15px] font-medium text-white shadow-sm shadow-brand/20 transition hover:bg-brand-dark active:scale-[0.98] disabled:opacity-50;
+    @apply inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand px-5 text-[15px] font-medium text-white shadow-sm shadow-brand/20 transition hover:bg-brand-dark active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-secondary {
-    @apply inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-5 text-[15px] font-medium text-ink transition hover:bg-canvas active:scale-[0.98];
+    @apply inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-line bg-surface px-5 text-[15px] font-medium text-ink transition hover:bg-canvas active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-sm {
     @apply h-10 rounded-lg px-4 text-sm;

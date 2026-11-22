@@ -12,20 +12,26 @@ import {
 import { submitWith } from "@/lib/useFormSubmit";
 import type { FormState } from "@/app/(staf)/orders/actions";
 
+type ProductOption = { id: string; name: string; price: number };
+
 type Props = {
   action: (prev: FormState, formData: FormData) => Promise<FormState>;
   order?: OrderSummary;
   defaultDate: string;
   submitLabel: string;
+  products?: ProductOption[];
 };
 
-export function OrderForm({ action, order, defaultDate, submitLabel }: Props) {
+export function OrderForm({ action, order, defaultDate, submitLabel, products = [] }: Props) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
   const { t } = useT();
   const f = t.orderForm;
   const [fulfilment, setFulfilment] = useState<Fulfilment>(order?.fulfilment ?? "pickup");
+  const [design, setDesign] = useState(order?.design ?? "");
   const [price, setPrice] = useState(String(order?.item_price ?? ""));
   const [fee, setFee] = useState(String(order?.delivery_fee ?? ""));
+  const [address, setAddress] = useState(order?.delivery_address ?? "");
+  const [trackingNo, setTrackingNo] = useState(order?.tracking_no ?? "");
   const total = (Number(price) || 0) + (fulfilment === "pickup" ? 0 : Number(fee) || 0);
 
   return (
@@ -76,6 +82,31 @@ export function OrderForm({ action, order, defaultDate, submitLabel }: Props) {
 
       <section className="card space-y-4">
         <h2 className="section-title">{f.bouquet}</h2>
+        {products.length > 0 && (
+          <div>
+            <label className="label" htmlFor="quick_product">
+              {f.pickProduct}
+            </label>
+            <select
+              id="quick_product"
+              defaultValue=""
+              onChange={(e) => {
+                const selected = products.find((p) => p.id === e.target.value);
+                if (!selected) return;
+                setDesign(selected.name);
+                setPrice(String(selected.price));
+              }}
+              className="input"
+            >
+              <option value="">{f.pickProductPlaceholder}</option>
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} — {formatRM(p.price)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div>
           <label className="label" htmlFor="design">
             {f.design}
@@ -85,7 +116,8 @@ export function OrderForm({ action, order, defaultDate, submitLabel }: Props) {
             name="design"
             required
             placeholder={f.designPlaceholder}
-            defaultValue={order?.design}
+            value={design}
+            onChange={(e) => setDesign(e.target.value)}
             className="input"
           />
         </div>
@@ -145,18 +177,36 @@ export function OrderForm({ action, order, defaultDate, submitLabel }: Props) {
           </div>
         </div>
         {fulfilment !== "pickup" && (
-          <div>
-            <label className="label" htmlFor="delivery_address">
-              {f.address}
-            </label>
-            <textarea
-              id="delivery_address"
-              name="delivery_address"
-              rows={2}
-              defaultValue={order?.delivery_address ?? ""}
-              className="input"
-            />
-          </div>
+          <>
+            <div>
+              <label className="label" htmlFor="delivery_address">
+                {f.address}
+              </label>
+              <textarea
+                id="delivery_address"
+                name="delivery_address"
+                rows={2}
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                className="input"
+              />
+            </div>
+            {order && (
+              <div>
+                <label className="label" htmlFor="tracking_no">
+                  {f.tracking}
+                </label>
+                <input
+                  id="tracking_no"
+                  name="tracking_no"
+                  value={trackingNo}
+                  onChange={(e) => setTrackingNo(e.target.value)}
+                  placeholder={t.orderDetail.trackingPlaceholder}
+                  className="input"
+                />
+              </div>
+            )}
+          </>
         )}
       </section>
 
@@ -217,9 +267,11 @@ export function OrderForm({ action, order, defaultDate, submitLabel }: Props) {
       </section>
 
       {state.error && (
-        <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{state.error}</p>
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          {state.error}
+        </p>
       )}
-      <div className="sticky bottom-[calc(3.8rem+env(safe-area-inset-bottom))] z-10 -mx-4 border-t border-line bg-canvas/95 px-4 py-3 backdrop-blur lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0">
+      <div className="sticky bottom-[calc(3.8rem+env(safe-area-inset-bottom))] z-10 -mx-4 border-t border-line bg-canvas/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0">
         <button className="btn w-full sm:w-auto" disabled={pending}>
           {pending ? t.common.saving : submitLabel}
         </button>

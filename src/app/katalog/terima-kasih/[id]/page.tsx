@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CopyButton } from "@/components/CopyButton";
+import { DownloadQrButton } from "@/components/DownloadQrButton";
 import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import { DEFAULT_SETTINGS, depositAmount, publicImageUrl, type ShopSettings } from "@/lib/catalog";
@@ -23,7 +25,7 @@ type Summary = {
 export default async function ThankYouPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const supabase = await createClient();
+  const [supabase, { lang, t }] = await Promise.all([createClient(), getT()]);
   const [{ data }, { data: s }] = await Promise.all([
     supabase.rpc("public_order_summary", { p_order_id: id }).maybeSingle<Summary>(),
     supabase.from("shop_settings").select("*").eq("id", 1).maybeSingle(),
@@ -34,7 +36,6 @@ export default async function ThankYouPage({ params }: { params: Promise<{ id: s
   const deposit = depositAmount(o.total, settings.deposit_percent);
   const qr = publicImageUrl(settings.duitnow_qr_path);
 
-  const { lang, t } = await getT();
   const k = t.thanks;
   const message = [
     k.waHello(o.customer_name),
@@ -47,16 +48,25 @@ export default async function ThankYouPage({ params }: { params: Promise<{ id: s
     .join("\n");
   const wa = settings.whatsapp_phone ? whatsAppLink(settings.whatsapp_phone, message) : null;
   const hasBank = settings.bank_name || settings.bank_account_no;
+  const deliveryFee = Number(o.delivery_fee);
 
   return (
     <div className="mx-auto max-w-xl space-y-5">
       <div className="text-center">
-        <div className="mx-auto grid size-14 place-items-center rounded-full bg-brand-soft text-2xl text-brand">✓</div>
+        <div
+          className="mx-auto grid size-14 place-items-center rounded-full bg-brand-soft text-2xl text-brand"
+          aria-hidden="true"
+        >
+          ✓
+        </div>
         <h1 className="mt-4 font-serif text-[34px] leading-tight font-semibold">{k.title(o.customer_name)}</h1>
         <p className="mt-2 text-[15px] text-muted">
           {k.receivedBefore} <span className="font-semibold text-ink">{o.order_no}</span>
           {k.receivedAfter && ` ${k.receivedAfter}`}.
         </p>
+        <div className="mt-3 flex justify-center">
+          <CopyButton text={o.order_no} label={k.copyOrderNo} />
+        </div>
       </div>
 
       <section className="card space-y-2 text-sm">
@@ -64,22 +74,28 @@ export default async function ThankYouPage({ params }: { params: Promise<{ id: s
         <Row label={k.date}>{formatDate(o.due_date, lang)}</Row>
         <Row label={k.fulfilment}>{t.fulfilment[o.fulfilment]}</Row>
         {o.card_message && <Row label={k.card}>{o.card_message}</Row>}
-        <div className="flex justify-between border-t border-line-soft pt-2 text-base font-semibold">
-          <span>{k.estimate}</span>
-          <span className="text-brand">{formatRM(o.total)}</span>
+        <div className="space-y-1.5 border-t border-line-soft pt-2.5">
+          <Row label={k.itemPrice}>{formatRM(o.item_price)}</Row>
+          {o.fulfilment !== "pickup" && (
+            <Row label={k.deliveryFee}>{deliveryFee > 0 ? formatRM(deliveryFee) : k.feeLater}</Row>
+          )}
+          <div className="flex justify-between border-t border-line-soft pt-2 text-base font-semibold">
+            <span>{k.estimate}</span>
+            <span className="text-brand">{formatRM(o.total)}</span>
+          </div>
         </div>
       </section>
 
       <section className="card space-y-4">
         <div>
           <h2 className="section-title mb-1">{k.nextSteps}</h2>
-          <ol className="list-decimal space-y-1 pl-5 text-sm text-muted">
+          <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted">
             {deposit > 0 && (
               <li>
                 {k.payDepositBefore} <span className="font-semibold text-ink">{formatRM(deposit)}</span> {k.payDepositAfter}
               </li>
             )}
-            <li>{k.sendReceipt}</li>
+            <li>{wa ? k.sendReceipt : k.sendReceiptNoWa}</li>
             <li>{k.weConfirm}</li>
           </ol>
         </div>
@@ -87,15 +103,21 @@ export default async function ThankYouPage({ params }: { params: Promise<{ id: s
         {(hasBank || qr) && (
           <div className="flex flex-col gap-4 rounded-xl bg-canvas p-4 sm:flex-row sm:items-center">
             {qr && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={qr} alt="QR DuitNow" className="mx-auto size-40 rounded-lg bg-white object-contain sm:mx-0" />
+              <div className="flex flex-col items-center gap-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={qr} alt="QR DuitNow" className="size-40 rounded-lg bg-white object-contain" />
+                <DownloadQrButton url={qr} />
+              </div>
             )}
             {hasBank && (
-              <div className="space-y-0.5 text-sm">
+              <div className="flex-1 space-y-1 text-sm">
                 <div className="eyebrow">{k.bankTransfer}</div>
                 {settings.bank_name && <div className="font-medium">{settings.bank_name}</div>}
                 {settings.bank_account_no && (
-                  <div className="text-lg font-semibold tracking-wide select-all">{settings.bank_account_no}</div>
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <span className="text-lg font-semibold tracking-wide select-all">{settings.bank_account_no}</span>
+                    <CopyButton text={settings.bank_account_no} label={k.copyAccountNo} />
+                  </div>
                 )}
                 {settings.bank_account_name && <div className="text-muted">{settings.bank_account_name}</div>}
               </div>
@@ -111,7 +133,7 @@ export default async function ThankYouPage({ params }: { params: Promise<{ id: s
       </section>
 
       <p className="text-center text-sm">
-        <Link href="/katalog" className="font-medium text-brand">
+        <Link href="/katalog" className="inline-flex min-h-10 items-center font-medium text-brand hover:underline">
           {k.back}
         </Link>
       </p>

@@ -29,8 +29,7 @@ export default async function ProductPage({ params }: { params: Params }) {
   const product = await getProduct(slug);
   if (!product) notFound();
 
-  const supabase = await createClient();
-  const { t } = await getT();
+  const [supabase, { t }] = await Promise.all([createClient(), getT()]);
   const today = todayMY();
   const [{ data: s }, { data: closed }, { data: full }] = await Promise.all([
     supabase.from("shop_settings").select("*").eq("id", 1).maybeSingle(),
@@ -38,19 +37,17 @@ export default async function ProductPage({ params }: { params: Params }) {
     supabase.rpc("public_full_dates", { p_from: today, p_to: addDays(today, 120) }),
   ]);
   const settings = { ...DEFAULT_SETTINGS, ...(s ?? {}) } as ShopSettings;
-  const blocked = [
-    ...((closed ?? []) as { day: string }[]).map((c) => c.day),
-    ...((full ?? []) as string[]),
-  ];
+  const closedDates = ((closed ?? []) as { day: string }[]).map((c) => c.day);
+  const fullDates = (full ?? []) as string[];
   const img = publicImageUrl(product.image_path);
 
   return (
     <div className="space-y-5">
-      <Link href="/katalog" className="inline-block text-sm font-medium text-muted hover:text-ink">
+      <Link href="/katalog" className="inline-flex min-h-10 items-center text-sm font-medium text-muted hover:text-ink">
         {t.catalog.back}
       </Link>
       <div className="grid gap-6 lg:grid-cols-2 lg:gap-12">
-        <div className="relative aspect-[4/5] overflow-hidden rounded-3xl bg-line-soft lg:sticky lg:top-8 lg:self-start">
+        <div className="relative aspect-[4/5] overflow-hidden rounded-3xl bg-line-soft lg:sticky lg:top-24 lg:self-start">
           {img ? (
             <Image src={img} alt={product.name} fill priority sizes="(min-width: 1024px) 50vw, 100vw" className="object-cover" />
           ) : (
@@ -75,7 +72,8 @@ export default async function ProductPage({ params }: { params: Params }) {
               action={submitPublicOrder.bind(null, product.id)}
               minDate={addDays(today, settings.lead_days)}
               maxDate={addDays(today, 120)}
-              blockedDates={blocked}
+              closedDates={closedDates}
+              fullDates={fullDates}
               price={Number(product.price)}
               priceFrom={product.price_from}
               deliveryFee={Number(settings.delivery_fee)}

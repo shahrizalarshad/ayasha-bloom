@@ -8,15 +8,22 @@ import { updateOrder } from "../../actions";
 
 export default async function EditOrderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const supabase = await createClient();
-  const { data } = await supabase.from("order_summaries").select("*").eq("id", id).maybeSingle();
+  const [supabase, { t }] = await Promise.all([createClient(), getT()]);
+  const [{ data }, { data: productData }] = await Promise.all([
+    supabase.from("order_summaries").select("*").eq("id", id).maybeSingle(),
+    supabase.from("products").select("id, name, price").eq("active", true).order("sort").order("name"),
+  ]);
   if (!data) notFound();
   const order = data as OrderSummary;
-  const { t } = await getT();
+  const products = (productData ?? []).map((p) => ({
+    id: String(p.id),
+    name: String(p.name),
+    price: Number(p.price),
+  }));
 
   return (
     <div className="max-w-3xl space-y-4">
-      <Link href={`/orders/${id}`} className="inline-block text-sm font-medium text-muted hover:text-ink">
+      <Link href={`/orders/${id}`} className="inline-flex min-h-10 items-center text-sm font-medium text-muted hover:text-ink">
         {t.orderForm.backTo(order.order_no)}
       </Link>
       <h1 className="font-serif text-[28px] leading-none font-semibold">{t.orderForm.editTitle(order.order_no)}</h1>
@@ -25,6 +32,7 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
         order={order}
         defaultDate={todayMY()}
         submitLabel={t.orderForm.saveChanges}
+        products={products}
       />
     </div>
   );
