@@ -318,6 +318,19 @@ const ms = {
     errQr: (msg: string) => `Gagal muat naik QR: ${msg}`,
   },
 
+  pwa: {
+    install: "Pasang app",
+    bannerTitle: "Pasang app di telefon",
+    bannerText: "Buka sistem order terus dari skrin utama.",
+    dismiss: "Tutup",
+    iosTitle: "Pasang Ayasha Blooms",
+    iosIntro: "Buka terus dari skrin utama seperti app biasa.",
+    iosStep1: "Tekan butang Kongsi di Safari",
+    iosStep2: "Pilih \"Tambah ke Skrin Utama\"",
+    iosStep3: "Tekan \"Tambah\"",
+    close: "Tutup",
+  },
+
   catalog: {
     metaTitle: "Katalog · Ayasha Blooms",
     metaDescription: "Flower brick bouquet yang kekal cantik selamanya. Pilih design dan order terus.",
@@ -692,6 +705,19 @@ const en: Dict = {
     errDeposit: "Deposit percentage must be 0 to 100.",
     errFee: "Invalid delivery fee.",
     errQr: (msg: string) => `Could not upload QR: ${msg}`,
+  },
+
+  pwa: {
+    install: "Install app",
+    bannerTitle: "Install the app on your phone",
+    bannerText: "Open the order system straight from your home screen.",
+    dismiss: "Dismiss",
+    iosTitle: "Install Ayasha Blooms",
+    iosIntro: "Open it straight from your home screen like a normal app.",
+    iosStep1: "Tap the Share button in Safari",
+    iosStep2: "Choose \"Add to Home Screen\"",
+    iosStep3: "Tap \"Add\"",
+    close: "Close",
   },
 
   catalog: {

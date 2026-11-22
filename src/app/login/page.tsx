@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { InstallApp } from "@/components/InstallApp";
 import { LangSwitch } from "@/components/LangSwitch";
 import { useT } from "@/lib/i18n/client";
 import { submitWith } from "@/lib/useFormSubmit";
@@ -12,7 +13,8 @@ export default function LoginPage() {
 
   return (
     <div className="mx-auto max-w-sm px-4 pt-6 sm:pt-10">
-      <div className="mb-10 flex justify-end sm:mb-14">
+      <div className="mb-10 flex items-center justify-end gap-2 sm:mb-14">
+        <InstallApp />
         <LangSwitch />
       </div>
       <div className="mb-8 text-center">
