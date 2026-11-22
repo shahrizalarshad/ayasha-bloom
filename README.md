@@ -76,7 +76,7 @@ Import repo ini di Vercel dan masukkan dua environment variable yang sama (`NEXT
 
 ## Bahasa (BM / EN)
 
-Semua skrin staf dan katalog pelanggan ada dalam English dan Bahasa Melayu. Suis **EN | BM** ada di menu tepi (desktop), header (telefon), halaman login dan header katalog. Pilihan disimpan dalam cookie `lang`; lalai ialah EN.
+Semua skrin staf dan katalog pelanggan ada dalam English dan Bahasa Melayu. Suis **EN | BM** ada di menu tepi (desktop), header (telefon), halaman login dan header katalog. Pilihan disimpan dalam cookie `ui-lang`; lalai ialah EN.
 
 - Teks antara muka ada dalam `src/lib/i18n/dict.ts` (satu objek `ms` dan satu `en`, ujian memastikan kuncinya sama).
 - Komponen server guna `getT()` dari `@/lib/i18n/server`; komponen klien guna `useT()` dari `@/lib/i18n/client`.

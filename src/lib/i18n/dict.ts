@@ -3,7 +3,8 @@ import type { Fulfilment, OrderSource, OrderStatus, PaymentKind, PaymentMethod }
 export const LANGS = ["en", "ms"] as const;
 export type Lang = (typeof LANGS)[number];
 export const DEFAULT_LANG: Lang = "en";
-export const LANG_COOKIE = "lang";
+// Renamed from "lang" when EN became the default, so an old BM choice does not stick.
+export const LANG_COOKIE = "ui-lang";
 
 export function isLang(v: unknown): v is Lang {
   return typeof v === "string" && (LANGS as readonly string[]).includes(v);

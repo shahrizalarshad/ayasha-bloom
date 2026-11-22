@@ -71,7 +71,7 @@
 | `ProductForm.tsx` | Client | 4:5 image upload + blob URL cleanup + remove existing image toggle + slug auto-generation |
 | `SettingsForm.tsx` | Client | Shop & payment settings with live DuitNow QR preview + blob URL cleanup |
 | `InstallApp.tsx` | Client | PWA install prompt (Android) & portal-rendered iOS Safari instructions modal (`Escape` + scroll lock) |
-| `LangSwitch.tsx` | Client | BM / EN toggle persisted in `lang` cookie |
+| `LangSwitch.tsx` | Client | BM / EN toggle persisted in `ui-lang` cookie |
 | `StatusBadge.tsx` | Server | Color-coded order status pill and dot |
 
 ---
