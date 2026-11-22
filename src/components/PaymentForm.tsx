@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState, useEffect, useRef } from "react";
-import { PAYMENT_KINDS, PAYMENT_KIND_LABELS, PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from "@/lib/orders";
+import { useT } from "@/lib/i18n/client";
+import { PAYMENT_KINDS, PAYMENT_METHODS } from "@/lib/orders";
 import { submitWith } from "@/lib/useFormSubmit";
 import type { FormState } from "@/app/(staf)/orders/actions";
 
@@ -16,6 +17,8 @@ type Props = {
 export function PaymentForm({ action, balance, hasPayments, canConfirm, today }: Props) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
   const ref = useRef<HTMLFormElement>(null);
+  const { t } = useT();
+  const p = t.payment;
   const wasPending = useRef(false);
 
   useEffect(() => {
@@ -28,7 +31,7 @@ export function PaymentForm({ action, balance, hasPayments, canConfirm, today }:
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="label" htmlFor="amount">
-            Jumlah (RM)
+            {p.amount}
           </label>
           <input
             id="amount"
@@ -42,51 +45,51 @@ export function PaymentForm({ action, balance, hasPayments, canConfirm, today }:
         </div>
         <div>
           <label className="label" htmlFor="kind">
-            Jenis
+            {p.kind}
           </label>
           <select id="kind" name="kind" defaultValue={hasPayments ? "baki" : "deposit"} className="input">
             {PAYMENT_KINDS.map((k) => (
               <option key={k} value={k}>
-                {PAYMENT_KIND_LABELS[k]}
+                {t.paymentKind[k]}
               </option>
             ))}
           </select>
         </div>
         <div>
           <label className="label" htmlFor="method">
-            Cara bayar
+            {p.method}
           </label>
           <select id="method" name="method" defaultValue="transfer" className="input">
             {PAYMENT_METHODS.map((m) => (
               <option key={m} value={m}>
-                {PAYMENT_METHOD_LABELS[m]}
+                {t.paymentMethod[m]}
               </option>
             ))}
           </select>
         </div>
         <div>
           <label className="label" htmlFor="paid_at">
-            Tarikh bayar
+            {p.paidAt}
           </label>
           <input id="paid_at" name="paid_at" type="date" defaultValue={today} className="input" />
         </div>
       </div>
       <div>
         <label className="label" htmlFor="receipt">
-          Resit (gambar atau PDF)
+          {p.receipt}
         </label>
         <input id="receipt" name="receipt" type="file" accept="image/*,application/pdf" className="file-input" />
       </div>
-      <input name="note" placeholder="Nota (pilihan)" className="input" />
+      <input name="note" placeholder={t.common.optionalNote} className="input" />
       {canConfirm && (
         <label className="flex items-center gap-2.5 text-sm">
           <input type="checkbox" name="confirm" defaultChecked className="size-4 accent-brand" />
-          Tukar status ke Confirmed
+          {p.confirm}
         </label>
       )}
       {state.error && <p className="text-sm text-red-700">{state.error}</p>}
       <button className="btn w-full" disabled={pending}>
-        {pending ? "Menyimpan..." : "Rekod bayaran"}
+        {pending ? t.common.saving : p.submit}
       </button>
     </form>
   );

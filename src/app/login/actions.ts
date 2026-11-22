@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 
 export type LoginState = { error?: string };
@@ -8,11 +9,12 @@ export type LoginState = { error?: string };
 export async function login(_prev: LoginState, formData: FormData): Promise<LoginState> {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
-  if (!email || !password) return { error: "Sila isi emel dan kata laluan." };
+  const { t } = await getT();
+  if (!email || !password) return { error: t.login.errMissing };
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) return { error: "Emel atau kata laluan salah." };
+  if (error) return { error: t.login.errWrong };
 
   redirect("/");
 }

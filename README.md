@@ -73,3 +73,12 @@ Import repo ini di Vercel dan masukkan dua environment variable yang sama (`NEXT
 2. Katalog design dengan resepi komponen, stok brick, kalendar produksi, gambar QC
 3. Link status untuk pelanggan, bayaran online, sambungan ke katalog Netlify
 4. Laporan untung dan pelanggan berulang
+
+## Bahasa (BM / EN)
+
+Semua skrin staf dan katalog pelanggan ada dalam Bahasa Melayu dan English. Suis **BM | EN** ada di menu tepi (desktop), header (telefon), halaman login dan header katalog. Pilihan disimpan dalam cookie `lang`; lalai ialah BM.
+
+- Teks antara muka ada dalam `src/lib/i18n/dict.ts` (satu objek `ms` dan satu `en`, ujian memastikan kuncinya sama).
+- Komponen server guna `getT()` dari `@/lib/i18n/server`; komponen klien guna `useT()` dari `@/lib/i18n/client`.
+- Mesej ralat dari fungsi DB `submit_public_order()` kekal BM di database dan diterjemah oleh `translateDbError()`.
+- Nama dan penerangan produk ialah satu medan sahaja (ditulis staf dalam bahasa pilihan mereka).

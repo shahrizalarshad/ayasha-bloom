@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import type { Dict } from "@/lib/i18n/dict";
+import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import {
   FULFILMENTS,
@@ -9,6 +11,7 @@ import {
   PAYMENT_METHODS,
   SOURCES,
   isOrderStatus,
+  formatRM,
   normalizePhone,
   parseAmount,
 } from "@/lib/orders";
@@ -59,7 +62,8 @@ async function upsertCustomer(
   return data.id as string;
 }
 
-function readOrderForm(formData: FormData) {
+function readOrderForm(formData: FormData, t: Dict) {
+  const e = t.orderForm;
   const name = text(formData, "customer_name");
   const phoneRaw = text(formData, "customer_phone");
   const design = text(formData, "design");
@@ -67,12 +71,12 @@ function readOrderForm(formData: FormData) {
   const itemPrice = parseAmount(formData.get("item_price"));
   const deliveryFee = parseAmount(formData.get("delivery_fee"));
 
-  if (!name || !phoneRaw) return { error: "Nama dan no. telefon pelanggan wajib diisi." } as const;
+  if (!name || !phoneRaw) return { error: e.errNamePhone } as const;
   const phone = normalizePhone(phoneRaw);
-  if (phone.length < 10) return { error: "No. telefon tidak sah." } as const;
-  if (!design) return { error: "Design wajib diisi." } as const;
-  if (!dueDate || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return { error: "Tarikh perlu tidak sah." } as const;
-  if (itemPrice === null || deliveryFee === null) return { error: "Harga atau caj hantar tidak sah." } as const;
+  if (phone.length < 10) return { error: e.errPhone } as const;
+  if (!design) return { error: e.errDesign } as const;
+  if (!dueDate || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return { error: e.errDate } as const;
+  if (itemPrice === null || deliveryFee === null) return { error: e.errAmount } as const;
 
   const fulfilment = pick(FULFILMENTS, formData.get("fulfilment"), "pickup");
   const deliveryAddress = text(formData, "delivery_address");
@@ -95,7 +99,8 @@ function readOrderForm(formData: FormData) {
 }
 
 export async function createOrder(_prev: FormState, formData: FormData): Promise<FormState> {
-  const parsed = readOrderForm(formData);
+  const { t } = await getT();
+  const parsed = readOrderForm(formData, t);
   if ("error" in parsed) return { error: parsed.error };
 
   const supabase = await createClient();
@@ -116,7 +121,7 @@ export async function createOrder(_prev: FormState, formData: FormData): Promise
     if (error) throw new Error(error.message);
     orderId = data.id;
   } catch (e) {
-    return { error: `Gagal simpan order: ${(e as Error).message}` };
+    return { error: t.orderForm.errSave((e as Error).message) };
   }
 
   revalidatePath("/");
@@ -129,7 +134,8 @@ export async function updateOrder(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const parsed = readOrderForm(formData);
+  const { t } = await getT();
+  const parsed = readOrderForm(formData, t);
   if ("error" in parsed) return { error: parsed.error };
 
   const supabase = await createClient();
@@ -145,9 +151,9 @@ export async function updateOrder(
       .update({ ...parsed.order, customer_id: customerId })
       .eq("id", orderId);
     if (error) throw new Error(error.message);
-    await supabase.from("order_events").insert({ order_id: orderId, note: "Butiran order dikemas kini" });
+    await supabase.from("order_events").insert({ order_id: orderId, note: t.orderForm.eventUpdated });
   } catch (e) {
-    return { error: `Gagal kemas kini order: ${(e as Error).message}` };
+    return { error: t.orderForm.errUpdate((e as Error).message) };
   }
 
   revalidatePath("/");
@@ -192,26 +198,28 @@ export async function addPayment(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  const { t } = await getT();
+  const pe = t.payment;
   const amount = parseAmount(formData.get("amount"));
-  if (!amount || amount <= 0) return { error: "Jumlah bayaran tidak sah." };
+  if (!amount || amount <= 0) return { error: pe.errAmount };
   const paidAt = text(formData, "paid_at");
-  if (paidAt && !/^\d{4}-\d{2}-\d{2}$/.test(paidAt)) return { error: "Tarikh bayaran tidak sah." };
+  if (paidAt && !/^\d{4}-\d{2}-\d{2}$/.test(paidAt)) return { error: pe.errDate };
 
   const supabase = await createClient();
 
   let receiptPath: string | null = null;
   const file = formData.get("receipt");
   if (file instanceof File && file.size > 0) {
-    if (file.size > MAX_RECEIPT_BYTES) return { error: "Fail resit terlalu besar (maksimum 5MB)." };
+    if (file.size > MAX_RECEIPT_BYTES) return { error: pe.errTooBig };
     if (!file.type.startsWith("image/") && file.type !== "application/pdf") {
-      return { error: "Resit mesti gambar atau PDF." };
+      return { error: pe.errType };
     }
     const ext = (file.name.split(".").pop() ?? "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
     receiptPath = `${orderId}/${Date.now()}.${ext || "bin"}`;
     const { error: upErr } = await supabase.storage
       .from("resit")
       .upload(receiptPath, file, { contentType: file.type });
-    if (upErr) return { error: `Gagal upload resit: ${upErr.message}` };
+    if (upErr) return { error: pe.errUpload(upErr.message) };
   }
 
   const kind = pick(PAYMENT_KINDS, formData.get("kind"), "deposit");
@@ -224,11 +232,11 @@ export async function addPayment(
     receipt_path: receiptPath,
     note: text(formData, "note"),
   });
-  if (error) return { error: `Gagal simpan bayaran: ${error.message}` };
+  if (error) return { error: pe.errSave(error.message) };
 
   await supabase
     .from("order_events")
-    .insert({ order_id: orderId, note: `Bayaran ${kind} RM${amount.toFixed(2)} direkod` });
+    .insert({ order_id: orderId, note: pe.event(t.paymentKind[kind], formatRM(amount)) });
 
   // Deposit pertama untuk order inquiry/quotation → terus jadi confirmed
   if (formData.get("confirm") === "on") {

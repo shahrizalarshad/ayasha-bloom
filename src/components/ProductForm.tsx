@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import type { FormState } from "@/app/(staf)/orders/actions";
 import { slugify, type Category, type Product } from "@/lib/catalog";
+import { useT } from "@/lib/i18n/client";
 import { submitWith } from "@/lib/useFormSubmit";
 
 type Props = {
@@ -17,19 +18,21 @@ export function ProductForm({ action, product, imageUrl, categories }: Props) {
   const [name, setName] = useState(product?.name ?? "");
   const [slugTouched, setSlugTouched] = useState(!!product);
   const [slug, setSlug] = useState(product?.slug ?? "");
+  const { t } = useT();
+  const f = t.productForm;
   const [preview, setPreview] = useState<string | null>(imageUrl ?? null);
 
   return (
     <form onSubmit={submitWith(formAction)} className="space-y-4">
       <div className="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
         <section className="card space-y-3">
-          <h2 className="section-title">Gambar</h2>
+          <h2 className="section-title">{f.image}</h2>
           <div className="aspect-square overflow-hidden rounded-xl border border-line bg-canvas">
             {preview ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={preview} alt="" className="size-full object-cover" />
             ) : (
-              <div className="grid size-full place-items-center text-sm text-faint">Tiada gambar</div>
+              <div className="grid size-full place-items-center text-sm text-faint">{t.common.noImage}</div>
             )}
           </div>
           <input
@@ -42,13 +45,13 @@ export function ProductForm({ action, product, imageUrl, categories }: Props) {
               if (f) setPreview(URL.createObjectURL(f));
             }}
           />
-          <p className="text-xs text-faint">JPG, PNG atau WebP, bawah 5MB. Gambar segi empat paling cantik.</p>
+          <p className="text-xs text-faint">{f.imageHint}</p>
         </section>
 
         <section className="card space-y-4">
           <div>
             <label className="label" htmlFor="name">
-              Nama produk *
+              {f.name}
             </label>
             <input
               id="name"
@@ -59,17 +62,17 @@ export function ProductForm({ action, product, imageUrl, categories }: Props) {
                 setName(e.target.value);
                 if (!slugTouched) setSlug(slugify(e.target.value));
               }}
-              placeholder="Contoh: Rose 12 kuntum"
+              placeholder={f.namePlaceholder}
               className="input"
             />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="label" htmlFor="category_id">
-                Kategori
+                {f.category}
               </label>
               <select id="category_id" name="category_id" defaultValue={product?.category_id ?? ""} className="input">
-                <option value="">Tiada kategori</option>
+                <option value="">{t.common.noCategory}</option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -79,7 +82,7 @@ export function ProductForm({ action, product, imageUrl, categories }: Props) {
             </div>
             <div>
               <label className="label" htmlFor="price">
-                Harga (RM) *
+                {f.price}
               </label>
               <input
                 id="price"
@@ -93,25 +96,25 @@ export function ProductForm({ action, product, imageUrl, categories }: Props) {
           </div>
           <label className="flex items-center gap-2.5 text-sm">
             <input type="checkbox" name="price_from" defaultChecked={product?.price_from} className="size-4 accent-brand" />
-            Papar sebagai &quot;dari RM…&quot; (harga ikut pilihan pelanggan)
+            {f.priceFrom}
           </label>
           <div>
             <label className="label" htmlFor="description">
-              Penerangan
+              {f.description}
             </label>
             <textarea
               id="description"
               name="description"
               rows={4}
               defaultValue={product?.description ?? ""}
-              placeholder="Saiz, bilangan bunga, warna yang boleh dipilih…"
+              placeholder={f.descriptionPlaceholder}
               className="input"
             />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="label" htmlFor="slug">
-                Pautan (slug)
+                {f.slug}
               </label>
               <input
                 id="slug"
@@ -127,15 +130,15 @@ export function ProductForm({ action, product, imageUrl, categories }: Props) {
             </div>
             <div>
               <label className="label" htmlFor="sort">
-                Susunan
+                {f.sort}
               </label>
               <input id="sort" name="sort" type="number" defaultValue={product?.sort ?? 0} className="input" />
-              <p className="mt-1 text-xs text-faint">Nombor kecil keluar dulu.</p>
+              <p className="mt-1 text-xs text-faint">{f.sortHint}</p>
             </div>
           </div>
           <label className="flex items-center gap-2.5 text-sm font-medium">
             <input type="checkbox" name="active" defaultChecked={product?.active ?? true} className="size-4 accent-brand" />
-            Papar dalam katalog
+            {f.active}
           </label>
         </section>
       </div>
@@ -145,7 +148,7 @@ export function ProductForm({ action, product, imageUrl, categories }: Props) {
       )}
       <div className="sticky bottom-[calc(3.8rem+env(safe-area-inset-bottom))] z-10 -mx-4 border-t border-line bg-canvas/95 px-4 py-3 backdrop-blur lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0">
         <button className="btn w-full lg:w-auto" disabled={pending}>
-          {pending ? "Menyimpan..." : "Simpan produk"}
+          {pending ? t.common.saving : f.save}
         </button>
       </div>
     </form>

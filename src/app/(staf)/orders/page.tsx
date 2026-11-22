@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { OrderTable } from "@/components/OrderTable";
+import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
-import { ORDER_STATUSES, STATUS_SHORT, isOrderStatus, type OrderSummary } from "@/lib/orders";
+import { ORDER_STATUSES, isOrderStatus, type OrderSummary } from "@/lib/orders";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Searc
   const { status: rawStatus, q } = await searchParams;
   const status = isOrderStatus(rawStatus) ? rawStatus : undefined;
   const supabase = await createClient();
+  const { t } = await getT();
 
   let query = supabase.from("order_summaries").select("*").order("due_date", { ascending: false }).limit(200);
   if (status) query = query.eq("status", status);
@@ -34,8 +36,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Searc
   return (
     <div className="space-y-4">
       <div className="flex items-end justify-between gap-3">
-        <h1 className="font-serif text-[32px] leading-none font-semibold">Order</h1>
-        <span className="text-sm text-muted">{orders.length} order</span>
+        <h1 className="font-serif text-[32px] leading-none font-semibold">{t.orders.title}</h1>
+        <span className="text-sm text-muted">{t.orders.count(orders.length)}</span>
       </div>
 
       <form className="relative">
@@ -54,22 +56,22 @@ export default async function OrdersPage({ searchParams }: { searchParams: Searc
           name="q"
           type="search"
           defaultValue={q}
-          placeholder="Cari nama, telefon, no. order, design"
+          placeholder={t.orders.searchPlaceholder}
           className="input pl-11"
         />
       </form>
 
-      <nav className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" aria-label="Tapis status">
-        <Chip href={href(undefined, q)} on={!status} label="Semua" />
+      <nav className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" aria-label={t.orders.filterLabel}>
+        <Chip href={href(undefined, q)} on={!status} label={t.common.all} />
         {ORDER_STATUSES.map((s) => (
-          <Chip key={s} href={href(s, q)} on={status === s} label={STATUS_SHORT[s]} />
+          <Chip key={s} href={href(s, q)} on={status === s} label={t.statusShort[s]} />
         ))}
       </nav>
 
       {error ? (
-        <p className="text-sm text-red-700">Gagal baca order: {error.message}</p>
+        <p className="text-sm text-red-700">{t.today.readError(error.message)}</p>
       ) : (
-        <OrderTable orders={orders} empty={term || status ? "Tiada order dijumpai." : "Belum ada order lagi."} />
+        <OrderTable orders={orders} empty={term || status ? t.orders.notFound : t.orders.none} />
       )}
     </div>
   );

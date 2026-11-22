@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, Jost } from "next/font/google";
+import { LangProvider } from "@/lib/i18n/client";
+import { getLang } from "@/lib/i18n/server";
 import "./globals.css";
 
 const jost = Jost({ subsets: ["latin"], variable: "--font-jost", display: "swap" });
@@ -12,7 +14,7 @@ const cormorant = Cormorant_Garamond({
 
 export const metadata: Metadata = {
   title: "Ayasha Blooms",
-  description: "Flower brick bouquet oleh Ayasha Blooms",
+  description: "Flower brick bouquet · Ayasha Blooms",
 };
 
 export const viewport: Viewport = {
@@ -22,10 +24,13 @@ export const viewport: Viewport = {
   themeColor: "#faf7f4",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const lang = await getLang();
   return (
-    <html lang="ms" className={`${jost.variable} ${cormorant.variable}`}>
-      <body className="min-h-screen bg-canvas font-sans text-ink antialiased">{children}</body>
+    <html lang={lang} className={`${jost.variable} ${cormorant.variable}`}>
+      <body className="min-h-screen bg-canvas font-sans text-ink antialiased">
+        <LangProvider lang={lang}>{children}</LangProvider>
+      </body>
     </html>
   );
 }

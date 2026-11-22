@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import { DEFAULT_SETTINGS, depositAmount, publicImageUrl, type ShopSettings } from "@/lib/catalog";
-import { FULFILMENT_LABELS, formatDate, formatRM, whatsAppLink, type Fulfilment } from "@/lib/orders";
+import { formatDate, formatRM, whatsAppLink, type Fulfilment } from "@/lib/orders";
 
 export const dynamic = "force-dynamic";
 
@@ -33,12 +34,14 @@ export default async function ThankYouPage({ params }: { params: Promise<{ id: s
   const deposit = depositAmount(o.total, settings.deposit_percent);
   const qr = publicImageUrl(settings.duitnow_qr_path);
 
+  const { lang, t } = await getT();
+  const k = t.thanks;
   const message = [
-    `Salam Ayasha Blooms, saya ${o.customer_name}.`,
-    `Saya baru order ${o.order_no}: ${o.design}`,
-    `Tarikh: ${formatDate(o.due_date)} (${FULFILMENT_LABELS[o.fulfilment]})`,
-    `Jumlah: ${formatRM(o.total)}`,
-    deposit > 0 ? `Saya lampirkan resit deposit ${formatRM(deposit)}.` : "",
+    k.waHello(o.customer_name),
+    k.waOrdered(o.order_no, o.design),
+    k.waDate(formatDate(o.due_date, lang), t.fulfilment[o.fulfilment]),
+    k.waTotal(formatRM(o.total)),
+    deposit > 0 ? k.waDeposit(formatRM(deposit)) : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -49,34 +52,35 @@ export default async function ThankYouPage({ params }: { params: Promise<{ id: s
     <div className="mx-auto max-w-xl space-y-5">
       <div className="text-center">
         <div className="mx-auto grid size-14 place-items-center rounded-full bg-brand-soft text-2xl text-brand">✓</div>
-        <h1 className="mt-4 font-serif text-[34px] leading-tight font-semibold">Terima kasih, {o.customer_name}!</h1>
+        <h1 className="mt-4 font-serif text-[34px] leading-tight font-semibold">{k.title(o.customer_name)}</h1>
         <p className="mt-2 text-[15px] text-muted">
-          Order <span className="font-semibold text-ink">{o.order_no}</span> sudah kami terima.
+          {k.receivedBefore} <span className="font-semibold text-ink">{o.order_no}</span>
+          {k.receivedAfter && ` ${k.receivedAfter}`}.
         </p>
       </div>
 
       <section className="card space-y-2 text-sm">
-        <Row label="Design">{o.design}</Row>
-        <Row label="Tarikh">{formatDate(o.due_date)}</Row>
-        <Row label="Cara terima">{FULFILMENT_LABELS[o.fulfilment]}</Row>
-        {o.card_message && <Row label="Kad ucapan">{o.card_message}</Row>}
+        <Row label={k.design}>{o.design}</Row>
+        <Row label={k.date}>{formatDate(o.due_date, lang)}</Row>
+        <Row label={k.fulfilment}>{t.fulfilment[o.fulfilment]}</Row>
+        {o.card_message && <Row label={k.card}>{o.card_message}</Row>}
         <div className="flex justify-between border-t border-line-soft pt-2 text-base font-semibold">
-          <span>Anggaran jumlah</span>
+          <span>{k.estimate}</span>
           <span className="text-brand">{formatRM(o.total)}</span>
         </div>
       </section>
 
       <section className="card space-y-4">
         <div>
-          <h2 className="section-title mb-1">Langkah seterusnya</h2>
+          <h2 className="section-title mb-1">{k.nextSteps}</h2>
           <ol className="list-decimal space-y-1 pl-5 text-sm text-muted">
             {deposit > 0 && (
               <li>
-                Bayar deposit <span className="font-semibold text-ink">{formatRM(deposit)}</span> untuk sahkan tarikh anda.
+                {k.payDepositBefore} <span className="font-semibold text-ink">{formatRM(deposit)}</span> {k.payDepositAfter}
               </li>
             )}
-            <li>Hantar resit dan nombor order melalui WhatsApp.</li>
-            <li>Kami sahkan harga akhir dan mula siapkan bouquet anda.</li>
+            <li>{k.sendReceipt}</li>
+            <li>{k.weConfirm}</li>
           </ol>
         </div>
 
@@ -88,7 +92,7 @@ export default async function ThankYouPage({ params }: { params: Promise<{ id: s
             )}
             {hasBank && (
               <div className="space-y-0.5 text-sm">
-                <div className="eyebrow">Transfer bank</div>
+                <div className="eyebrow">{k.bankTransfer}</div>
                 {settings.bank_name && <div className="font-medium">{settings.bank_name}</div>}
                 {settings.bank_account_no && (
                   <div className="text-lg font-semibold tracking-wide select-all">{settings.bank_account_no}</div>
@@ -101,14 +105,14 @@ export default async function ThankYouPage({ params }: { params: Promise<{ id: s
 
         {wa && (
           <a href={wa} target="_blank" rel="noopener noreferrer" className="btn w-full bg-[#1f8f4e] shadow-none hover:bg-[#187540]">
-            Hantar ke WhatsApp kami
+            {k.sendWa}
           </a>
         )}
       </section>
 
       <p className="text-center text-sm">
         <Link href="/katalog" className="font-medium text-brand">
-          ← Kembali ke katalog
+          {k.back}
         </Link>
       </p>
     </div>

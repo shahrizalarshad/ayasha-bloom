@@ -1,3 +1,5 @@
+import { DEFAULT_LANG, DICTS, type Lang } from "./i18n/dict";
+
 export const ORDER_STATUSES = [
   "inquiry",
   "quotation",
@@ -9,28 +11,6 @@ export const ORDER_STATUSES = [
   "batal",
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
-
-export const STATUS_LABELS: Record<OrderStatus, string> = {
-  inquiry: "Inquiry",
-  quotation: "Quotation",
-  confirmed: "Confirmed (deposit)",
-  assembly: "Dalam assembly",
-  siap: "Siap / QC",
-  dihantar: "Dihantar / pickup",
-  selesai: "Selesai",
-  batal: "Dibatalkan",
-};
-
-export const STATUS_SHORT: Record<OrderStatus, string> = {
-  inquiry: "Inquiry",
-  quotation: "Quotation",
-  confirmed: "Confirmed",
-  assembly: "Assembly",
-  siap: "Siap",
-  dihantar: "Dihantar",
-  selesai: "Selesai",
-  batal: "Batal",
-};
 
 /** Warna titik dan teks untuk setiap status. */
 export const STATUS_COLORS: Record<OrderStatus, { dot: string; text: string }> = {
@@ -55,39 +35,15 @@ export const ACTIVE_STATUSES: OrderStatus[] = [
 
 export const SOURCES = ["manual", "katalog", "whatsapp", "instagram", "tiktok", "lain"] as const;
 export type OrderSource = (typeof SOURCES)[number];
-export const SOURCE_LABELS: Record<OrderSource, string> = {
-  manual: "Key-in manual",
-  katalog: "Katalog (website)",
-  whatsapp: "WhatsApp",
-  instagram: "Instagram",
-  tiktok: "TikTok",
-  lain: "Lain-lain",
-};
 
 export const FULFILMENTS = ["pickup", "hantar", "kurier"] as const;
 export type Fulfilment = (typeof FULFILMENTS)[number];
-export const FULFILMENT_LABELS: Record<Fulfilment, string> = {
-  pickup: "Pickup sendiri",
-  hantar: "Hantar (runner / Lalamove / Grab)",
-  kurier: "Kurier",
-};
 
 export const PAYMENT_KINDS = ["deposit", "baki", "penuh"] as const;
 export type PaymentKind = (typeof PAYMENT_KINDS)[number];
-export const PAYMENT_KIND_LABELS: Record<PaymentKind, string> = {
-  deposit: "Deposit",
-  baki: "Baki",
-  penuh: "Bayaran penuh",
-};
 
 export const PAYMENT_METHODS = ["transfer", "duitnow", "tunai", "lain"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
-export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
-  transfer: "Transfer bank",
-  duitnow: "DuitNow QR",
-  tunai: "Tunai",
-  lain: "Lain-lain",
-};
 
 export type OrderSummary = {
   id: string;
@@ -134,14 +90,12 @@ export function todayMY(now: Date = new Date()): string {
   }).format(now);
 }
 
-const BULAN = ["Jan", "Feb", "Mac", "Apr", "Mei", "Jun", "Jul", "Ogo", "Sep", "Okt", "Nov", "Dis"];
-
-/** "2026-11-22" → "22 Nov 2026" */
-export function formatDate(iso: string | null | undefined): string {
+/** "2026-11-22" → "22 Nov 2026" (nama bulan ikut bahasa). */
+export function formatDate(iso: string | null | undefined, lang: Lang = DEFAULT_LANG): string {
   if (!iso) return "-";
   const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
   if (!y || !m || !d) return iso;
-  return `${d} ${BULAN.at(m - 1)} ${y}`;
+  return `${d} ${DICTS[lang].months.at(m - 1)} ${y}`;
 }
 
 /**
@@ -174,25 +128,22 @@ type WhatsAppOrder = Pick<
 >;
 
 /** Mesej ringkasan order untuk dihantar kepada pelanggan. */
-export function orderWhatsAppMessage(o: WhatsAppOrder): string {
-  const lines = [
-    `Salam ${o.customer_name}, terima kasih kerana order dengan Ayasha Bloom.`,
-    "",
-    `No. order: ${o.order_no}`,
-    `Design: ${o.design}`,
-  ];
-  if (o.details) lines.push(`Butiran: ${o.details}`);
-  if (o.card_message) lines.push(`Kad ucapan: ${o.card_message}`);
-  lines.push(`Tarikh: ${formatDate(o.due_date)}`);
-  lines.push(`Cara terima: ${FULFILMENT_LABELS[o.fulfilment]}`);
-  if (o.fulfilment !== "pickup" && o.delivery_address) lines.push(`Alamat: ${o.delivery_address}`);
+export function orderWhatsAppMessage(o: WhatsAppOrder, lang: Lang = DEFAULT_LANG): string {
+  const t = DICTS[lang];
+  const w = t.wa;
+  const lines = [w.greeting(o.customer_name), "", `${w.orderNo}: ${o.order_no}`, `${w.design}: ${o.design}`];
+  if (o.details) lines.push(`${w.details}: ${o.details}`);
+  if (o.card_message) lines.push(`${w.card}: ${o.card_message}`);
+  lines.push(`${w.date}: ${formatDate(o.due_date, lang)}`);
+  lines.push(`${w.fulfilment}: ${t.fulfilment[o.fulfilment]}`);
+  if (o.fulfilment !== "pickup" && o.delivery_address) lines.push(`${w.address}: ${o.delivery_address}`);
   lines.push("");
-  lines.push(`Harga bouquet: ${formatRM(o.item_price)}`);
-  if (Number(o.delivery_fee) > 0) lines.push(`Caj hantar: ${formatRM(o.delivery_fee)}`);
-  lines.push(`Jumlah: ${formatRM(o.total)}`);
-  if (Number(o.paid) > 0) lines.push(`Sudah dibayar: ${formatRM(o.paid)}`);
-  if (Number(o.balance) > 0) lines.push(`Baki: ${formatRM(o.balance)}`);
-  lines.push(`Status: ${STATUS_LABELS[o.status]}`);
+  lines.push(`${w.itemPrice}: ${formatRM(o.item_price)}`);
+  if (Number(o.delivery_fee) > 0) lines.push(`${w.deliveryFee}: ${formatRM(o.delivery_fee)}`);
+  lines.push(`${w.total}: ${formatRM(o.total)}`);
+  if (Number(o.paid) > 0) lines.push(`${w.paid}: ${formatRM(o.paid)}`);
+  if (Number(o.balance) > 0) lines.push(`${w.balance}: ${formatRM(o.balance)}`);
+  lines.push(`${w.status}: ${t.status[o.status]}`);
   return lines.join("\n");
 }
 

@@ -1,11 +1,10 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useT } from "@/lib/i18n/client";
 import {
   FULFILMENTS,
-  FULFILMENT_LABELS,
   SOURCES,
-  SOURCE_LABELS,
   formatRM,
   type Fulfilment,
   type OrderSummary,
@@ -22,6 +21,8 @@ type Props = {
 
 export function OrderForm({ action, order, defaultDate, submitLabel }: Props) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
+  const { t } = useT();
+  const f = t.orderForm;
   const [fulfilment, setFulfilment] = useState<Fulfilment>(order?.fulfilment ?? "pickup");
   const [price, setPrice] = useState(String(order?.item_price ?? ""));
   const [fee, setFee] = useState(String(order?.delivery_fee ?? ""));
@@ -30,11 +31,11 @@ export function OrderForm({ action, order, defaultDate, submitLabel }: Props) {
   return (
     <form onSubmit={submitWith(formAction)} className="space-y-4">
       <section className="card space-y-4">
-        <h2 className="section-title">Pelanggan</h2>
+        <h2 className="section-title">{f.customer}</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="customer_name">
-              Nama *
+              {f.name}
             </label>
             <input
               id="customer_name"
@@ -46,7 +47,7 @@ export function OrderForm({ action, order, defaultDate, submitLabel }: Props) {
           </div>
           <div>
             <label className="label" htmlFor="customer_phone">
-              No. telefon (WhatsApp) *
+              {f.phone}
             </label>
             <input
               id="customer_phone"
@@ -61,12 +62,12 @@ export function OrderForm({ action, order, defaultDate, submitLabel }: Props) {
         </div>
         <div>
           <label className="label" htmlFor="source">
-            Order dari
+            {f.source}
           </label>
           <select id="source" name="source" defaultValue={order?.source ?? "manual"} className="input">
             {SOURCES.map((s) => (
               <option key={s} value={s}>
-                {SOURCE_LABELS[s]}
+                {t.source[s]}
               </option>
             ))}
           </select>
@@ -74,29 +75,29 @@ export function OrderForm({ action, order, defaultDate, submitLabel }: Props) {
       </section>
 
       <section className="card space-y-4">
-        <h2 className="section-title">Bouquet</h2>
+        <h2 className="section-title">{f.bouquet}</h2>
         <div>
           <label className="label" htmlFor="design">
-            Design *
+            {f.design}
           </label>
           <input
             id="design"
             name="design"
             required
-            placeholder="Contoh: Rose 12 merah, atau Custom"
+            placeholder={f.designPlaceholder}
             defaultValue={order?.design}
             className="input"
           />
         </div>
         <div>
           <label className="label" htmlFor="details">
-            Butiran custom (warna, saiz, tambahan)
+            {f.details}
           </label>
           <textarea id="details" name="details" rows={3} defaultValue={order?.details ?? ""} className="input" />
         </div>
         <div>
           <label className="label" htmlFor="card_message">
-            Mesej kad ucapan
+            {f.cardMessage}
           </label>
           <textarea
             id="card_message"
@@ -109,11 +110,11 @@ export function OrderForm({ action, order, defaultDate, submitLabel }: Props) {
       </section>
 
       <section className="card space-y-4">
-        <h2 className="section-title">Tarikh dan penghantaran</h2>
+        <h2 className="section-title">{f.dateDelivery}</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="due_date">
-              Tarikh perlu *
+              {f.dueDate}
             </label>
             <input
               id="due_date"
@@ -126,7 +127,7 @@ export function OrderForm({ action, order, defaultDate, submitLabel }: Props) {
           </div>
           <div>
             <label className="label" htmlFor="fulfilment">
-              Cara terima
+              {f.fulfilment}
             </label>
             <select
               id="fulfilment"
@@ -135,9 +136,9 @@ export function OrderForm({ action, order, defaultDate, submitLabel }: Props) {
               onChange={(e) => setFulfilment(e.target.value as Fulfilment)}
               className="input"
             >
-              {FULFILMENTS.map((f) => (
-                <option key={f} value={f}>
-                  {FULFILMENT_LABELS[f]}
+              {FULFILMENTS.map((fm) => (
+                <option key={fm} value={fm}>
+                  {t.fulfilment[fm]}
                 </option>
               ))}
             </select>
@@ -146,7 +147,7 @@ export function OrderForm({ action, order, defaultDate, submitLabel }: Props) {
         {fulfilment !== "pickup" && (
           <div>
             <label className="label" htmlFor="delivery_address">
-              Alamat penghantaran
+              {f.address}
             </label>
             <textarea
               id="delivery_address"
@@ -160,11 +161,11 @@ export function OrderForm({ action, order, defaultDate, submitLabel }: Props) {
       </section>
 
       <section className="card space-y-4">
-        <h2 className="section-title">Harga</h2>
+        <h2 className="section-title">{f.pricing}</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="item_price">
-              Harga bouquet (RM)
+              {f.itemPrice}
             </label>
             <input
               id="item_price"
@@ -178,7 +179,7 @@ export function OrderForm({ action, order, defaultDate, submitLabel }: Props) {
           {fulfilment !== "pickup" && (
             <div>
               <label className="label" htmlFor="delivery_fee">
-                Caj hantar (RM)
+                {f.deliveryFee}
               </label>
               <input
                 id="delivery_fee"
@@ -192,24 +193,24 @@ export function OrderForm({ action, order, defaultDate, submitLabel }: Props) {
           )}
         </div>
         <div className="flex items-center justify-between rounded-xl bg-brand-soft px-4 py-3">
-          <span className="text-sm text-brand">Jumlah</span>
+          <span className="text-sm text-brand">{f.total}</span>
           <span className="text-lg font-semibold text-brand">{formatRM(total)}</span>
         </div>
         {!order && (
           <div>
             <label className="label" htmlFor="status">
-              Status awal
+              {f.initialStatus}
             </label>
             <select id="status" name="status" defaultValue="inquiry" className="input">
-              <option value="inquiry">Inquiry (baru tanya)</option>
-              <option value="quotation">Quotation (harga sudah dihantar)</option>
-              <option value="confirmed">Confirmed (deposit sudah masuk)</option>
+              <option value="inquiry">{f.stInquiry}</option>
+              <option value="quotation">{f.stQuotation}</option>
+              <option value="confirmed">{f.stConfirmed}</option>
             </select>
           </div>
         )}
         <div>
           <label className="label" htmlFor="notes">
-            Nota dalaman
+            {f.notes}
           </label>
           <textarea id="notes" name="notes" rows={2} defaultValue={order?.notes ?? ""} className="input" />
         </div>
@@ -220,7 +221,7 @@ export function OrderForm({ action, order, defaultDate, submitLabel }: Props) {
       )}
       <div className="sticky bottom-[calc(3.8rem+env(safe-area-inset-bottom))] z-10 -mx-4 border-t border-line bg-canvas/95 px-4 py-3 backdrop-blur lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0">
         <button className="btn w-full sm:w-auto" disabled={pending}>
-          {pending ? "Menyimpan..." : submitLabel}
+          {pending ? t.common.saving : submitLabel}
         </button>
       </div>
     </form>

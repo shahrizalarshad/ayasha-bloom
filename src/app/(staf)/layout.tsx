@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { LangSwitch } from "@/components/LangSwitch";
 import { BottomNav, SideNav } from "@/components/Nav";
+import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import { logout } from "../login/actions";
 
@@ -15,6 +17,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
   if (!user) redirect("/login");
   const email = user.email ?? "";
   const initials = (email || "?").slice(0, 2).toUpperCase();
+  const { t } = await getT();
 
   return (
     <>
@@ -24,11 +27,12 @@ export default async function StaffLayout({ children }: { children: React.ReactN
           <Link href="/" className="font-serif text-[22px] leading-none font-semibold text-brand">
             Ayasha Blooms
           </Link>
-          <form action={logout} className="ml-auto">
+          <LangSwitch className="ml-auto" />
+          <form action={logout}>
             <button
               className="grid size-9 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand"
-              title={`Log keluar (${email})`}
-              aria-label="Log keluar"
+              title={t.nav.logoutAs(email)}
+              aria-label={t.nav.logout}
             >
               {initials}
             </button>

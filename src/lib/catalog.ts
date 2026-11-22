@@ -79,10 +79,16 @@ const IMAGE_TYPES: Record<string, string> = {
 };
 
 /** Semak fail gambar dari borang. Pulangkan null jika tiada fail. */
-export function readImage(raw: FormDataEntryValue | null): { file: File; ext: string } | { error: string } | null {
+export function readImage(
+  raw: FormDataEntryValue | null,
+  msg: { errImageType: string; errImageSize: string } = {
+    errImageType: "Gambar mesti JPG, PNG atau WebP.",
+    errImageSize: "Gambar mesti kurang dari 5MB.",
+  },
+): { file: File; ext: string } | { error: string } | null {
   if (!(raw instanceof File) || raw.size === 0) return null;
   const ext = IMAGE_TYPES[raw.type];
-  if (!ext) return { error: "Gambar mesti JPG, PNG atau WebP." };
-  if (raw.size > 5 * 1024 * 1024) return { error: "Gambar mesti kurang dari 5MB." };
+  if (!ext) return { error: msg.errImageType };
+  if (raw.size > 5 * 1024 * 1024) return { error: msg.errImageSize };
   return { file: raw, ext };
 }

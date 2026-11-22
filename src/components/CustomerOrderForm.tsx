@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import type { PublicOrderState } from "@/app/katalog/actions";
+import { useT } from "@/lib/i18n/client";
 import { formatDate, formatRM } from "@/lib/orders";
 import { submitWith } from "@/lib/useFormSubmit";
 
@@ -18,6 +19,8 @@ type Props = {
 
 export function CustomerOrderForm({ action, minDate, maxDate, blockedDates, price, priceFrom, deliveryFee, note }: Props) {
   const [state, formAction, pending] = useActionState<PublicOrderState, FormData>(action, {});
+  const { lang, t } = useT();
+  const f = t.publicOrder;
   const [fulfilment, setFulfilment] = useState<"pickup" | "hantar">("pickup");
   const [date, setDate] = useState("");
   const dateBlocked = date !== "" && blockedDates.includes(date);
@@ -25,7 +28,7 @@ export function CustomerOrderForm({ action, minDate, maxDate, blockedDates, pric
 
   return (
     <form onSubmit={submitWith(formAction)} className="card space-y-4 p-5 sm:p-6">
-      <h2 className="font-serif text-2xl font-semibold">Order bouquet ini</h2>
+      <h2 className="font-serif text-2xl font-semibold">{f.title}</h2>
 
       {/* Medan perangkap bot: tersembunyi daripada manusia. */}
       <div aria-hidden="true" className="absolute -left-[9999px] h-0 overflow-hidden">
@@ -38,13 +41,13 @@ export function CustomerOrderForm({ action, minDate, maxDate, blockedDates, pric
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className="label" htmlFor="name">
-            Nama *
+            {f.name}
           </label>
           <input id="name" name="name" required autoComplete="name" className="input" />
         </div>
         <div>
           <label className="label" htmlFor="phone">
-            No. WhatsApp *
+            {f.phone}
           </label>
           <input id="phone" name="phone" type="tel" required autoComplete="tel" placeholder="012-345 6789" className="input" />
         </div>
@@ -52,7 +55,7 @@ export function CustomerOrderForm({ action, minDate, maxDate, blockedDates, pric
 
       <div>
         <label className="label" htmlFor="due_date">
-          Tarikh perlu *
+          {f.dueDate}
         </label>
         <input
           id="due_date"
@@ -66,19 +69,19 @@ export function CustomerOrderForm({ action, minDate, maxDate, blockedDates, pric
           className={`input ${dateBlocked ? "border-red-300" : ""}`}
         />
         {dateBlocked ? (
-          <p className="mt-1 text-xs text-red-700">Tarikh {formatDate(date)} sudah penuh atau kedai tutup. Sila pilih tarikh lain.</p>
+          <p className="mt-1 text-xs text-red-700">{f.dateBlocked(formatDate(date, lang))}</p>
         ) : (
-          <p className="mt-1 text-xs text-faint">Paling awal {formatDate(minDate)}.</p>
+          <p className="mt-1 text-xs text-faint">{f.earliest(formatDate(minDate, lang))}</p>
         )}
       </div>
 
       <fieldset>
-        <legend className="label">Cara terima *</legend>
+        <legend className="label">{f.fulfilment}</legend>
         <div className="grid grid-cols-2 gap-2">
           {(
             [
-              ["pickup", "Pickup sendiri"],
-              ["hantar", "Hantar ke alamat"],
+              ["pickup", f.pickup],
+              ["hantar", f.delivery],
             ] as const
           ).map(([v, l]) => (
             <label
@@ -104,7 +107,7 @@ export function CustomerOrderForm({ action, minDate, maxDate, blockedDates, pric
       {fulfilment === "hantar" && (
         <div>
           <label className="label" htmlFor="address">
-            Alamat penghantaran *
+            {f.address}
           </label>
           <textarea id="address" name="address" rows={2} required autoComplete="street-address" className="input" />
         </div>
@@ -112,53 +115,53 @@ export function CustomerOrderForm({ action, minDate, maxDate, blockedDates, pric
 
       <div>
         <label className="label" htmlFor="card_message">
-          Mesej kad ucapan (pilihan)
+          {f.cardMessage}
         </label>
         <textarea id="card_message" name="card_message" rows={2} maxLength={500} className="input" />
       </div>
       <div>
         <label className="label" htmlFor="details">
-          Permintaan khas (pilihan)
+          {f.details}
         </label>
         <textarea
           id="details"
           name="details"
           rows={2}
           maxLength={1000}
-          placeholder="Warna, saiz, nama untuk ditulis…"
+          placeholder={f.detailsPlaceholder}
           className="input"
         />
       </div>
 
       <div className="space-y-1 rounded-xl bg-canvas px-4 py-3 text-sm">
         <div className="flex justify-between">
-          <span className="text-muted">Harga bouquet</span>
+          <span className="text-muted">{f.itemPrice}</span>
           <span>
-            {priceFrom && "dari "}
+            {priceFrom && t.common.from}
             {formatRM(price)}
           </span>
         </div>
         {fulfilment === "hantar" && (
           <div className="flex justify-between">
-            <span className="text-muted">Caj hantar</span>
-            <span>{deliveryFee > 0 ? `${formatRM(deliveryFee)}*` : "Disahkan kemudian"}</span>
+            <span className="text-muted">{f.deliveryFee}</span>
+            <span>{deliveryFee > 0 ? `${formatRM(deliveryFee)}*` : f.feeLater}</span>
           </div>
         )}
         <div className="flex justify-between border-t border-line pt-1.5 text-base font-semibold">
-          <span>Anggaran jumlah</span>
+          <span>{f.estimate}</span>
           <span className="text-brand">{formatRM(total)}</span>
         </div>
       </div>
       <p className="text-xs leading-relaxed text-faint">
-        {note ?? "Kami akan sahkan harga akhir dan tarikh melalui WhatsApp."}
-        {fulfilment === "hantar" && deliveryFee > 0 && " *Caj hantar mungkin berubah ikut jarak."}
+        {note ?? f.defaultNote}
+        {fulfilment === "hantar" && deliveryFee > 0 && f.feeMayChange}
       </p>
 
       {state.error && (
         <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{state.error}</p>
       )}
       <button className="btn w-full" disabled={pending || dateBlocked}>
-        {pending ? "Menghantar..." : "Hantar order"}
+        {pending ? f.submitting : f.submit}
       </button>
     </form>
   );

@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CustomerOrderForm } from "@/components/CustomerOrderForm";
+import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import { DEFAULT_SETTINGS, addDays, publicImageUrl, type Product, type ShopSettings } from "@/lib/catalog";
 import { formatRM, todayMY } from "@/lib/orders";
@@ -29,6 +30,7 @@ export default async function ProductPage({ params }: { params: Params }) {
   if (!product) notFound();
 
   const supabase = await createClient();
+  const { t } = await getT();
   const today = todayMY();
   const [{ data: s }, { data: closed }, { data: full }] = await Promise.all([
     supabase.from("shop_settings").select("*").eq("id", 1).maybeSingle(),
@@ -45,7 +47,7 @@ export default async function ProductPage({ params }: { params: Params }) {
   return (
     <div className="space-y-5">
       <Link href="/katalog" className="inline-block text-sm font-medium text-muted hover:text-ink">
-        ← Katalog
+        {t.catalog.back}
       </Link>
       <div className="grid gap-6 lg:grid-cols-2 lg:gap-12">
         <div className="relative aspect-[4/5] overflow-hidden rounded-3xl bg-line-soft lg:sticky lg:top-8 lg:self-start">
@@ -60,7 +62,7 @@ export default async function ProductPage({ params }: { params: Params }) {
           <div>
             <h1 className="font-serif text-[34px] leading-[1.05] font-semibold sm:text-[42px]">{product.name}</h1>
             <p className="mt-2 text-xl font-medium text-brand">
-              {product.price_from && "dari "}
+              {product.price_from && t.common.from}
               {formatRM(product.price)}
             </p>
             {product.description && (
@@ -81,7 +83,7 @@ export default async function ProductPage({ params }: { params: Params }) {
             />
           ) : (
             <div className="rounded-2xl border border-line bg-surface px-5 py-4 text-sm text-muted">
-              Maaf, kami tidak menerima order buat masa ini. Sila datang semula nanti.
+              {t.catalog.closed}
             </div>
           )}
         </div>
