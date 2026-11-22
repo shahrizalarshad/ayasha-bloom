@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BrandEmblem } from "@/components/BrandMark";
 import { CustomerOrderForm } from "@/components/CustomerOrderForm";
 import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
@@ -21,7 +22,7 @@ async function getProduct(slug: string) {
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const p = await getProduct((await params).slug);
-  return { title: p ? `${p.name} · Ayasha Blooms` : "Ayasha Blooms" };
+  return { title: p ? p.name : { absolute: "Ayasha Blooms" } };
 }
 
 export default async function ProductPage({ params }: { params: Params }) {
@@ -51,7 +52,9 @@ export default async function ProductPage({ params }: { params: Params }) {
           {img ? (
             <Image src={img} alt={product.name} fill priority sizes="(min-width: 1024px) 50vw, 100vw" className="object-cover" />
           ) : (
-            <div className="grid size-full place-items-center font-serif text-4xl text-faint">AB</div>
+            <div className="grid size-full place-items-center">
+              <BrandEmblem className="size-16 opacity-30" />
+            </div>
           )}
         </div>
 

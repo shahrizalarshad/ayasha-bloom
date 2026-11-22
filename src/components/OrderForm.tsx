@@ -13,6 +13,7 @@ import {
 } from "@/lib/orders";
 import { submitWith } from "@/lib/useFormSubmit";
 import type { FormState } from "@/app/(staf)/orders/actions";
+import { BrandEmblem } from "./BrandMark";
 
 export type ProductOption = { id: string; name: string; price: number; imageUrl: string | null };
 export type CustomerOption = { id: string; name: string; phone: string; address: string | null };
@@ -190,7 +191,9 @@ export function OrderForm({ action, order, defaultDate, submitLabel, products = 
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={p.imageUrl} alt="" className="size-full object-cover" />
                       ) : (
-                        <div className="grid size-full place-items-center font-serif text-xl text-faint">AB</div>
+                        <div className="grid size-full place-items-center">
+                          <BrandEmblem className="size-8 opacity-30" />
+                        </div>
                       )}
                     </div>
                     <div className="p-2">

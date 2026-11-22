@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { BrandBadge, BrandLogo } from "@/components/BrandMark";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { InstallApp } from "@/components/InstallApp";
 import { LangSwitch } from "@/components/LangSwitch";
@@ -11,7 +12,7 @@ import { logout } from "../login/actions";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t.nav.staffMetaTitle };
+  return { title: { absolute: t.nav.staffMetaTitle } };
 }
 
 export default async function StaffLayout({ children }: { children: React.ReactNode }) {
@@ -30,6 +31,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
           <LangSwitch />
         </div>
         <div className="card space-y-4 p-6 text-center">
+          <BrandBadge className="mx-auto size-12 shadow-sm shadow-brand/20" />
           <p className="font-serif text-[28px] leading-none font-semibold text-brand">Ayasha Blooms</p>
           <h1 className="text-lg font-semibold text-ink">{t.staffGate.title}</h1>
           <p className="text-sm leading-relaxed text-muted">{t.staffGate.body(email)}</p>
@@ -56,8 +58,8 @@ export default async function StaffLayout({ children }: { children: React.ReactN
       <SideNav email={email} logout={logout} />
       <header className="sticky top-0 z-10 border-b border-line/70 bg-canvas/90 backdrop-blur lg:hidden">
         <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-4 sm:h-16 sm:px-6">
-          <Link href="/" className="font-serif text-[22px] leading-none font-semibold text-brand">
-            Ayasha Blooms
+          <Link href="/" className="inline-flex items-center">
+            <BrandLogo size="sm" />
           </Link>
           <LangSwitch className="ml-auto" />
           <form action={logout}>

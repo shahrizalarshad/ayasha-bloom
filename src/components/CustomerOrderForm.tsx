@@ -6,6 +6,7 @@ import { depositAmount } from "@/lib/catalog";
 import { useT } from "@/lib/i18n/client";
 import { formatDate, formatRM } from "@/lib/orders";
 import { submitWith } from "@/lib/useFormSubmit";
+import { BrandEmblem } from "./BrandMark";
 import { DatePicker } from "./DatePicker";
 
 type Props = {
@@ -241,7 +242,10 @@ export function CustomerOrderForm({
               <p className="mt-2.5 min-h-12 font-serif text-lg leading-snug text-ink italic whitespace-pre-wrap">
                 {cardMessage.trim() ? `“${cardMessage.trim()}”` : f.cardPreviewEmpty}
               </p>
-              <div className="mt-3 text-[10px] font-semibold tracking-[0.18em] text-brand uppercase">Ayasha Blooms</div>
+              <div className="mt-3 flex flex-col items-center gap-1">
+                <BrandEmblem className="size-4 opacity-85" />
+                <div className="text-[10px] font-semibold tracking-[0.18em] text-brand uppercase">Ayasha Blooms</div>
+              </div>
             </div>
 
             <div>

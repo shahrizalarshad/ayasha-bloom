@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
+import { BrandBadge } from "@/components/BrandMark";
 import { InstallApp } from "@/components/InstallApp";
 import { LangSwitch } from "@/components/LangSwitch";
 import { useT } from "@/lib/i18n/client";
@@ -19,6 +20,7 @@ export default function LoginPage() {
         <LangSwitch />
       </div>
       <div className="mb-8 text-center">
+        <BrandBadge className="mx-auto mb-4 size-14 shadow-md shadow-brand/20" />
         <h1 className="font-serif text-[40px] leading-none font-semibold text-brand">Ayasha Blooms</h1>
         <p className="eyebrow mt-3">{t.login.subtitle}</p>
       </div>

@@ -28,6 +28,17 @@
 - **Product Imagery Aspect Ratio:** `aspect-[4/5]` consistently across **both** staff views (`/produk`, `ProductForm`) and customer catalogue (`/katalog`, `/katalog/[slug]`).
 - **WhatsApp Brand Green:** `#1f8f4e` (hover `#187540`) used only for WhatsApp CTA buttons.
 
+### Brand Identity Asset Suite
+- **Emblem Concept:** 8-petal sculpted flower-brick rosette (Warm Linen `#faf7f4` + Soft Blush `#f3d0e2` petals + Champagne Gold `#f5d9a8` center stud on luminous Mulberry Plum `#7d0a4f` badge; standalone mark uses Mulberry Plum + Botanical Sage `#2b5944` core).
+- **Browser Tab Bar & PWA Icons:**
+  - `src/app/icon.svg` (crisp vector SVG favicon)
+  - `src/app/favicon.ico` (multi-resolution 16×16, 32×32, 48×48 ICO)
+  - `public/icons/favicon-16.png`, `public/icons/favicon-32.png`, `public/icons/apple-touch-icon.png` (180×180), `public/icons/icon-192.png`, `public/icons/icon-512.png`, `public/icons/maskable-512.png` (with safe-zone padding)
+- **Downloadable Brand Kit & Social Sharing:**
+  - `public/brand/logo-badge.svg`, `public/brand/logo-mark.svg`, `public/brand/logo-wordmark.svg`
+  - `public/brand/og-image.png` (1200×630 OpenGraph & Twitter card wired in `src/app/layout.tsx`)
+- **UI Component:** `src/components/BrandMark.tsx` (`BrandBadge`, `BrandEmblem`, `BrandLogo`) used in `Nav`, `StaffLayout`, `CatalogLayout`, `LoginPage`, `CustomerOrderForm` greeting card preview, no-image product watermarks, `not-found.tsx`, and `error.tsx`.
+
 ---
 
 ## 2. Core CSS Utility Classes (`src/app/globals.css`)

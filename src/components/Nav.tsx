@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useT } from "@/lib/i18n/client";
+import { BrandLogo } from "./BrandMark";
 import { ConfirmButton } from "./ConfirmButton";
 import { LangSwitch } from "./LangSwitch";
 
@@ -71,8 +72,8 @@ export function SideNav({ email, logout }: { email: string; logout: () => Promis
   const { t } = useT();
   return (
     <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-line bg-surface lg:flex">
-      <Link href="/" className="px-6 pt-7 pb-6 font-serif text-[26px] leading-none font-semibold text-brand">
-        Ayasha Blooms
+      <Link href="/" className="px-5 pt-6 pb-5">
+        <BrandLogo size="sm" />
       </Link>
       <div className="px-4">
         <Link href="/orders/new" className="btn w-full">

@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { BrandEmblem } from "@/components/BrandMark";
 import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -107,7 +108,9 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
                         className="object-cover transition duration-500 group-hover:scale-[1.03]"
                       />
                     ) : (
-                      <div className="grid size-full place-items-center font-serif text-3xl text-faint">AB</div>
+                      <div className="grid size-full place-items-center">
+                        <BrandEmblem className="size-12 opacity-30" />
+                      </div>
                     )}
                     {p.price_from && (
                       <span className="absolute top-2.5 left-2.5 rounded-full bg-surface/90 px-2.5 py-0.5 text-[11px] font-medium text-ink shadow-xs backdrop-blur-xs">
