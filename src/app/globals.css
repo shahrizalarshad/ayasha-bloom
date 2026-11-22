@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+/* Warna dan font jenama Ayasha Blooms */
+@theme {
+  --font-sans: var(--font-jost), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-cormorant), ui-serif, Georgia, serif;
+
+  --color-brand: #7d0a4f;
+  --color-brand-dark: #620a3f;
+  --color-brand-soft: #f6e7ef;
+  --color-canvas: #faf7f4;
+  --color-surface: #ffffff;
+  --color-line: #ebe4de;
+  --color-line-soft: #f3eee9;
+  --color-ink: #1f1a1d;
+  --color-muted: #6f6469;
+  --color-faint: #a2979b;
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  input,
+  select,
+  textarea,
+  button {
+    font: inherit;
+  }
+}
+
+@layer components {
+  .input {
+    @apply block h-12 w-full rounded-xl border border-line bg-surface px-3.5 text-[15px] text-ink placeholder:text-faint transition-colors focus:border-brand focus:ring-2 focus:ring-brand/15 focus:outline-none;
+  }
+  textarea.input {
+    @apply h-auto min-h-24 py-3;
+  }
+  select.input {
+    @apply appearance-none pr-10;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236f6469' stroke-width='1.8' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-size: 16px;
+    background-position: right 0.9rem center;
+    background-repeat: no-repeat;
+  }
+  .label {
+    @apply mb-1.5 block text-[13px] font-medium text-muted;
+  }
+  .btn {
+    @apply inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-[15px] font-medium text-white shadow-sm shadow-brand/20 transition hover:bg-brand-dark active:scale-[0.98] disabled:opacity-50;
+  }
+  .btn-secondary {
+    @apply inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-5 text-[15px] font-medium text-ink transition hover:bg-canvas active:scale-[0.98];
+  }
+  .btn-sm {
+    @apply h-10 rounded-lg px-4 text-sm;
+  }
+  .card {
+    @apply rounded-2xl border border-line bg-surface p-4 sm:p-5;
+  }
+  .section-title {
+    @apply mb-3 text-[15px] font-semibold text-ink;
+  }
+  .eyebrow {
+    @apply text-xs font-medium tracking-[0.08em] text-muted uppercase;
+  }
+  .file-input {
+    @apply block w-full text-sm text-muted file:mr-3 file:h-10 file:cursor-pointer file:rounded-lg file:border file:border-line file:bg-canvas file:px-4 file:text-sm file:font-medium file:text-ink hover:file:bg-line-soft;
+  }
+}
