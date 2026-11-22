@@ -2,6 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { FULFILMENTS } from "@/lib/orders";
+import { translateDbError } from "@/lib/i18n/dict";
+import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 
 export type PublicOrderState = { error?: string };
@@ -11,13 +13,15 @@ export async function submitPublicOrder(
   _prev: PublicOrderState,
   formData: FormData,
 ): Promise<PublicOrderState> {
+  const { lang, t } = await getT();
+  const e = t.publicOrder;
   // Medan tersembunyi: manusia tak nampak, bot biasanya isi.
-  if (String(formData.get("website") ?? "") !== "") return { error: "Order tidak dapat dihantar." };
+  if (String(formData.get("website") ?? "") !== "") return { error: e.errBot };
 
   const get = (k: string) => String(formData.get(k) ?? "").trim();
   const fulfilmentRaw = get("fulfilment");
   const fulfilment = (FULFILMENTS as readonly string[]).includes(fulfilmentRaw) ? fulfilmentRaw : "pickup";
-  if (!get("due_date")) return { error: "Sila pilih tarikh." };
+  if (!get("due_date")) return { error: e.errDate };
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -35,7 +39,7 @@ export async function submitPublicOrder(
 
   if (error) {
     // Ralat P0001 ialah mesej mesra pelanggan dari fungsi DB.
-    return { error: error.code === "P0001" ? error.message : "Maaf, order gagal dihantar. Sila cuba lagi." };
+    return { error: error.code === "P0001" ? translateDbError(error.message, lang) : e.errGeneric };
   }
   redirect(`/katalog/terima-kasih/${data.order_id}`);
 }

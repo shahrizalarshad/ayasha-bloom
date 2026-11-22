@@ -33,6 +33,7 @@ describe("format", () => {
   it("formatDate", () => {
     expect(formatDate("2026-11-22")).toBe("22 Nov 2026");
     expect(formatDate("2026-08-01")).toBe("1 Ogo 2026");
+    expect(formatDate("2026-08-01", "en")).toBe("1 Aug 2026");
   });
 });
 
@@ -70,6 +71,14 @@ describe("mesej WhatsApp", () => {
     expect(msg).toContain("Jumlah: RM165.00");
     expect(msg).toContain("Baki: RM85.00");
     expect(msg).toContain("Alamat: Shah Alam");
+  });
+
+  it("boleh dalam English", () => {
+    const msg = orderWhatsAppMessage(order, "en");
+    expect(msg).toContain("Order no.: AB-1001");
+    expect(msg).toContain("Balance: RM85.00");
+    expect(msg).toContain("Status: Confirmed (deposit)");
+    expect(msg).toContain("Delivery (runner / Lalamove / Grab)");
   });
 
   it("link wa.me dikod dengan betul", () => {

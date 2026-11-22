@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { STATUS_COLORS, STATUS_SHORT, formatDate, formatRM, todayMY, type OrderSummary } from "@/lib/orders";
+import { getT } from "@/lib/i18n/server";
+import { STATUS_COLORS, formatDate, formatRM, todayMY, type OrderSummary } from "@/lib/orders";
 import { StatusBadge, StatusDot } from "./StatusBadge";
 
 type Props = { orders: OrderSummary[]; empty: string; showDate?: boolean; compact?: boolean };
@@ -12,7 +13,7 @@ function owes(o: OrderSummary) {
  * Senarai order. Telefon: satu baris padat setiap order.
  * Desktop (lg): jadual penuh, kecuali `compact` (untuk panel sempit).
  */
-export function OrderTable({ orders, empty, showDate = true, compact = false }: Props) {
+export async function OrderTable({ orders, empty, showDate = true, compact = false }: Props) {
   if (orders.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">
@@ -20,8 +21,9 @@ export function OrderTable({ orders, empty, showDate = true, compact = false }: 
       </div>
     );
   }
+  const { lang, t } = await getT();
   const thisYear = todayMY().slice(0, 4);
-  const shortDate = (d: string) => formatDate(d).replace(` ${thisYear}`, "");
+  const shortDate = (d: string) => formatDate(d, lang).replace(` ${thisYear}`, "");
 
   return (
     <>
@@ -47,7 +49,7 @@ export function OrderTable({ orders, empty, showDate = true, compact = false }: 
               <span className="shrink-0 text-right">
                 <span className="block text-[15px] font-semibold">{formatRM(o.total)}</span>
                 <span className={`block text-xs ${owes(o) ? "font-medium text-brand" : STATUS_COLORS[o.status].text}`}>
-                  {owes(o) ? `baki ${formatRM(o.balance)}` : STATUS_SHORT[o.status]}
+                  {owes(o) ? t.orders.owes(formatRM(o.balance)) : t.statusShort[o.status]}
                 </span>
               </span>
             </Link>
@@ -60,12 +62,12 @@ export function OrderTable({ orders, empty, showDate = true, compact = false }: 
           <table className="w-full text-left text-sm">
             <thead className="border-b border-line bg-canvas/60 text-xs font-medium text-muted">
               <tr>
-                {showDate && <th className="px-5 py-3 font-medium">Tarikh</th>}
-                <th className="px-5 py-3 font-medium">Pelanggan</th>
-                <th className="px-5 py-3 font-medium">Design</th>
-                <th className="px-5 py-3 font-medium">Status</th>
-                <th className="px-5 py-3 text-right font-medium">Jumlah</th>
-                <th className="px-5 py-3 text-right font-medium">Baki</th>
+                {showDate && <th className="px-5 py-3 font-medium">{t.orders.colDate}</th>}
+                <th className="px-5 py-3 font-medium">{t.orders.colCustomer}</th>
+                <th className="px-5 py-3 font-medium">{t.orders.colDesign}</th>
+                <th className="px-5 py-3 font-medium">{t.orders.colStatus}</th>
+                <th className="px-5 py-3 text-right font-medium">{t.orders.colTotal}</th>
+                <th className="px-5 py-3 text-right font-medium">{t.orders.colBalance}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line-soft">

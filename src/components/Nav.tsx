@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useT } from "@/lib/i18n/client";
+import { LangSwitch } from "./LangSwitch";
 
 function HomeIcon() {
   return (
@@ -46,21 +48,22 @@ function GearIcon() {
 }
 
 const ITEMS = [
-  { href: "/", label: "Hari ini", icon: HomeIcon, match: (p: string) => p === "/" },
+  { href: "/", label: "today", icon: HomeIcon, match: (p: string) => p === "/" },
   {
     href: "/orders",
-    label: "Order",
+    label: "orders",
     icon: ListIcon,
     match: (p: string) => p.startsWith("/orders") && p !== "/orders/new",
   },
-  { href: "/orders/new", label: "Baru", icon: PlusIcon, match: (p: string) => p === "/orders/new" },
-  { href: "/produk", label: "Produk", icon: FlowerIcon, match: (p: string) => p.startsWith("/produk") },
-  { href: "/tetapan", label: "Tetapan", icon: GearIcon, match: (p: string) => p.startsWith("/tetapan") },
-];
+  { href: "/orders/new", label: "new", icon: PlusIcon, match: (p: string) => p === "/orders/new" },
+  { href: "/produk", label: "products", icon: FlowerIcon, match: (p: string) => p.startsWith("/produk") },
+  { href: "/tetapan", label: "settings", icon: GearIcon, match: (p: string) => p.startsWith("/tetapan") },
+] as const;
 
 /** Menu tepi untuk skrin besar (desktop). */
 export function SideNav({ email, logout }: { email: string; logout: () => Promise<void> }) {
   const path = usePathname();
+  const { t } = useT();
   return (
     <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-line bg-surface lg:flex">
       <Link href="/" className="px-6 pt-7 pb-6 font-serif text-[26px] leading-none font-semibold text-brand">
@@ -68,7 +71,7 @@ export function SideNav({ email, logout }: { email: string; logout: () => Promis
       </Link>
       <div className="px-4">
         <Link href="/orders/new" className="btn w-full">
-          + Order baru
+          {t.nav.newOrder}
         </Link>
       </div>
       <nav className="mt-5 flex flex-col gap-1 px-3">
@@ -84,14 +87,17 @@ export function SideNav({ email, logout }: { email: string; logout: () => Promis
               }`}
             >
               <Icon />
-              {item.label}
+              {t.nav[item.label]}
             </Link>
           );
         })}
       </nav>
-      <form action={logout} className="mt-auto border-t border-line-soft p-4">
+      <div className="mt-auto px-4 pb-3">
+        <LangSwitch />
+      </div>
+      <form action={logout} className="border-t border-line-soft p-4">
         <p className="truncate px-1 text-xs text-faint">{email}</p>
-        <button className="mt-1 px-1 text-sm font-medium text-muted hover:text-brand">Log keluar</button>
+        <button className="mt-1 px-1 text-sm font-medium text-muted hover:text-brand">{t.nav.logout}</button>
       </form>
     </aside>
   );
@@ -100,6 +106,7 @@ export function SideNav({ email, logout }: { email: string; logout: () => Promis
 /** Menu bawah untuk telefon. */
 export function BottomNav() {
   const path = usePathname();
+  const { t } = useT();
   return (
     <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
       <div className="grid grid-cols-5">
@@ -115,7 +122,7 @@ export function BottomNav() {
               }`}
             >
               <Icon />
-              {item.label}
+              {t.nav[item.label]}
             </Link>
           );
         })}

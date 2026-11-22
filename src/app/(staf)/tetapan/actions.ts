@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { FormState } from "@/app/(staf)/orders/actions";
 import { readImage } from "@/lib/catalog";
 import { normalizePhone, parseAmount } from "@/lib/orders";
+import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 
 function text(formData: FormData, key: string): string | null {
@@ -17,16 +18,18 @@ function int(formData: FormData, key: string, min: number, max: number): number 
 }
 
 export async function saveSettings(_prev: FormState, formData: FormData): Promise<FormState & { ok?: boolean }> {
+  const { t } = await getT();
+  const e = t.settings;
   const daily = int(formData, "daily_order_limit", 0, 100);
   const lead = int(formData, "lead_days", 0, 60);
   const deposit = int(formData, "deposit_percent", 0, 100);
   const fee = parseAmount(formData.get("delivery_fee"));
-  if (daily === null) return { error: "Had order sehari mesti nombor 0 hingga 100." };
-  if (lead === null) return { error: "Lead time mesti nombor 0 hingga 60 hari." };
-  if (deposit === null) return { error: "Peratus deposit mesti 0 hingga 100." };
-  if (fee === null) return { error: "Caj hantar tidak sah." };
+  if (daily === null) return { error: e.errDaily };
+  if (lead === null) return { error: e.errLead };
+  if (deposit === null) return { error: e.errDeposit };
+  if (fee === null) return { error: e.errFee };
   const phoneRaw = text(formData, "whatsapp_phone");
-  const qr = readImage(formData.get("duitnow_qr"));
+  const qr = readImage(formData.get("duitnow_qr"), t.productForm);
   if (qr && "error" in qr) return { error: qr.error };
 
   const supabase = await createClient();
@@ -47,7 +50,7 @@ export async function saveSettings(_prev: FormState, formData: FormData): Promis
     const { data: current } = await supabase.from("shop_settings").select("duitnow_qr_path").eq("id", 1).single();
     const path = `kedai/duitnow-${Date.now()}.${qr.ext}`;
     const { error } = await supabase.storage.from("produk").upload(path, qr.file, { contentType: qr.file.type });
-    if (error) return { error: `Gagal muat naik QR: ${error.message}` };
+    if (error) return { error: e.errQr(error.message) };
     row.duitnow_qr_path = path;
     if (current?.duitnow_qr_path) await supabase.storage.from("produk").remove([current.duitnow_qr_path]);
   }

@@ -2,14 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PaymentForm } from "@/components/PaymentForm";
 import { StatusBadge } from "@/components/StatusBadge";
+import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import {
-  FULFILMENT_LABELS,
   ORDER_STATUSES,
-  PAYMENT_KIND_LABELS,
-  PAYMENT_METHOD_LABELS,
-  SOURCE_LABELS,
-  STATUS_LABELS,
   formatDate,
   formatRM,
   orderWhatsAppMessage,
@@ -78,14 +74,16 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
     });
   }
 
+  const { lang, t } = await getT();
+  const d = t.orderDetail;
   const next = NEXT_STATUS[order.status];
-  const waLink = whatsAppLink(order.customer_phone, orderWhatsAppMessage(order));
+  const waLink = whatsAppLink(order.customer_phone, orderWhatsAppMessage(order, lang));
   const statusAction = changeStatus.bind(null, id);
 
   return (
     <div className="space-y-4">
       <Link href="/orders" className="inline-block text-sm font-medium text-muted hover:text-ink">
-        ← Semua order
+        {d.back}
       </Link>
 
       <div className="space-y-3">
@@ -95,14 +93,14 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         </div>
         <h1 className="font-serif text-[32px] leading-tight font-semibold">{order.customer_name}</h1>
         <p className="text-[15px] text-muted">
-          {order.design} · {formatDate(order.due_date)} · <span className="font-semibold text-ink">{formatRM(order.total)}</span>
+          {order.design} · {formatDate(order.due_date, lang)} · <span className="font-semibold text-ink">{formatRM(order.total)}</span>
         </p>
         <div className="grid grid-cols-2 gap-2 sm:flex">
           <a href={waLink} target="_blank" rel="noopener noreferrer" className="btn bg-[#1f8f4e] shadow-none hover:bg-[#187540]">
             WhatsApp
           </a>
           <Link href={`/orders/${id}/edit`} className="btn-secondary">
-            Edit order
+            {d.edit}
           </Link>
         </div>
       </div>
@@ -110,71 +108,71 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
       <div className="grid gap-4 lg:grid-cols-3 lg:gap-6">
         <div className="space-y-4 lg:col-span-2">
           <section className="card">
-            <h2 className="section-title">Butiran order</h2>
+            <h2 className="section-title">{d.details}</h2>
             <dl className="-my-1 divide-y divide-line-soft">
-              <Row label="Pelanggan">
+              <Row label={d.customer}>
                 {order.customer_name} ·{" "}
                 <a href={`tel:+${order.customer_phone}`} className="text-brand">
                   +{order.customer_phone}
                 </a>
               </Row>
-              <Row label="Order dari">{SOURCE_LABELS[order.source]}</Row>
-              <Row label="Design">{order.design}</Row>
-              {order.details && <Row label="Butiran custom">{order.details}</Row>}
-              {order.card_message && <Row label="Kad ucapan">{order.card_message}</Row>}
-              <Row label="Tarikh perlu">{formatDate(order.due_date)}</Row>
-              <Row label="Cara terima">{FULFILMENT_LABELS[order.fulfilment]}</Row>
-              {order.delivery_address && <Row label="Alamat">{order.delivery_address}</Row>}
-              {order.tracking_no && <Row label="No. tracking">{order.tracking_no}</Row>}
-              {order.notes && <Row label="Nota dalaman">{order.notes}</Row>}
+              <Row label={d.source}>{t.source[order.source]}</Row>
+              <Row label={d.design}>{order.design}</Row>
+              {order.details && <Row label={d.customDetails}>{order.details}</Row>}
+              {order.card_message && <Row label={d.cardMessage}>{order.card_message}</Row>}
+              <Row label={d.dueDate}>{formatDate(order.due_date, lang)}</Row>
+              <Row label={d.fulfilment}>{t.fulfilment[order.fulfilment]}</Row>
+              {order.delivery_address && <Row label={d.address}>{order.delivery_address}</Row>}
+              {order.tracking_no && <Row label={d.tracking}>{order.tracking_no}</Row>}
+              {order.notes && <Row label={d.notes}>{order.notes}</Row>}
             </dl>
           </section>
 
           <section className="card">
-            <h2 className="section-title">Tukar status</h2>
+            <h2 className="section-title">{d.changeStatus}</h2>
             <div className="flex flex-wrap gap-2">
               {next && (
                 <form action={statusAction}>
                   <input type="hidden" name="status" value={next} />
-                  <button className="btn">Tanda: {STATUS_LABELS[next]}</button>
+                  <button className="btn">{d.markAs(t.status[next])}</button>
                 </form>
               )}
               <details className="w-full">
-                <summary className="cursor-pointer py-1 text-sm font-medium text-muted">Pilihan lain</summary>
+                <summary className="cursor-pointer py-1 text-sm font-medium text-muted">{d.otherOptions}</summary>
                 <form action={statusAction} className="mt-3 space-y-2">
                   <select name="status" defaultValue={order.status} className="input">
                     {ORDER_STATUSES.map((s) => (
                       <option key={s} value={s}>
-                        {STATUS_LABELS[s]}
+                        {t.status[s]}
                       </option>
                     ))}
                   </select>
                   {order.fulfilment !== "pickup" && (
                     <input
                       name="tracking_no"
-                      placeholder="No. tracking / rujukan Lalamove (pilihan)"
+                      placeholder={d.trackingPlaceholder}
                       defaultValue={order.tracking_no ?? ""}
                       className="input"
                     />
                   )}
-                  <input name="note" placeholder="Nota (pilihan)" className="input" />
-                  <button className="btn-secondary">Simpan status</button>
+                  <input name="note" placeholder={t.common.optionalNote} className="input" />
+                  <button className="btn-secondary">{d.saveStatus}</button>
                 </form>
               </details>
             </div>
           </section>
 
           <section className="card">
-            <h2 className="section-title">Sejarah</h2>
+            <h2 className="section-title">{d.history}</h2>
             <form action={addNote.bind(null, id)} className="mb-3 flex gap-2">
-              <input name="note" placeholder="Tambah nota" className="input" required />
-              <button className="btn-secondary">Tambah</button>
+              <input name="note" placeholder={d.addNote} className="input" required />
+              <button className="btn-secondary">{t.common.add}</button>
             </form>
             <ul className="space-y-2 text-sm">
               {events.map((e) => (
                 <li key={e.id} className="flex gap-3">
                   <span className="w-36 shrink-0 text-muted">
-                    {new Date(e.created_at).toLocaleString("ms-MY", {
+                    {new Date(e.created_at).toLocaleString(t.locale, {
                       timeZone: "Asia/Kuala_Lumpur",
                       dateStyle: "medium",
                       timeStyle: "short",
@@ -189,29 +187,29 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
 
         <div className="space-y-4">
           <section className="card">
-            <h2 className="section-title">Bayaran</h2>
+            <h2 className="section-title">{d.payments}</h2>
             <dl className="text-sm">
               <div className="flex justify-between py-1">
-                <dt className="text-muted">Harga bouquet</dt>
+                <dt className="text-muted">{d.itemPrice}</dt>
                 <dd>{formatRM(order.item_price)}</dd>
               </div>
               <div className="flex justify-between py-1">
-                <dt className="text-muted">Caj hantar</dt>
+                <dt className="text-muted">{d.deliveryFee}</dt>
                 <dd>{formatRM(order.delivery_fee)}</dd>
               </div>
               <div className="flex justify-between border-t border-line-soft py-1 font-semibold">
-                <dt>Jumlah</dt>
+                <dt>{d.total}</dt>
                 <dd>{formatRM(order.total)}</dd>
               </div>
               <div className="flex justify-between py-1">
-                <dt className="text-muted">Sudah dibayar</dt>
+                <dt className="text-muted">{d.paid}</dt>
                 <dd>{formatRM(order.paid)}</dd>
               </div>
               <div
                 className={`flex justify-between py-1 font-semibold ${Number(order.balance) > 0 ? "text-brand" : "text-emerald-700"}`}
               >
-                <dt>Baki</dt>
-                <dd>{Number(order.balance) > 0 ? formatRM(order.balance) : "Lunas"}</dd>
+                <dt>{d.balance}</dt>
+                <dd>{Number(order.balance) > 0 ? formatRM(order.balance) : d.settled}</dd>
               </div>
             </dl>
 
@@ -221,12 +219,12 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
                   <li key={p.id}>
                     <div className="flex justify-between">
                       <span>
-                        {PAYMENT_KIND_LABELS[p.kind]} · {formatDate(p.paid_at)}
+                        {t.paymentKind[p.kind]} · {formatDate(p.paid_at, lang)}
                       </span>
                       <span className="font-medium">{formatRM(p.amount)}</span>
                     </div>
                     <div className="text-xs text-muted">
-                      {PAYMENT_METHOD_LABELS[p.method]}
+                      {t.paymentMethod[p.method]}
                       {p.note && ` · ${p.note}`}
                       {p.receipt_path && receiptUrls.get(p.receipt_path) && (
                         <>
@@ -237,7 +235,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
                             rel="noopener noreferrer"
                             className="text-brand underline"
                           >
-                            Lihat resit
+                            {d.viewReceipt}
                           </a>
                         </>
                       )}
@@ -250,7 +248,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
 
           {order.status !== "batal" && (
             <section className="card">
-              <h2 className="section-title">Rekod bayaran baru</h2>
+              <h2 className="section-title">{d.newPayment}</h2>
               <PaymentForm
                 action={addPayment.bind(null, id)}
                 balance={Number(order.balance)}

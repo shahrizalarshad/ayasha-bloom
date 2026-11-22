@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { FormState } from "@/app/(staf)/orders/actions";
 import { readImage, slugify } from "@/lib/catalog";
 import { parseAmount } from "@/lib/orders";
+import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 
 function text(formData: FormData, key: string): string | null {
@@ -18,14 +19,16 @@ function refresh() {
 }
 
 export async function saveProduct(id: string | null, _prev: FormState, formData: FormData): Promise<FormState> {
+  const { t } = await getT();
+  const e = t.productForm;
   const name = text(formData, "name");
-  if (!name) return { error: "Sila isi nama produk." };
+  if (!name) return { error: e.errName };
   const slug = slugify(text(formData, "slug") ?? name);
-  if (!slug) return { error: "Slug tidak sah. Guna huruf dan nombor." };
+  if (!slug) return { error: e.errSlug };
   const price = parseAmount(formData.get("price"));
-  if (price === null) return { error: "Harga tidak sah." };
+  if (price === null) return { error: e.errPrice };
   const sort = Number.parseInt(String(formData.get("sort") ?? "0"), 10) || 0;
-  const image = readImage(formData.get("image"));
+  const image = readImage(formData.get("image"), e);
   if (image && "error" in image) return { error: image.error };
 
   const row = {
@@ -46,10 +49,10 @@ export async function saveProduct(id: string | null, _prev: FormState, formData:
     const { data: existing } = await supabase.from("products").select("image_path").eq("id", id).maybeSingle();
     oldImage = existing?.image_path ?? null;
     const { error } = await supabase.from("products").update(row).eq("id", id);
-    if (error) return { error: error.code === "23505" ? "Slug sudah digunakan produk lain." : error.message };
+    if (error) return { error: error.code === "23505" ? e.errSlugTaken : error.message };
   } else {
     const { data, error } = await supabase.from("products").insert(row).select("id").single();
-    if (error) return { error: error.code === "23505" ? "Slug sudah digunakan produk lain." : error.message };
+    if (error) return { error: error.code === "23505" ? e.errSlugTaken : error.message };
     productId = data.id as string;
   }
 
@@ -58,7 +61,7 @@ export async function saveProduct(id: string | null, _prev: FormState, formData:
     const { error: upErr } = await supabase.storage
       .from("produk")
       .upload(path, image.file, { contentType: image.file.type });
-    if (upErr) return { error: `Produk disimpan tetapi gambar gagal dimuat naik: ${upErr.message}` };
+    if (upErr) return { error: e.errImageUpload(upErr.message) };
     const { error } = await supabase.from("products").update({ image_path: path }).eq("id", productId);
     if (error) return { error: error.message };
     if (oldImage) await supabase.storage.from("produk").remove([oldImage]);
