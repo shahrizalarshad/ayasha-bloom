@@ -21,14 +21,14 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
 
   return (
     <div className="max-w-4xl space-y-4">
-      <Link href="/produk" className="inline-flex min-h-10 items-center text-sm font-medium text-muted hover:text-ink">
+      <Link href="/products" className="inline-flex min-h-10 items-center text-sm font-medium text-muted hover:text-ink">
         {pt.back}
       </Link>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="font-serif text-[32px] leading-none font-semibold">{product.name}</h1>
         {product.active && (
           <Link
-            href={`/katalog/${product.slug}`}
+            href={`/catalog/${product.slug}`}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex min-h-10 items-center text-sm font-medium text-brand hover:underline"

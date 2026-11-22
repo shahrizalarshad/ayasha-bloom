@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { advanceOrderStatus } from "@/app/(staf)/orders/actions";
+import { advanceOrderStatus } from "@/app/(staff)/orders/actions";
 import { useT } from "@/lib/i18n/client";
 import {
   NEXT_STATUS,

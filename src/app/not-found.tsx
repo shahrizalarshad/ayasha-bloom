@@ -11,7 +11,7 @@ export default async function NotFound() {
       <h1 className="mt-2 font-serif text-[36px] leading-tight font-semibold text-brand">{t.common.notFoundTitle}</h1>
       <p className="mt-3 text-[15px] text-muted">{t.common.notFoundText}</p>
       <div className="mt-6 flex flex-wrap justify-center gap-2.5">
-        <Link href="/katalog" className="btn">
+        <Link href="/catalog" className="btn">
           {t.catalog.eyebrow}
         </Link>
         <Link href="/" className="btn-secondary">

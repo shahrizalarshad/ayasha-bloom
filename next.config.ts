@@ -11,6 +11,20 @@ const nextConfig: NextConfig = {
     // Gambar produk dari bucket awam Supabase "produk".
     remotePatterns: supabaseUrl ? [new URL(`${supabaseUrl}/storage/v1/object/public/produk/**`)] : [],
   },
+  async redirects() {
+    return [
+      // Backwards-compatible permanent redirects from legacy BM URLs to English URLs
+      { source: "/katalog/terima-kasih/:id", destination: "/catalog/thank-you/:id", permanent: true },
+      { source: "/katalog", destination: "/catalog", permanent: true },
+      { source: "/katalog/:slug", destination: "/catalog/:slug", permanent: true },
+      { source: "/catalogue", destination: "/catalog", permanent: true },
+      { source: "/catalogue/:path*", destination: "/catalog/:path*", permanent: true },
+      { source: "/produk/baru", destination: "/products/new", permanent: true },
+      { source: "/produk", destination: "/products", permanent: true },
+      { source: "/produk/:id", destination: "/products/:id", permanent: true },
+      { source: "/tetapan", destination: "/settings", permanent: true },
+    ];
+  },
 };
 
 export default nextConfig;

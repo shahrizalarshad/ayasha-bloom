@@ -16,10 +16,11 @@ import { formatDate, formatRM, todayMY } from "@/lib/orders";
 
 export const dynamic = "force-dynamic";
 
-type SearchParams = Promise<{ k?: string }>;
+type SearchParams = Promise<{ category?: string; k?: string }>;
 
 export default async function CatalogPage({ searchParams }: { searchParams: SearchParams }) {
-  const { k } = await searchParams;
+  const { category, k } = await searchParams;
+  const activeCat = category ?? k;
   const [supabase, { lang, t }] = await Promise.all([createClient(), getT()]);
   const today = todayMY();
 
@@ -37,7 +38,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
   const all = (productData ?? []) as Product[];
   const usedCats = new Set(all.map((p) => p.category_id));
   const categories = ((categoryData ?? []) as Category[]).filter((cat) => usedCats.has(cat.id));
-  const products = k ? all.filter((p) => p.category_id === k) : all;
+  const products = activeCat ? all.filter((p) => p.category_id === activeCat) : all;
 
   const blocked = [
     ...((closedData ?? []) as { day: string }[]).map((row) => row.day),
@@ -78,9 +79,9 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
       {/* Category / Occasion Chips */}
       {categories.length > 1 && (
         <nav className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" aria-label={c.categories}>
-          <Chip href="/katalog" on={!k} label={t.common.all} />
+          <Chip href="/catalog" on={!activeCat} label={t.common.all} />
           {categories.map((cat) => (
-            <Chip key={cat.id} href={`/katalog?k=${cat.id}`} on={k === cat.id} label={cat.name} />
+            <Chip key={cat.id} href={`/catalog?category=${cat.id}`} on={activeCat === cat.id} label={cat.name} />
           ))}
         </nav>
       )}
@@ -96,7 +97,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
             const img = publicImageUrl(p.image_path);
             return (
               <li key={p.id}>
-                <Link href={`/katalog/${p.slug}`} className="group block">
+                <Link href={`/catalog/${p.slug}`} className="group block">
                   <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-line-soft">
                     {img ? (
                       <Image

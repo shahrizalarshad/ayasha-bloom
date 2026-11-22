@@ -11,7 +11,7 @@ export default async function NewProductPage() {
   const { data } = await supabase.from("product_categories").select("*").order("sort").order("name");
   return (
     <div className="max-w-4xl space-y-4">
-      <Link href="/produk" className="inline-flex min-h-10 items-center text-sm font-medium text-muted hover:text-ink">
+      <Link href="/products" className="inline-flex min-h-10 items-center text-sm font-medium text-muted hover:text-ink">
         {t.products.back}
       </Link>
       <h1 className="font-serif text-[32px] leading-none font-semibold">{t.products.newTitle}</h1>

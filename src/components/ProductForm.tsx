@@ -152,7 +152,7 @@ export function ProductForm({ action, product, imageUrl, categories }: Props) {
                 }}
                 className="input"
               />
-              <p className="mt-1 truncate text-xs text-faint">/katalog/{slug || "…"}</p>
+              <p className="mt-1 truncate text-xs text-faint">/catalog/{slug || "…"}</p>
             </div>
             <div>
               <label className="label" htmlFor="sort">

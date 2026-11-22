@@ -12,7 +12,7 @@ import {
   type OrderSummary,
 } from "@/lib/orders";
 import { submitWith } from "@/lib/useFormSubmit";
-import type { FormState } from "@/app/(staf)/orders/actions";
+import type { FormState } from "@/app/(staff)/orders/actions";
 import { BrandEmblem } from "./BrandMark";
 
 export type ProductOption = { id: string; name: string; price: number; imageUrl: string | null };

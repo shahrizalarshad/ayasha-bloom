@@ -25,7 +25,7 @@
 | `--color-faint` | `#756a6f` | Helper hints & timestamps (WCAG AA ≥ 4.5:1 on white/canvas) |
 
 - **Typography (`src/app/layout.tsx`):** `Cormorant Garamond` (`font-serif`, weights 500/600) for brand & page titles; `Jost` (`font-sans`) for UI & forms; `lining-nums tabular-nums` globally on `body`.
-- **Product Imagery Aspect Ratio:** `aspect-[4/5]` consistently across **both** staff views (`/produk`, `ProductForm`) and customer catalogue (`/katalog`, `/katalog/[slug]`).
+- **Product Imagery Aspect Ratio:** `aspect-[4/5]` consistently across **both** staff views (`/products`, `ProductForm`) and customer catalogue (`/catalog`, `/catalog/[slug]`).
 - **WhatsApp Brand Green:** `#1f8f4e` (hover `#187540`) used only for WhatsApp CTA buttons.
 
 ### Brand Identity Asset Suite
@@ -80,8 +80,9 @@
 
 - `src/app/not-found.tsx` — Branded bilingual 404 screen.
 - `src/app/error.tsx` — Branded bilingual error boundary with retry (`reset()`).
-- `src/app/(staf)/loading.tsx` & `src/app/katalog/loading.tsx` — Warm skeleton loaders.
-- `src/app/(staf)/layout.tsx` — Explicit `public.staff` membership gate so signed-in non-staff users see a clear explanation + logout button instead of an empty dashboard.
+- `src/app/(staff)/loading.tsx` & `src/app/catalog/loading.tsx` — Warm skeleton loaders.
+- `src/app/(staff)/layout.tsx` — Explicit `public.staff` membership gate so signed-in non-staff users see a clear explanation + logout button instead of an empty dashboard.
+- **English Canonical Routes (`next.config.ts`):** `/catalog`, `/catalog/[slug]`, `/catalog/thank-you/[id]`, `/products`, `/products/new`, `/products/[id]`, `/settings`, `/orders`, `/login`, with permanent redirects from legacy BM routes (`/katalog*`, `/catalogue*`, `/produk*`, `/tetapan`) and backwards-compatible query params (`?tab=today|week|overdue|pending`, `?category=`).
 
 ---
 

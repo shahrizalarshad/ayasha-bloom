@@ -29,12 +29,12 @@ export default async function ProductsPage() {
           <h1 className="font-serif text-[32px] leading-none font-semibold">{pt.title}</h1>
           <p className="mt-2 text-sm text-muted">
             {pt.shownIn}{" "}
-            <Link href="/katalog" target="_blank" rel="noopener noreferrer" className="font-medium text-brand hover:underline">
+            <Link href="/catalog" target="_blank" rel="noopener noreferrer" className="font-medium text-brand hover:underline">
               {pt.catalogLink}
             </Link>
           </p>
         </div>
-        <Link href="/produk/baru" className="btn btn-sm shrink-0">
+        <Link href="/products/new" className="btn btn-sm shrink-0">
           {pt.newBtn}
         </Link>
       </div>
@@ -55,7 +55,7 @@ export default async function ProductsPage() {
             const img = publicImageUrl(p.image_path);
             return (
               <li key={p.id} className="flex flex-col overflow-hidden rounded-2xl border border-line bg-surface">
-                <Link href={`/produk/${p.id}`} className="group block flex-1">
+                <Link href={`/products/${p.id}`} className="group block flex-1">
                   <div className="relative aspect-[4/5] overflow-hidden bg-canvas">
                     {img ? (
                       <Image

@@ -15,7 +15,7 @@ export default async function CatalogLayout({ children }: { children: React.Reac
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-10 border-b border-line/70 bg-canvas/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center px-4 sm:px-6">
-          <Link href="/katalog" className="inline-flex items-center">
+          <Link href="/catalog" className="inline-flex items-center">
             <BrandLogo size="md" />
           </Link>
           <span className="ml-3 hidden text-xs tracking-[0.08em] text-muted uppercase md:inline">{t.catalog.tagline}</span>

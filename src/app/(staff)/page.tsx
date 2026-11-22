@@ -9,18 +9,25 @@ import { ACTIVE_STATUSES, formatDate, formatRM, todayMY, type OrderSummary } fro
 export const dynamic = "force-dynamic";
 
 const TABS = [
-  { key: "hari", label: "tabToday" },
-  { key: "minggu", label: "tabWeek" },
-  { key: "lewat", label: "tabLate" },
+  { key: "today", label: "tabToday" },
+  { key: "week", label: "tabWeek" },
+  { key: "overdue", label: "tabLate" },
   { key: "pending", label: "tabPending" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
+
+const LEGACY_TAB_MAP: Record<string, TabKey> = {
+  hari: "today",
+  minggu: "week",
+  lewat: "overdue",
+};
 
 type SearchParams = Promise<{ tab?: string }>;
 
 export default async function TodayPage({ searchParams }: { searchParams: SearchParams }) {
   const { tab: rawTab } = await searchParams;
-  const tab: TabKey = TABS.some((tb) => tb.key === rawTab) ? (rawTab as TabKey) : "hari";
+  const mappedTab = rawTab ? (LEGACY_TAB_MAP[rawTab] ?? rawTab) : undefined;
+  const tab: TabKey = TABS.some((tb) => tb.key === mappedTab) ? (mappedTab as TabKey) : "today";
 
   const [{ lang, t }, supabase] = await Promise.all([getT(), createClient()]);
   const tt = t.today;
@@ -74,15 +81,15 @@ export default async function TodayPage({ searchParams }: { searchParams: Search
   const settings = { ...DEFAULT_SETTINGS, ...(settingsData ?? {}) } as ShopSettings;
 
   const lists: Record<TabKey, { orders: OrderSummary[]; empty: string; showDate: boolean }> = {
-    hari: { orders: dueToday, empty: tt.emptyToday, showDate: false },
-    minggu: { orders: upcoming, empty: tt.emptyWeek, showDate: true },
-    lewat: { orders: overdue, empty: tt.emptyLate, showDate: true },
+    today: { orders: dueToday, empty: tt.emptyToday, showDate: false },
+    week: { orders: upcoming, empty: tt.emptyWeek, showDate: true },
+    overdue: { orders: overdue, empty: tt.emptyLate, showDate: true },
     pending: { orders: pending, empty: tt.emptyPending, showDate: true },
   };
   const counts: Record<TabKey, number> = {
-    hari: dueToday.length,
-    minggu: upcoming.length,
-    lewat: overdue.length,
+    today: dueToday.length,
+    week: upcoming.length,
+    overdue: overdue.length,
     pending: pending.length,
   };
   const current = lists[tab];
@@ -105,9 +112,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Search
 
         {/* Mobile Morning Briefing KPI Strip */}
         <div className="grid grid-cols-3 divide-x divide-line-soft overflow-hidden rounded-2xl border border-line bg-surface lg:hidden">
-          <Kpi href="/" label={tt.kpiToday} value={dueToday.length} active={tab === "hari"} />
-          <Kpi href="/?tab=lewat" label={tt.kpiLate} value={overdue.length} alert={overdue.length > 0} active={tab === "lewat"} />
-          <Kpi href={unpaid.length > 0 ? "#baki-belum-bayar" : "/orders"} label={tt.kpiUnpaid} value={formatRM(unpaidTotal)} small />
+          <Kpi href="/" label={tt.kpiToday} value={dueToday.length} active={tab === "today"} />
+          <Kpi href="/?tab=overdue" label={tt.kpiLate} value={overdue.length} alert={overdue.length > 0} active={tab === "overdue"} />
+          <Kpi href={unpaid.length > 0 ? "#unpaid-balances" : "/orders"} label={tt.kpiUnpaid} value={formatRM(unpaidTotal)} small />
         </div>
 
         <div>
@@ -117,7 +124,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Search
               return (
                 <Link
                   key={tb.key}
-                  href={tb.key === "hari" ? "/" : `/?tab=${tb.key}`}
+                  href={tb.key === "today" ? "/" : `/?tab=${tb.key}`}
                   aria-current={on ? "page" : undefined}
                   className={`flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition ${
                     on ? "border-brand bg-brand text-white" : "border-line bg-surface text-muted hover:border-brand/40 hover:text-ink"
@@ -156,12 +163,12 @@ export default async function TodayPage({ searchParams }: { searchParams: Search
 
       <aside className="space-y-5 lg:sticky lg:top-10">
         <div className="hidden grid-cols-2 gap-3 lg:grid">
-          <KpiCard href="/" label={tt.cardDueToday} value={dueToday.length} active={tab === "hari"} />
-          <KpiCard href="/?tab=lewat" label={tt.cardLate} value={overdue.length} tone={overdue.length > 0 ? "danger" : "default"} active={tab === "lewat"} />
+          <KpiCard href="/" label={tt.cardDueToday} value={dueToday.length} active={tab === "today"} />
+          <KpiCard href="/?tab=overdue" label={tt.cardLate} value={overdue.length} tone={overdue.length > 0 ? "danger" : "default"} active={tab === "overdue"} />
           <KpiCard href="/orders?status=assembly" label={tt.cardAssembly} value={assemblyCount} tone={assemblyCount > 0 ? "warm" : "default"} />
           <KpiCard href="/?tab=pending" label={tt.cardPending} value={pending.length} tone={pending.length > 0 ? "brand" : "default"} active={tab === "pending"} />
           <Link
-            href={unpaid.length > 0 ? "#baki-belum-bayar" : "/orders"}
+            href={unpaid.length > 0 ? "#unpaid-balances" : "/orders"}
             className="col-span-2 block rounded-2xl bg-brand px-5 py-4 text-white transition hover:bg-brand-dark"
           >
             <div className="text-xs text-white/80">{tt.unpaidTitle}</div>
@@ -171,7 +178,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Search
         </div>
 
         {unpaid.length > 0 && (
-          <section id="baki-belum-bayar" className="scroll-mt-20">
+          <section id="unpaid-balances" className="scroll-mt-20">
             <h2 className="section-title">{tt.unpaidTitle}</h2>
             <OrderTable orders={unpaid} empty="" compact />
           </section>

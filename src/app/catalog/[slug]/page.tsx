@@ -44,7 +44,7 @@ export default async function ProductPage({ params }: { params: Params }) {
 
   return (
     <div className="space-y-5">
-      <Link href="/katalog" className="inline-flex min-h-10 items-center text-sm font-medium text-muted hover:text-ink">
+      <Link href="/catalog" className="inline-flex min-h-10 items-center text-sm font-medium text-muted hover:text-ink">
         {t.catalog.back}
       </Link>
       <div className="grid gap-6 lg:grid-cols-2 lg:gap-12">

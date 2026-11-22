@@ -5,7 +5,7 @@ import { depositAmount } from "@/lib/catalog";
 import { useT } from "@/lib/i18n/client";
 import { PAYMENT_KINDS, PAYMENT_METHODS, formatRM, type PaymentKind } from "@/lib/orders";
 import { submitWith } from "@/lib/useFormSubmit";
-import type { FormState } from "@/app/(staf)/orders/actions";
+import type { FormState } from "@/app/(staff)/orders/actions";
 
 type Props = {
   action: (prev: FormState, formData: FormData) => Promise<FormState>;

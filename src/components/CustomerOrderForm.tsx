@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import type { PublicOrderState } from "@/app/katalog/actions";
+import type { PublicOrderState } from "@/app/catalog/actions";
 import { depositAmount } from "@/lib/catalog";
 import { useT } from "@/lib/i18n/client";
 import { formatDate, formatRM } from "@/lib/orders";

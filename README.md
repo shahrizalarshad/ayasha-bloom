@@ -13,10 +13,10 @@ Sistem order dan operasi untuk bisnes flower brick bouquet. Web app (Next.js + S
 
 ## Fasa 1B: katalog dan order pelanggan
 
-- Katalog awam di `/katalog` (tanpa log masuk): grid produk, tapis kategori, halaman produk
+- Katalog awam di `/catalog` (tanpa log masuk): grid produk, tapis kategori, halaman produk
 - Borang order pelanggan: tarikh ikut lead time, tarikh tutup dan had order sehari; order masuk sebagai Inquiry dengan sumber "Katalog"
 - Halaman terima kasih: jumlah deposit, maklumat bank / QR DuitNow, butang WhatsApp ke kedai
-- Staf: urus produk (gambar, harga, kategori, sorok/papar) di `/produk`, dan tetapan kedai serta tarikh tutup di `/tetapan`
+- Staf: urus produk (gambar, harga, kategori, sorok/papar) di `/products`, dan tetapan kedai serta tarikh tutup di `/settings`
 
 Status order: Inquiry → Quotation → Confirmed → Dalam assembly → Siap / QC → Dihantar / pickup → Selesai (atau Dibatalkan).
 
@@ -61,8 +61,8 @@ Import repo ini di Vercel dan masukkan dua environment variable yang sama (`NEXT
 
 ## Struktur
 
-- `src/app/(staf)` — halaman staf (dashboard, order, produk, tetapan) dan server actions
-- `src/app/katalog` — katalog awam dan borang order pelanggan
+- `src/app/(staff)` — halaman staf (dashboard, order, produk, tetapan) dan server actions
+- `src/app/catalog` — katalog awam dan borang order pelanggan
 - `src/lib/catalog.ts` — jenis data produk/tetapan, URL gambar, slug
 - `src/components` — borang dan komponen paparan
 - `src/lib/orders.ts` — jenis data, label status, format RM/tarikh, mesej WhatsApp

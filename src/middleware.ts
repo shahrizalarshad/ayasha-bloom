@@ -1,8 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-/** Laluan awam untuk pelanggan: tiada semakan log masuk. */
-const PUBLIC_PREFIXES = ["/katalog"];
+/** Public routes for customers: no staff login check required. */
+const PUBLIC_PREFIXES = ["/catalog", "/katalog", "/catalogue"];
 
 export async function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;

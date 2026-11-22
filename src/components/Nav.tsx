@@ -62,8 +62,8 @@ const ITEMS = [
     match: (p: string) => p.startsWith("/orders") && p !== "/orders/new",
   },
   { href: "/orders/new", label: "new", icon: PlusIcon, match: (p: string) => p === "/orders/new" },
-  { href: "/produk", label: "products", icon: FlowerIcon, match: (p: string) => p.startsWith("/produk") },
-  { href: "/tetapan", label: "settings", icon: GearIcon, match: (p: string) => p.startsWith("/tetapan") },
+  { href: "/products", label: "products", icon: FlowerIcon, match: (p: string) => p.startsWith("/products") },
+  { href: "/settings", label: "settings", icon: GearIcon, match: (p: string) => p.startsWith("/settings") },
 ] as const;
 
 /** Menu tepi untuk skrin besar (desktop). */
@@ -101,7 +101,7 @@ export function SideNav({ email, logout }: { email: string; logout: () => Promis
       </nav>
       <div className="mt-auto space-y-3 px-4 pb-3">
         <Link
-          href="/katalog"
+          href="/catalog"
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex min-h-9 items-center px-1 text-sm font-medium text-muted transition hover:text-brand"

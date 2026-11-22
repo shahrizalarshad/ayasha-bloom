@@ -14,8 +14,8 @@ function text(formData: FormData, key: string): string | null {
 }
 
 function refresh() {
-  revalidatePath("/produk");
-  revalidatePath("/katalog", "layout");
+  revalidatePath("/products");
+  revalidatePath("/catalog", "layout");
 }
 
 export async function saveProduct(
@@ -77,7 +77,7 @@ export async function saveProduct(
   }
 
   refresh();
-  redirect("/produk");
+  redirect("/products");
 }
 
 export async function deleteProduct(
@@ -93,7 +93,7 @@ export async function deleteProduct(
   if (error) return { error: error.message };
   if (data?.image_path) await supabase.storage.from("produk").remove([data.image_path]);
   refresh();
-  redirect("/produk");
+  redirect("/products");
 }
 
 export async function toggleProduct(

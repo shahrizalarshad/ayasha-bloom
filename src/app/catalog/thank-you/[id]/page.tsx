@@ -191,7 +191,7 @@ export default async function ThankYouPage({ params }: { params: Promise<{ id: s
       </section>
 
       <p className="text-center text-sm">
-        <Link href="/katalog" className="inline-flex min-h-10 items-center font-medium text-brand hover:underline">
+        <Link href="/catalog" className="inline-flex min-h-10 items-center font-medium text-brand hover:underline">
           {k.back}
         </Link>
       </p>

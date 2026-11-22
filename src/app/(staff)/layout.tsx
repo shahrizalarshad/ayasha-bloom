@@ -42,7 +42,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
                 {t.nav.logout}
               </button>
             </form>
-            <Link href="/katalog" className="btn-secondary w-full">
+            <Link href="/catalog" className="btn-secondary w-full">
               {t.login.backToCatalog}
             </Link>
           </div>

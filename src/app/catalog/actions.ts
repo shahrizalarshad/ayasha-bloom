@@ -41,5 +41,5 @@ export async function submitPublicOrder(
     // Ralat P0001 ialah mesej mesra pelanggan dari fungsi DB.
     return { error: error.code === "P0001" ? translateDbError(error.message, lang) : e.errGeneric };
   }
-  redirect(`/katalog/terima-kasih/${data.order_id}`);
+  redirect(`/catalog/thank-you/${data.order_id}`);
 }

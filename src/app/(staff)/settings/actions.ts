@@ -58,8 +58,8 @@ export async function saveSettings(_prev: ActionResult, formData: FormData): Pro
 
   const { error } = await supabase.from("shop_settings").update(row).eq("id", 1);
   if (error) return { error: error.message };
-  revalidatePath("/tetapan");
-  revalidatePath("/katalog", "layout");
+  revalidatePath("/settings");
+  revalidatePath("/catalog", "layout");
   return { ok: e.saved, ts: Date.now() };
 }
 
@@ -70,8 +70,8 @@ export async function addClosedDate(_prev: ActionResult, formData: FormData): Pr
   const supabase = await createClient();
   const { error } = await supabase.from("closed_dates").upsert({ day, reason: text(formData, "reason") });
   if (error) return { error: error.message };
-  revalidatePath("/tetapan");
-  revalidatePath("/katalog", "layout");
+  revalidatePath("/settings");
+  revalidatePath("/catalog", "layout");
   return { ok: t.settings.closedAdded, ts: Date.now() };
 }
 
@@ -86,7 +86,7 @@ export async function removeClosedDate(
   const supabase = await createClient();
   const { error } = await supabase.from("closed_dates").delete().eq("day", day);
   if (error) return { error: error.message };
-  revalidatePath("/tetapan");
-  revalidatePath("/katalog", "layout");
+  revalidatePath("/settings");
+  revalidatePath("/catalog", "layout");
   return { ok: t.settings.closedRemoved, ts: Date.now() };
 }

@@ -54,7 +54,7 @@ export default function LoginPage() {
         </button>
       </form>
       <p className="mt-6 text-center text-sm">
-        <Link href="/katalog" className="inline-flex min-h-10 items-center font-medium text-muted transition hover:text-brand">
+        <Link href="/catalog" className="inline-flex min-h-10 items-center font-medium text-muted transition hover:text-brand">
           {t.login.backToCatalog}
         </Link>
       </p>
