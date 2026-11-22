@@ -27,6 +27,12 @@ const ms = {
     language: "Bahasa",
   },
 
+  confirm: {
+    logout: "Log keluar sekarang?",
+    deleteCategory: (name: string) => `Padam kategori "${name}"? Produk dalam kategori ini tidak dipadam, cuma tiada kategori.`,
+    cancelOrder: (no: string) => `Batalkan order ${no}? Status akan jadi Dibatalkan.`,
+  },
+
   nav: {
     today: "Hari ini",
     orders: "Order",
@@ -220,7 +226,7 @@ const ms = {
   },
 
   wa: {
-    greeting: (name: string) => `Salam ${name}, terima kasih kerana order dengan Ayasha Bloom.`,
+    greeting: (name: string) => `Salam ${name}, terima kasih kerana order dengan Ayasha Blooms.`,
     orderNo: "No. order",
     design: "Design",
     details: "Butiran",
@@ -416,6 +422,12 @@ const en: Dict = {
     language: "Language",
   },
 
+  confirm: {
+    logout: "Log out now?",
+    deleteCategory: (name: string) => `Delete category "${name}"? Products in it are kept, just without a category.`,
+    cancelOrder: (no: string) => `Cancel order ${no}? Its status will become Cancelled.`,
+  },
+
   nav: {
     today: "Today",
     orders: "Orders",
@@ -609,7 +621,7 @@ const en: Dict = {
   },
 
   wa: {
-    greeting: (name: string) => `Hi ${name}, thank you for ordering with Ayasha Bloom.`,
+    greeting: (name: string) => `Hi ${name}, thank you for ordering with Ayasha Blooms.`,
     orderNo: "Order no.",
     design: "Design",
     details: "Details",

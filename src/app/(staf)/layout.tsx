@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { InstallApp } from "@/components/InstallApp";
+import { ConfirmButton } from "@/components/ConfirmButton";
 import { LangSwitch } from "@/components/LangSwitch";
 import { BottomNav, SideNav } from "@/components/Nav";
 import { getT } from "@/lib/i18n/server";
@@ -30,13 +31,14 @@ export default async function StaffLayout({ children }: { children: React.ReactN
           </Link>
           <LangSwitch className="ml-auto" />
           <form action={logout}>
-            <button
+            <ConfirmButton
+              message={t.confirm.logout}
               className="grid size-9 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand"
               title={t.nav.logoutAs(email)}
               aria-label={t.nav.logout}
             >
               {initials}
-            </button>
+            </ConfirmButton>
           </form>
         </div>
       </header>

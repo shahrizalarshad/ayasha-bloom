@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ConfirmButton } from "@/components/ConfirmButton";
 import { PaymentForm } from "@/components/PaymentForm";
 import { StatusBadge } from "@/components/StatusBadge";
 import { getT } from "@/lib/i18n/server";
@@ -156,7 +157,13 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
                     />
                   )}
                   <input name="note" placeholder={t.common.optionalNote} className="input" />
-                  <button className="btn-secondary">{d.saveStatus}</button>
+                  <ConfirmButton
+                    className="btn-secondary"
+                    message={t.confirm.cancelOrder(order.order_no)}
+                    onlyIf={{ name: "status", value: "batal" }}
+                  >
+                    {d.saveStatus}
+                  </ConfirmButton>
                 </form>
               </details>
             </div>
