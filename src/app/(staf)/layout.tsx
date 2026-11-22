@@ -9,7 +9,10 @@ import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import { logout } from "../login/actions";
 
-export const metadata: Metadata = { title: "Ayasha Blooms · Staf" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t.nav.staffMetaTitle };
+}
 
 export default async function StaffLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient();

@@ -1,8 +1,8 @@
 import type { Fulfilment, OrderSource, OrderStatus, PaymentKind, PaymentMethod } from "../orders";
 
-export const LANGS = ["ms", "en"] as const;
+export const LANGS = ["en", "ms"] as const;
 export type Lang = (typeof LANGS)[number];
-export const DEFAULT_LANG: Lang = "ms";
+export const DEFAULT_LANG: Lang = "en";
 export const LANG_COOKIE = "lang";
 
 export function isLang(v: unknown): v is Lang {
@@ -54,6 +54,9 @@ const ms = {
   },
 
   nav: {
+    staffMetaTitle: "Ayasha Blooms · Staf",
+    mainMenu: "Menu utama",
+    mobileMenu: "Navigasi telefon",
     today: "Hari ini",
     orders: "Order",
     new: "Baru",
@@ -513,6 +516,9 @@ const en: Dict = {
   },
 
   nav: {
+    staffMetaTitle: "Ayasha Blooms · Staff",
+    mainMenu: "Main navigation",
+    mobileMenu: "Mobile navigation",
     today: "Today",
     orders: "Orders",
     new: "New",

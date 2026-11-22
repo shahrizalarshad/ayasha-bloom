@@ -75,7 +75,7 @@
 - **Portals for modals:** Any fixed modal (`ConfirmButton`, `InstallApp`) MUST render via `createPortal(..., document.body)` so sticky `backdrop-blur` headers never trap `position: fixed`.
 - **Decorative SVGs:** Mark all non-informative SVGs with `aria-hidden="true"`.
 - **Feedback semantics:** Use `role="alert"` for errors and `role="status" aria-live="polite"` for success banners.
-- **i18n:** Server Components use `getT()` (`src/lib/i18n/server.ts`); Client Components use `useT()` (`src/lib/i18n/client.tsx`). Keep `ms` and `en` keys identical (`npm test` verifies this).
+- **i18n:** Default language is **EN** (`DEFAULT_LANG = "en"`, toggle order `EN | BM`). Server Components use `getT()` (`src/lib/i18n/server.ts`); Client Components use `useT()` (`src/lib/i18n/client.tsx`). Keep `ms` and `en` keys identical (`npm test` verifies this).
 
 ---
 

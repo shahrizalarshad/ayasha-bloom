@@ -29,7 +29,7 @@ Read the handoff docs before making changes:
 ## Non-Negotiable Rules (Both AIs)
 
 1. **Server Action Return Contract:** All inline/form Server Actions MUST return `Promise<ActionResult>` (`{ error?: string; ok?: string; ts?: number }` from `src/lib/actionState.ts`) instead of throwing uncaught errors on expected/DB failures. Redirect-on-success actions (`createOrder`, `updateOrder`, `saveProduct`, `deleteProduct`, `submitPublicOrder`, `login`) still call `redirect(...)` outside `try/catch`.
-2. **Bilingual Parity (`BM` / `EN`):** Any key added to `ms` in `src/lib/i18n/dict.ts` MUST also be added to `en`. `npm test` enforces strict key parity via `src/lib/i18n/dict.test.ts`.
+2. **Bilingual Parity (`EN` default / `BM` secondary):** Default language is **EN** (`DEFAULT_LANG = "en"` in `src/lib/i18n/dict.ts`). Any key added to `en` or `ms` MUST be added to both. `npm test` enforces strict key parity via `src/lib/i18n/dict.test.ts`.
 3. **DB Error Translation Sync:** `submit_public_order()` raises `P0001` messages in Bahasa Melayu. If Claude changes or adds any `P0001` message in SQL, update `DB_ERRORS_EN` in `src/lib/i18n/dict.ts` to match.
 4. **Do Not Revert UI Primitives:** Keep `InlineActionForm`, `SubmitButton`, `ConfirmButton` (branded portal modal), `DatePicker`, `CopyButton`, `DownloadQrButton`, `ClickableRow`, and `aspect-[4/5]` product cards intact when updating backend logic.
 5. **Never Commit Secrets:** `.env.local` and `.vercel/` are gitignored. Never hardcode Supabase keys or secrets in code or docs.

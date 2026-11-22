@@ -79,7 +79,7 @@ export function SideNav({ email, logout }: { email: string; logout: () => Promis
           {t.nav.newOrder}
         </Link>
       </div>
-      <nav className="mt-5 flex flex-col gap-1 px-3" aria-label="Menu utama">
+      <nav className="mt-5 flex flex-col gap-1 px-3" aria-label={t.nav.mainMenu}>
         {ITEMS.filter((i) => i.href !== "/orders/new").map((item) => {
           const active = item.match(path);
           const Icon = item.icon;
@@ -131,7 +131,7 @@ export function BottomNav() {
   const { t } = useT();
   return (
     <nav
-      aria-label="Navigasi telefon"
+      aria-label={t.nav.mobileMenu}
       className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
     >
       <div className="grid grid-cols-5">

@@ -82,8 +82,8 @@ const IMAGE_TYPES: Record<string, string> = {
 export function readImage(
   raw: FormDataEntryValue | null,
   msg: { errImageType: string; errImageSize: string } = {
-    errImageType: "Gambar mesti JPG, PNG atau WebP.",
-    errImageSize: "Gambar mesti kurang dari 5MB.",
+    errImageType: "Image must be JPG, PNG or WebP.",
+    errImageSize: "Image must be under 5MB.",
   },
 ): { file: File; ext: string } | { error: string } | null {
   if (!(raw instanceof File) || raw.size === 0) return null;
