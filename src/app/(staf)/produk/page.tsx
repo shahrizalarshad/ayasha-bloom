@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { getT } from "@/lib/i18n/server";
+import { ConfirmButton } from "@/components/ConfirmButton";
 import { createClient } from "@/lib/supabase/server";
 import { publicImageUrl, type Category, type Product } from "@/lib/catalog";
 import { formatRM } from "@/lib/orders";
@@ -92,13 +93,14 @@ export default async function ProductsPage() {
               <li key={c.id} className="flex items-center gap-1 rounded-full border border-line py-1 pr-1 pl-3 text-sm">
                 {c.name}
                 <form action={deleteCategory.bind(null, c.id)}>
-                  <button
+                  <ConfirmButton
+                    message={t.confirm.deleteCategory(c.name)}
                     className="grid size-6 place-items-center rounded-full text-faint hover:bg-red-50 hover:text-red-700"
                     aria-label={pt.deleteCategory(c.name)}
                     title={pt.deleteCategoryHint}
                   >
                     ×
-                  </button>
+                  </ConfirmButton>
                 </form>
               </li>
             ))}

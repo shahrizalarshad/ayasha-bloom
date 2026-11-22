@@ -67,6 +67,7 @@ describe("mesej WhatsApp", () => {
 
   it("ada butiran utama", () => {
     const msg = orderWhatsAppMessage(order);
+    expect(msg).toContain("Ayasha Blooms.");
     expect(msg).toContain("No. order: AB-1001");
     expect(msg).toContain("Jumlah: RM165.00");
     expect(msg).toContain("Baki: RM85.00");

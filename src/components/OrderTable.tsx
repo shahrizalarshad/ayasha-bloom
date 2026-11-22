@@ -48,9 +48,12 @@ export async function OrderTable({ orders, empty, showDate = true, compact = fal
               </span>
               <span className="shrink-0 text-right">
                 <span className="block text-[15px] font-semibold">{formatRM(o.total)}</span>
-                <span className={`block text-xs ${owes(o) ? "font-medium text-brand" : STATUS_COLORS[o.status].text}`}>
-                  {owes(o) ? t.orders.owes(formatRM(o.balance)) : t.statusShort[o.status]}
+                <span className={`block text-xs font-medium ${STATUS_COLORS[o.status].text}`}>
+                  {t.statusShort[o.status]}
                 </span>
+                {owes(o) && (
+                  <span className="block text-xs font-medium text-brand">{t.orders.owes(formatRM(o.balance))}</span>
+                )}
               </span>
             </Link>
           </li>

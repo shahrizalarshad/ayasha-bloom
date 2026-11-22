@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useT } from "@/lib/i18n/client";
+import { ConfirmButton } from "./ConfirmButton";
 import { LangSwitch } from "./LangSwitch";
 
 function HomeIcon() {
@@ -97,7 +98,9 @@ export function SideNav({ email, logout }: { email: string; logout: () => Promis
       </div>
       <form action={logout} className="border-t border-line-soft p-4">
         <p className="truncate px-1 text-xs text-faint">{email}</p>
-        <button className="mt-1 px-1 text-sm font-medium text-muted hover:text-brand">{t.nav.logout}</button>
+        <ConfirmButton message={t.confirm.logout} className="mt-1 px-1 text-sm font-medium text-muted hover:text-brand">
+          {t.nav.logout}
+        </ConfirmButton>
       </form>
     </aside>
   );
