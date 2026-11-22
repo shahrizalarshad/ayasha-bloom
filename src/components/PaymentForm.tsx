@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef } from "react";
 import { PAYMENT_KINDS, PAYMENT_KIND_LABELS, PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from "@/lib/orders";
+import { submitWith } from "@/lib/useFormSubmit";
 import type { FormState } from "@/app/orders/actions";
 
 type Props = {
@@ -23,7 +24,7 @@ export function PaymentForm({ action, balance, hasPayments, canConfirm, today }:
   }, [pending, state]);
 
   return (
-    <form ref={ref} action={formAction} className="space-y-3">
+    <form ref={ref} onSubmit={submitWith(formAction)} className="space-y-3">
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="label" htmlFor="amount">

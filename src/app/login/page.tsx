@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { submitWith } from "@/lib/useFormSubmit";
 import { login, type LoginState } from "./actions";
 
 export default function LoginPage() {
@@ -10,7 +11,7 @@ export default function LoginPage() {
     <div className="mx-auto mt-16 max-w-sm">
       <h1 className="mb-1 text-center text-2xl font-semibold text-rose-700">Ayasha Bloom</h1>
       <p className="mb-6 text-center text-sm text-slate-500">Log masuk staf</p>
-      <form action={action} className="card space-y-4">
+      <form onSubmit={submitWith(action)} className="card space-y-4">
         <div>
           <label className="label" htmlFor="email">
             Emel

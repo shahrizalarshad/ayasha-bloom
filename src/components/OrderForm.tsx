@@ -10,6 +10,7 @@ import {
   type Fulfilment,
   type OrderSummary,
 } from "@/lib/orders";
+import { submitWith } from "@/lib/useFormSubmit";
 import type { FormState } from "@/app/orders/actions";
 
 type Props = {
@@ -27,7 +28,7 @@ export function OrderForm({ action, order, defaultDate, submitLabel }: Props) {
   const total = (Number(price) || 0) + (fulfilment === "pickup" ? 0 : Number(fee) || 0);
 
   return (
-    <form action={formAction} className="space-y-6">
+    <form onSubmit={submitWith(formAction)} className="space-y-6">
       <section className="card space-y-4">
         <h2 className="font-semibold">Pelanggan</h2>
         <div className="grid gap-4 sm:grid-cols-2">

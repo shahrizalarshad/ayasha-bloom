@@ -16,10 +16,18 @@ Status order: Inquiry → Quotation → Confirmed → Dalam assembly → Siap / 
 ## Setup
 
 1. **Cipta projek Supabase** di <https://supabase.com> (pelan percuma mencukupi).
-2. **Jalankan skema database**: buka SQL Editor di Supabase, tampal isi fail
-   `supabase/migrations/20261122000000_fasa1_teras_order.sql`, dan tekan Run.
-3. **Cipta akaun staf**: Authentication → Users → Add user (emel + kata laluan) untuk setiap staf.
-   Disyorkan matikan pendaftaran awam: Authentication → Sign In / Providers → matikan "Allow new users to sign up".
+2. **Jalankan skema database**: buka SQL Editor di Supabase, dan jalankan setiap fail dalam
+   `supabase/migrations/` mengikut urutan nama fail.
+3. **Cipta akaun staf**: Authentication → Users → Add user (emel + kata laluan) untuk setiap staf,
+   kemudian daftarkan mereka sebagai staf di SQL Editor:
+
+   ```sql
+   insert into staff (user_id, name)
+   select id, 'Nama Staf' from auth.users where email = 'staf@contoh.com';
+   ```
+
+   Hanya akaun dalam jadual `staff` boleh baca atau ubah data. Akaun lain yang berjaya log masuk
+   akan nampak senarai kosong dan tidak boleh simpan apa-apa.
 4. **Tetapkan environment variables**: salin `.env.example` ke `.env.local` dan isi nilai dari
    Project Settings → API.
 5. **Jalankan**:
