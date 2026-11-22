@@ -1,18 +1,29 @@
 import type { Metadata, Viewport } from "next";
+import { Cormorant_Garamond, Jost } from "next/font/google";
 import Link from "next/link";
+import { BottomNav, TopNav } from "@/components/Nav";
 import { createClient } from "@/lib/supabase/server";
 import { logout } from "./login/actions";
 import "./globals.css";
 
+const jost = Jost({ subsets: ["latin"], variable: "--font-jost", display: "swap" });
+const cormorant = Cormorant_Garamond({
+  subsets: ["latin"],
+  weight: ["500", "600"],
+  variable: "--font-cormorant",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
-  title: "Ayasha Bloom",
-  description: "Sistem order dan operasi Ayasha Bloom",
+  title: "Ayasha Blooms",
+  description: "Sistem order dan operasi Ayasha Blooms",
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#be185d",
+  viewportFit: "cover",
+  themeColor: "#faf7f4",
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -20,39 +31,36 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  const initials = (user?.email ?? "?").slice(0, 2).toUpperCase();
 
   return (
-    <html lang="ms">
-      <body className="min-h-screen bg-rose-50/40 text-slate-900 antialiased">
+    <html lang="ms" className={`${jost.variable} ${cormorant.variable}`}>
+      <body className="min-h-screen bg-canvas font-sans text-ink antialiased">
         {user && (
-          <header className="sticky top-0 z-10 border-b border-rose-100 bg-white/90 backdrop-blur">
-            <nav className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3 text-sm whitespace-nowrap sm:gap-4">
-              <Link href="/" className="font-semibold text-rose-700">
-                <span className="sm:hidden">AB</span>
-                <span className="hidden sm:inline">Ayasha Bloom</span>
+          <header className="sticky top-0 z-10 border-b border-line/70 bg-canvas/90 backdrop-blur">
+            <div className="mx-auto flex h-14 max-w-5xl items-center gap-4 px-4 sm:h-16 sm:px-6">
+              <Link href="/" className="font-serif text-[22px] leading-none font-semibold text-brand">
+                Ayasha Blooms
               </Link>
-              <Link href="/" className="text-slate-600 hover:text-slate-900">
-                Hari ini
-              </Link>
-              <Link href="/orders" className="text-slate-600 hover:text-slate-900">
-                Order
-              </Link>
-              <Link
-                href="/orders/new"
-                className="rounded-md bg-rose-600 px-3 py-1.5 font-medium text-white hover:bg-rose-700"
-              >
-                + <span className="hidden sm:inline">Order baru</span>
-                <span className="sm:hidden">Baru</span>
-              </Link>
-              <form action={logout} className="ml-auto">
-                <button className="text-slate-500 hover:text-slate-900" title={user.email ?? ""}>
-                  Log keluar
-                </button>
-              </form>
-            </nav>
+              <div className="ml-auto flex items-center gap-2">
+                <TopNav />
+                <form action={logout}>
+                  <button
+                    className="grid size-9 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand"
+                    title={`Log keluar (${user.email ?? ""})`}
+                    aria-label="Log keluar"
+                  >
+                    {initials}
+                  </button>
+                </form>
+              </div>
+            </div>
           </header>
         )}
-        <main className="mx-auto max-w-5xl px-4 py-6">{children}</main>
+        <main className={`mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-8 ${user ? "pb-28 sm:pb-10" : ""}`}>
+          {children}
+        </main>
+        {user && <BottomNav />}
       </body>
     </html>
   );

@@ -47,8 +47,8 @@ const NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-3 gap-2 py-1.5 text-sm">
-      <dt className="text-slate-500">{label}</dt>
+    <div className="grid grid-cols-3 gap-2 py-2.5 text-sm">
+      <dt className="text-muted">{label}</dt>
       <dd className="col-span-2 whitespace-pre-wrap">{children}</dd>
     </div>
   );
@@ -84,19 +84,25 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
 
   return (
     <div className="space-y-4">
-      <Link href="/orders" className="text-sm text-slate-500 hover:text-slate-900">
+      <Link href="/orders" className="inline-block text-sm font-medium text-muted hover:text-ink">
         ← Semua order
       </Link>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-semibold">{order.order_no}</h1>
-        <StatusBadge status={order.status} />
-        <div className="ml-auto flex gap-2">
-          <a href={waLink} target="_blank" rel="noopener noreferrer" className="btn bg-emerald-600 hover:bg-emerald-700">
-            Hantar ke WhatsApp
+      <div className="space-y-3">
+        <div className="flex items-center gap-2 text-sm text-muted">
+          <span className="font-medium">{order.order_no}</span>
+          <StatusBadge status={order.status} />
+        </div>
+        <h1 className="font-serif text-[32px] leading-tight font-semibold">{order.customer_name}</h1>
+        <p className="text-[15px] text-muted">
+          {order.design} · {formatDate(order.due_date)} · <span className="font-semibold text-ink">{formatRM(order.total)}</span>
+        </p>
+        <div className="grid grid-cols-2 gap-2 sm:flex">
+          <a href={waLink} target="_blank" rel="noopener noreferrer" className="btn bg-[#1f8f4e] shadow-none hover:bg-[#187540]">
+            WhatsApp
           </a>
           <Link href={`/orders/${id}/edit`} className="btn-secondary">
-            Edit
+            Edit order
           </Link>
         </div>
       </div>
@@ -104,11 +110,11 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
       <div className="grid gap-4 md:grid-cols-3">
         <div className="space-y-4 md:col-span-2">
           <section className="card">
-            <h2 className="mb-2 font-semibold">Butiran order</h2>
-            <dl className="divide-y divide-slate-100">
+            <h2 className="section-title">Butiran order</h2>
+            <dl className="-my-1 divide-y divide-line-soft">
               <Row label="Pelanggan">
                 {order.customer_name} ·{" "}
-                <a href={`tel:+${order.customer_phone}`} className="text-rose-700">
+                <a href={`tel:+${order.customer_phone}`} className="text-brand">
                   +{order.customer_phone}
                 </a>
               </Row>
@@ -125,7 +131,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
           </section>
 
           <section className="card">
-            <h2 className="mb-2 font-semibold">Tukar status</h2>
+            <h2 className="section-title">Tukar status</h2>
             <div className="flex flex-wrap gap-2">
               {next && (
                 <form action={statusAction}>
@@ -134,7 +140,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
                 </form>
               )}
               <details className="w-full">
-                <summary className="cursor-pointer text-sm text-slate-600">Pilihan lain</summary>
+                <summary className="cursor-pointer py-1 text-sm font-medium text-muted">Pilihan lain</summary>
                 <form action={statusAction} className="mt-3 space-y-2">
                   <select name="status" defaultValue={order.status} className="input">
                     {ORDER_STATUSES.map((s) => (
@@ -159,7 +165,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
           </section>
 
           <section className="card">
-            <h2 className="mb-2 font-semibold">Sejarah</h2>
+            <h2 className="section-title">Sejarah</h2>
             <form action={addNote.bind(null, id)} className="mb-3 flex gap-2">
               <input name="note" placeholder="Tambah nota" className="input" required />
               <button className="btn-secondary">Tambah</button>
@@ -167,7 +173,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
             <ul className="space-y-2 text-sm">
               {events.map((e) => (
                 <li key={e.id} className="flex gap-3">
-                  <span className="w-36 shrink-0 text-slate-500">
+                  <span className="w-36 shrink-0 text-muted">
                     {new Date(e.created_at).toLocaleString("ms-MY", {
                       timeZone: "Asia/Kuala_Lumpur",
                       dateStyle: "medium",
@@ -183,26 +189,26 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
 
         <div className="space-y-4">
           <section className="card">
-            <h2 className="mb-2 font-semibold">Bayaran</h2>
+            <h2 className="section-title">Bayaran</h2>
             <dl className="text-sm">
               <div className="flex justify-between py-1">
-                <dt className="text-slate-500">Harga bouquet</dt>
+                <dt className="text-muted">Harga bouquet</dt>
                 <dd>{formatRM(order.item_price)}</dd>
               </div>
               <div className="flex justify-between py-1">
-                <dt className="text-slate-500">Caj hantar</dt>
+                <dt className="text-muted">Caj hantar</dt>
                 <dd>{formatRM(order.delivery_fee)}</dd>
               </div>
-              <div className="flex justify-between border-t border-slate-100 py-1 font-semibold">
+              <div className="flex justify-between border-t border-line-soft py-1 font-semibold">
                 <dt>Jumlah</dt>
                 <dd>{formatRM(order.total)}</dd>
               </div>
               <div className="flex justify-between py-1">
-                <dt className="text-slate-500">Sudah dibayar</dt>
+                <dt className="text-muted">Sudah dibayar</dt>
                 <dd>{formatRM(order.paid)}</dd>
               </div>
               <div
-                className={`flex justify-between py-1 font-semibold ${Number(order.balance) > 0 ? "text-amber-700" : "text-emerald-700"}`}
+                className={`flex justify-between py-1 font-semibold ${Number(order.balance) > 0 ? "text-brand" : "text-emerald-700"}`}
               >
                 <dt>Baki</dt>
                 <dd>{Number(order.balance) > 0 ? formatRM(order.balance) : "Lunas"}</dd>
@@ -210,7 +216,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
             </dl>
 
             {payments.length > 0 && (
-              <ul className="mt-3 space-y-2 border-t border-slate-100 pt-3 text-sm">
+              <ul className="mt-3 space-y-2 border-t border-line-soft pt-3 text-sm">
                 {payments.map((p) => (
                   <li key={p.id}>
                     <div className="flex justify-between">
@@ -219,7 +225,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
                       </span>
                       <span className="font-medium">{formatRM(p.amount)}</span>
                     </div>
-                    <div className="text-xs text-slate-500">
+                    <div className="text-xs text-muted">
                       {PAYMENT_METHOD_LABELS[p.method]}
                       {p.note && ` · ${p.note}`}
                       {p.receipt_path && receiptUrls.get(p.receipt_path) && (
@@ -229,7 +235,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
                             href={receiptUrls.get(p.receipt_path)}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-rose-700 underline"
+                            className="text-brand underline"
                           >
                             Lihat resit
                           </a>
@@ -244,7 +250,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
 
           {order.status !== "batal" && (
             <section className="card">
-              <h2 className="mb-2 font-semibold">Rekod bayaran baru</h2>
+              <h2 className="section-title">Rekod bayaran baru</h2>
               <PaymentForm
                 action={addPayment.bind(null, id)}
                 balance={Number(order.balance)}

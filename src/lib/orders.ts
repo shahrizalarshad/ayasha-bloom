@@ -21,15 +21,27 @@ export const STATUS_LABELS: Record<OrderStatus, string> = {
   batal: "Dibatalkan",
 };
 
-export const STATUS_COLORS: Record<OrderStatus, string> = {
-  inquiry: "bg-slate-100 text-slate-700",
-  quotation: "bg-sky-100 text-sky-800",
-  confirmed: "bg-indigo-100 text-indigo-800",
-  assembly: "bg-amber-100 text-amber-800",
-  siap: "bg-lime-100 text-lime-800",
-  dihantar: "bg-teal-100 text-teal-800",
-  selesai: "bg-emerald-100 text-emerald-800",
-  batal: "bg-rose-100 text-rose-800",
+export const STATUS_SHORT: Record<OrderStatus, string> = {
+  inquiry: "Inquiry",
+  quotation: "Quotation",
+  confirmed: "Confirmed",
+  assembly: "Assembly",
+  siap: "Siap",
+  dihantar: "Dihantar",
+  selesai: "Selesai",
+  batal: "Batal",
+};
+
+/** Warna titik dan teks untuk setiap status. */
+export const STATUS_COLORS: Record<OrderStatus, { dot: string; text: string }> = {
+  inquiry: { dot: "bg-stone-400", text: "text-stone-600" },
+  quotation: { dot: "bg-sky-500", text: "text-sky-700" },
+  confirmed: { dot: "bg-brand", text: "text-brand" },
+  assembly: { dot: "bg-amber-500", text: "text-amber-700" },
+  siap: { dot: "bg-green-600", text: "text-green-700" },
+  dihantar: { dot: "bg-teal-600", text: "text-teal-700" },
+  selesai: { dot: "bg-emerald-700", text: "text-emerald-800" },
+  batal: { dot: "bg-red-500", text: "text-red-700" },
 };
 
 /** Status yang dikira masih "aktif" (belum siap dihantar/selesai/batal). */

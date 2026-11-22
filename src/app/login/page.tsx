@@ -8,10 +8,12 @@ export default function LoginPage() {
   const [state, action, pending] = useActionState<LoginState, FormData>(login, {});
 
   return (
-    <div className="mx-auto mt-16 max-w-sm">
-      <h1 className="mb-1 text-center text-2xl font-semibold text-rose-700">Ayasha Bloom</h1>
-      <p className="mb-6 text-center text-sm text-slate-500">Log masuk staf</p>
-      <form onSubmit={submitWith(action)} className="card space-y-4">
+    <div className="mx-auto mt-12 max-w-sm sm:mt-20">
+      <div className="mb-8 text-center">
+        <h1 className="font-serif text-[40px] leading-none font-semibold text-brand">Ayasha Blooms</h1>
+        <p className="eyebrow mt-3">Sistem order · log masuk staf</p>
+      </div>
+      <form onSubmit={submitWith(action)} className="card space-y-4 p-5 sm:p-6">
         <div>
           <label className="label" htmlFor="email">
             Emel
@@ -31,7 +33,9 @@ export default function LoginPage() {
             className="input"
           />
         </div>
-        {state.error && <p className="text-sm text-rose-700">{state.error}</p>}
+        {state.error && (
+          <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{state.error}</p>
+        )}
         <button className="btn w-full" disabled={pending}>
           {pending ? "Sedang log masuk..." : "Log masuk"}
         </button>

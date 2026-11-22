@@ -75,16 +75,16 @@ export function PaymentForm({ action, balance, hasPayments, canConfirm, today }:
         <label className="label" htmlFor="receipt">
           Resit (gambar atau PDF)
         </label>
-        <input id="receipt" name="receipt" type="file" accept="image/*,application/pdf" className="text-sm" />
+        <input id="receipt" name="receipt" type="file" accept="image/*,application/pdf" className="file-input" />
       </div>
       <input name="note" placeholder="Nota (pilihan)" className="input" />
       {canConfirm && (
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="confirm" defaultChecked />
+        <label className="flex items-center gap-2.5 text-sm">
+          <input type="checkbox" name="confirm" defaultChecked className="size-4 accent-brand" />
           Tukar status ke Confirmed
         </label>
       )}
-      {state.error && <p className="text-sm text-rose-700">{state.error}</p>}
+      {state.error && <p className="text-sm text-red-700">{state.error}</p>}
       <button className="btn w-full" disabled={pending}>
         {pending ? "Menyimpan..." : "Rekod bayaran"}
       </button>

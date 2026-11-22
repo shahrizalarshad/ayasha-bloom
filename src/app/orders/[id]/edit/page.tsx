@@ -14,10 +14,10 @@ export default async function EditOrderPage({ params }: { params: Promise<{ id: 
 
   return (
     <div className="space-y-4">
-      <Link href={`/orders/${id}`} className="text-sm text-slate-500 hover:text-slate-900">
+      <Link href={`/orders/${id}`} className="inline-block text-sm font-medium text-muted hover:text-ink">
         ← Kembali ke {order.order_no}
       </Link>
-      <h1 className="text-xl font-semibold">Edit order {order.order_no}</h1>
+      <h1 className="font-serif text-[28px] leading-none font-semibold">Edit order {order.order_no}</h1>
       <OrderForm
         action={updateOrder.bind(null, id)}
         order={order}
