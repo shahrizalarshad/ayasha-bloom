@@ -5,19 +5,24 @@ import { InlineActionForm } from "@/components/InlineActionForm";
 import { PaymentForm } from "@/components/PaymentForm";
 import { StatusBadge } from "@/components/StatusBadge";
 import { SubmitButton } from "@/components/SubmitButton";
+import { DEFAULT_SETTINGS, type ShopSettings } from "@/lib/catalog";
 import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import {
+  NEXT_STATUS,
   ORDER_STATUSES,
+  STEPPER_STATUSES,
+  defaultWhatsAppKind,
   formatDate,
   formatRM,
-  orderWhatsAppMessage,
+  smartWhatsAppMessage,
   todayMY,
   whatsAppLink,
   type OrderStatus,
   type OrderSummary,
   type PaymentKind,
   type PaymentMethod,
+  type WhatsAppTemplateKind,
 } from "@/lib/orders";
 import { addNote, addPayment, changeStatus, deletePayment } from "../actions";
 
@@ -35,15 +40,6 @@ type Payment = {
 
 type OrderEvent = { id: string; status: OrderStatus | null; note: string; created_at: string };
 
-const NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
-  inquiry: "quotation",
-  quotation: "confirmed",
-  confirmed: "assembly",
-  assembly: "siap",
-  siap: "dihantar",
-  dihantar: "selesai",
-};
-
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-3 gap-2 py-2.5 text-sm">
@@ -57,16 +53,18 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const [supabase, { lang, t }] = await Promise.all([createClient(), getT()]);
 
-  const [{ data: orderData }, { data: paymentData }, { data: eventData }] = await Promise.all([
+  const [{ data: orderData }, { data: paymentData }, { data: eventData }, { data: settingsData }] = await Promise.all([
     supabase.from("order_summaries").select("*").eq("id", id).maybeSingle(),
     supabase.from("payments").select("*").eq("order_id", id).order("paid_at"),
     supabase.from("order_events").select("*").eq("order_id", id).order("created_at", { ascending: false }),
+    supabase.from("shop_settings").select("*").eq("id", 1).maybeSingle(),
   ]);
   if (!orderData) notFound();
 
   const order = orderData as OrderSummary;
   const payments = (paymentData ?? []) as Payment[];
   const events = (eventData ?? []) as OrderEvent[];
+  const settings = { ...DEFAULT_SETTINGS, ...(settingsData ?? {}) } as ShopSettings;
 
   const receiptPaths = payments.map((p) => p.receipt_path).filter((p): p is string => !!p);
   const receiptUrls = new Map<string, string>();
@@ -79,8 +77,25 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
 
   const d = t.orderDetail;
   const next = NEXT_STATUS[order.status];
-  const waLink = whatsAppLink(order.customer_phone, orderWhatsAppMessage(order, lang));
+  const shopInfo = {
+    deposit_percent: settings.deposit_percent,
+    bank_name: settings.bank_name,
+    bank_account_no: settings.bank_account_no,
+    bank_account_name: settings.bank_account_name,
+  };
+  const primaryWaKind = defaultWhatsAppKind(order.status);
+  const waHref = (kind: WhatsAppTemplateKind) =>
+    whatsAppLink(order.customer_phone, smartWhatsAppMessage(order, kind, lang, shopInfo));
+
+  const waTemplates: { kind: WhatsAppTemplateKind; label: string }[] = [
+    { kind: "quote", label: d.waTplQuote },
+    { kind: "ready", label: d.waTplReady },
+    { kind: "tracking", label: d.waTplTracking },
+    { kind: "summary", label: d.waTplSummary },
+  ];
+
   const statusAction = changeStatus.bind(null, id);
+  const currentStepIdx = STEPPER_STATUSES.indexOf(order.status);
 
   return (
     <div className="space-y-4">
@@ -97,15 +112,76 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         <p className="text-[15px] text-muted">
           {order.design} · {formatDate(order.due_date, lang)} · <span className="font-semibold text-ink">{formatRM(order.total)}</span>
         </p>
+
+        {/* Primary Action Row */}
         <div className="grid grid-cols-2 gap-2 sm:flex">
-          <a href={waLink} target="_blank" rel="noopener noreferrer" className="btn bg-[#1f8f4e] shadow-none hover:bg-[#187540]">
-            WhatsApp
+          <a
+            href={waHref(primaryWaKind)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn bg-[#1f8f4e] shadow-none hover:bg-[#187540]"
+          >
+            WhatsApp · {waTemplates.find((w) => w.kind === primaryWaKind)?.label}
           </a>
           <Link href={`/orders/${id}/edit`} className="btn-secondary">
             {d.edit}
           </Link>
         </div>
+
+        {/* Contextual WhatsApp Template Pills */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+          <span className="mr-1 text-xs text-faint">{d.waTemplates}:</span>
+          {waTemplates.map((tpl) => (
+            <a
+              key={tpl.kind}
+              href={waHref(tpl.kind)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`inline-flex min-h-9 items-center rounded-full border px-3 text-xs font-medium transition ${
+                tpl.kind === primaryWaKind
+                  ? "border-[#1f8f4e]/35 bg-[#eef8f2] text-[#156d3a]"
+                  : "border-line bg-surface text-muted hover:border-brand/40 hover:text-ink"
+              }`}
+            >
+              {tpl.label} ↗
+            </a>
+          ))}
+        </div>
       </div>
+
+      {/* Visual Status Stepper Bar */}
+      {order.status !== "batal" && (
+        <section className="card overflow-x-auto py-3.5" aria-label={d.changeStatus}>
+          <ol className="flex min-w-[540px] items-center justify-between gap-2">
+            {STEPPER_STATUSES.map((st, idx) => {
+              const done = idx < currentStepIdx || (order.status === "selesai" && idx === currentStepIdx);
+              const active = idx === currentStepIdx && order.status !== "selesai";
+              return (
+                <li key={st} className="flex flex-1 flex-col items-center gap-1.5 text-center">
+                  <span
+                    className={`grid size-6 place-items-center rounded-full text-[11px] font-semibold ${
+                      done
+                        ? "bg-sage text-white"
+                        : active
+                          ? "bg-brand text-white ring-4 ring-brand-soft"
+                          : "bg-line-soft text-faint"
+                    }`}
+                  >
+                    {done ? "✓" : idx + 1}
+                  </span>
+                  <span
+                    className={`text-[11px] font-medium whitespace-nowrap ${
+                      done ? "text-sage" : active ? "font-semibold text-brand" : "text-faint"
+                    }`}
+                  >
+                    {t.statusShort[st]}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-3 lg:gap-6">
         <div className="space-y-4 lg:col-span-2">
@@ -221,7 +297,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
                 <dd>{formatRM(order.paid)}</dd>
               </div>
               <div
-                className={`flex justify-between py-1 font-semibold ${Number(order.balance) > 0 ? "text-brand" : "text-emerald-700"}`}
+                className={`flex justify-between py-1 font-semibold ${Number(order.balance) > 0 ? "text-brand" : "text-sage"}`}
               >
                 <dt>{d.balance}</dt>
                 <dd>{Number(order.balance) > 0 ? formatRM(order.balance) : d.settled}</dd>
@@ -280,7 +356,9 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
               <h2 className="section-title">{d.newPayment}</h2>
               <PaymentForm
                 action={addPayment.bind(null, id)}
+                total={Number(order.total)}
                 balance={Number(order.balance)}
+                depositPercent={settings.deposit_percent}
                 hasPayments={payments.length > 0}
                 canConfirm={order.status === "inquiry" || order.status === "quotation"}
                 today={todayMY()}

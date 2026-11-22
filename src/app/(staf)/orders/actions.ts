@@ -194,6 +194,16 @@ export async function changeStatus(
   return { ok: t.orderDetail.statusSaved, ts: Date.now() };
 }
 
+/** Versi borang untuk kokpit staf (`order_id` dihantar dalam FormData). */
+export async function advanceOrderStatus(
+  prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const orderId = text(formData, "order_id");
+  if (!orderId) return {};
+  return changeStatus(orderId, prev, formData);
+}
+
 export async function addNote(
   orderId: string,
   _prev: ActionResult,

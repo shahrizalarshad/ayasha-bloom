@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, depositAmount, slugify } from "./catalog";
+import { addDays, depositAmount, findEarliestAvailableDate, slugify } from "./catalog";
 
 describe("slugify", () => {
   it("buat slug dari nama", () => {
@@ -19,5 +19,14 @@ describe("depositAmount", () => {
   it("bundar ke atas", () => {
     expect(depositAmount(135, 50)).toBe(68);
     expect(depositAmount(100, 0)).toBe(0);
+  });
+});
+
+describe("findEarliestAvailableDate", () => {
+  it("langkau tarikh tutup dan penuh", () => {
+    expect(findEarliestAvailableDate("2026-11-25", "2026-12-05", ["2026-11-25", "2026-11-26"])).toBe("2026-11-27");
+  });
+  it("pulangkan null jika semua tarikh penuh", () => {
+    expect(findEarliestAvailableDate("2026-11-25", "2026-11-26", ["2026-11-25", "2026-11-26"])).toBeNull();
   });
 });

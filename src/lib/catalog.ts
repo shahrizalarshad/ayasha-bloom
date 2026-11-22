@@ -67,6 +67,22 @@ export function addDays(iso: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Cari tarikh paling awal antara `minDate` dan `maxDate` yang tiada dalam `blockedDates`. */
+export function findEarliestAvailableDate(
+  minDate: string,
+  maxDate: string,
+  blockedDates: Iterable<string>,
+): string | null {
+  const blocked = blockedDates instanceof Set ? blockedDates : new Set(blockedDates);
+  let cursor = minDate;
+  for (let i = 0; i <= 180; i++) {
+    if (cursor > maxDate) return null;
+    if (!blocked.has(cursor)) return cursor;
+    cursor = addDays(cursor, 1);
+  }
+  return null;
+}
+
 /** Deposit yang perlu dibayar, dibundarkan ke RM terdekat. */
 export function depositAmount(total: number, percent: number): number {
   return Math.ceil((Number(total) * percent) / 100);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { addDays } from "@/lib/catalog";
+import { findEarliestAvailableDate } from "@/lib/catalog";
 import { useT } from "@/lib/i18n/client";
 import { formatDate } from "@/lib/orders";
 
@@ -45,15 +45,10 @@ export function DatePicker({ name, value, onChange, minDate, maxDate, closedDate
   const closedSet = useMemo(() => new Set(closedDates), [closedDates]);
   const fullSet = useMemo(() => new Set(fullDates), [fullDates]);
 
-  const earliestAvailable = useMemo(() => {
-    let cursor = minDate;
-    for (let i = 0; i <= 125; i++) {
-      if (cursor > maxDate) return null;
-      if (!closedSet.has(cursor) && !fullSet.has(cursor)) return cursor;
-      cursor = addDays(cursor, 1);
-    }
-    return null;
-  }, [minDate, maxDate, closedSet, fullSet]);
+  const earliestAvailable = useMemo(
+    () => findEarliestAvailableDate(minDate, maxDate, [...closedDates, ...fullDates]),
+    [minDate, maxDate, closedDates, fullDates],
+  );
 
   const initialYm = parseYearMonth(value || earliestAvailable || minDate);
   const [view, setView] = useState(initialYm);

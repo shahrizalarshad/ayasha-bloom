@@ -58,10 +58,16 @@ export default async function ProductPage({ params }: { params: Params }) {
         <div className="space-y-6">
           <div>
             <h1 className="font-serif text-[34px] leading-[1.05] font-semibold sm:text-[42px]">{product.name}</h1>
-            <p className="mt-2 text-xl font-medium text-brand">
-              {product.price_from && t.common.from}
-              {formatRM(product.price)}
-            </p>
+            <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
+              <p className="text-xl font-medium text-brand">
+                {product.price_from && t.common.from}
+                {formatRM(product.price)}
+              </p>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-sage/20 bg-sage-soft px-3 py-1 text-xs font-medium text-sage">
+                <span className="size-1.5 rounded-full bg-sage" aria-hidden="true" />
+                {t.catalog.readyIn(settings.lead_days)}
+              </span>
+            </div>
             {product.description && (
               <p className="mt-4 text-[15px] leading-relaxed whitespace-pre-line text-muted">{product.description}</p>
             )}
@@ -77,6 +83,7 @@ export default async function ProductPage({ params }: { params: Params }) {
               price={Number(product.price)}
               priceFrom={product.price_from}
               deliveryFee={Number(settings.delivery_fee)}
+              depositPercent={settings.deposit_percent}
               note={settings.order_note}
             />
           ) : (

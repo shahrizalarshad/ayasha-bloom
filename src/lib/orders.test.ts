@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  defaultWhatsAppKind,
   formatDate,
   formatRM,
   normalizePhone,
   orderWhatsAppMessage,
   parseAmount,
+  smartWhatsAppMessage,
   todayMY,
   whatsAppLink,
 } from "./orders";
@@ -88,5 +90,27 @@ describe("mesej WhatsApp", () => {
   it("link wa.me dikod dengan betul", () => {
     const link = whatsAppLink("012-345 6789", "Salam & terima kasih");
     expect(link).toBe("https://wa.me/60123456789?text=Salam%20%26%20terima%20kasih");
+  });
+
+  it("templat WhatsApp kontekstual ikut status", () => {
+    expect(defaultWhatsAppKind("inquiry")).toBe("quote");
+    expect(defaultWhatsAppKind("siap")).toBe("ready");
+    expect(defaultWhatsAppKind("dihantar")).toBe("tracking");
+    expect(defaultWhatsAppKind("assembly")).toBe("summary");
+
+    const quote = smartWhatsAppMessage(order, "quote", "en", {
+      deposit_percent: 50,
+      bank_name: "Maybank",
+      bank_account_no: "512345678910",
+    });
+    expect(quote).toContain("RM83.00");
+    expect(quote).toContain("Maybank · 512345678910");
+
+    const ready = smartWhatsAppMessage(order, "ready", "ms");
+    expect(ready).toContain("lulus semakan QC");
+    expect(ready).toContain("RM85.00");
+
+    const tracking = smartWhatsAppMessage({ ...order, tracking_no: "JNT12345" }, "tracking", "en");
+    expect(tracking).toContain("Tracking no.: JNT12345");
   });
 });

@@ -5,7 +5,7 @@ import { DownloadQrButton } from "@/components/DownloadQrButton";
 import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import { DEFAULT_SETTINGS, depositAmount, publicImageUrl, type ShopSettings } from "@/lib/catalog";
-import { formatDate, formatRM, whatsAppLink, type Fulfilment } from "@/lib/orders";
+import { formatDate, formatRM, whatsAppLink, type Fulfilment, type OrderStatus } from "@/lib/orders";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +20,17 @@ type Summary = {
   total: number;
   card_message: string | null;
   details: string | null;
+  /** Pilihan daripada RPC apabila Claude tambah `status` dan `price_from` (lihat docs/BACKEND_HANDOFF.md). */
+  status?: OrderStatus;
+  price_from?: boolean;
 };
+
+function trackerStage(status?: OrderStatus): number {
+  if (!status || status === "inquiry" || status === "quotation") return 1;
+  if (status === "confirmed" || status === "assembly") return 2;
+  if (status === "siap" || status === "dihantar" || status === "selesai") return 3;
+  return 1;
+}
 
 export default async function ThankYouPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -50,11 +60,14 @@ export default async function ThankYouPage({ params }: { params: Promise<{ id: s
   const hasBank = settings.bank_name || settings.bank_account_no;
   const deliveryFee = Number(o.delivery_fee);
 
+  const activeStage = trackerStage(o.status);
+  const stages = [k.stageReceived, k.stageDeposit, k.stageAssembly, k.stageReady];
+
   return (
     <div className="mx-auto max-w-xl space-y-5">
       <div className="text-center">
         <div
-          className="mx-auto grid size-14 place-items-center rounded-full bg-brand-soft text-2xl text-brand"
+          className="mx-auto grid size-14 place-items-center rounded-full bg-sage-soft text-2xl font-semibold text-sage"
           aria-hidden="true"
         >
           ✓
@@ -64,18 +77,55 @@ export default async function ThankYouPage({ params }: { params: Promise<{ id: s
           {k.receivedBefore} <span className="font-semibold text-ink">{o.order_no}</span>
           {k.receivedAfter && ` ${k.receivedAfter}`}.
         </p>
+        <p className="mt-1 text-xs text-faint">{k.bookmarkHint}</p>
         <div className="mt-3 flex justify-center">
           <CopyButton text={o.order_no} label={k.copyOrderNo} />
         </div>
       </div>
 
+      {/* 4-Stage Visual Order Tracker */}
+      <section className="card py-4" aria-label="Order progress">
+        <ol className="grid grid-cols-4 gap-2 text-center">
+          {stages.map((label, idx) => {
+            const done = idx < activeStage || (activeStage === 3 && idx === 3);
+            const current = idx === activeStage && activeStage < 3;
+            return (
+              <li key={label} className="flex flex-col items-center gap-1.5">
+                <span
+                  className={`grid size-7 place-items-center rounded-full text-xs font-semibold ${
+                    done
+                      ? "bg-sage text-white"
+                      : current
+                        ? "border border-terracotta/40 bg-terracotta-soft text-terracotta"
+                        : "bg-line-soft text-faint"
+                  }`}
+                >
+                  {done ? "✓" : idx + 1}
+                </span>
+                <span
+                  className={`text-xs font-medium ${
+                    done ? "text-sage" : current ? "font-semibold text-terracotta" : "text-faint"
+                  }`}
+                >
+                  {label}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+
+      {/* Order Summary */}
       <section className="card space-y-2 text-sm">
         <Row label={k.design}>{o.design}</Row>
         <Row label={k.date}>{formatDate(o.due_date, lang)}</Row>
         <Row label={k.fulfilment}>{t.fulfilment[o.fulfilment]}</Row>
         {o.card_message && <Row label={k.card}>{o.card_message}</Row>}
         <div className="space-y-1.5 border-t border-line-soft pt-2.5">
-          <Row label={k.itemPrice}>{formatRM(o.item_price)}</Row>
+          <Row label={k.itemPrice}>
+            {o.price_from && t.common.from}
+            {formatRM(o.item_price)}
+          </Row>
           {o.fulfilment !== "pickup" && (
             <Row label={k.deliveryFee}>{deliveryFee > 0 ? formatRM(deliveryFee) : k.feeLater}</Row>
           )}
@@ -86,6 +136,7 @@ export default async function ThankYouPage({ params }: { params: Promise<{ id: s
         </div>
       </section>
 
+      {/* Payment & Next Steps */}
       <section className="card space-y-4">
         <div>
           <h2 className="section-title mb-1">{k.nextSteps}</h2>
@@ -101,11 +152,11 @@ export default async function ThankYouPage({ params }: { params: Promise<{ id: s
         </div>
 
         {(hasBank || qr) && (
-          <div className="flex flex-col gap-4 rounded-xl bg-canvas p-4 sm:flex-row sm:items-center">
+          <div className="flex flex-col gap-4 rounded-xl border border-line-soft bg-canvas p-4 sm:flex-row sm:items-center">
             {qr && (
               <div className="flex flex-col items-center gap-2">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={qr} alt="QR DuitNow" className="size-40 rounded-lg bg-white object-contain" />
+                <img src={qr} alt="QR DuitNow" className="size-40 rounded-lg bg-white object-contain p-1" />
                 <DownloadQrButton url={qr} />
               </div>
             )}
@@ -120,6 +171,13 @@ export default async function ThankYouPage({ params }: { params: Promise<{ id: s
                   </div>
                 )}
                 {settings.bank_account_name && <div className="text-muted">{settings.bank_account_name}</div>}
+                {deposit > 0 && (
+                  <div className="pt-1.5">
+                    <span className="inline-flex rounded-lg bg-sage-soft px-2.5 py-1 text-xs font-semibold text-sage">
+                      {t.publicOrder.depositToLock(settings.deposit_percent)}: {formatRM(deposit)}
+                    </span>
+                  </div>
+                )}
               </div>
             )}
           </div>

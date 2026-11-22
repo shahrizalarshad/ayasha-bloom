@@ -1,16 +1,12 @@
 import Link from "next/link";
 import { OrderTable } from "@/components/OrderTable";
+import { WorkshopCockpit } from "@/components/WorkshopCockpit";
+import { DEFAULT_SETTINGS, addDays, type ShopSettings } from "@/lib/catalog";
 import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import { ACTIVE_STATUSES, formatDate, formatRM, todayMY, type OrderSummary } from "@/lib/orders";
 
 export const dynamic = "force-dynamic";
-
-function addDays(iso: string, days: number): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
 
 const TABS = [
   { key: "hari", label: "tabToday" },
@@ -31,11 +27,14 @@ export default async function TodayPage({ searchParams }: { searchParams: Search
   const today = todayMY();
   const weekEnd = addDays(today, 7);
 
-  // Semua 3 query dijalankan serentak:
-  // 1) Order aktif <= 7 hari (hari ini, lewat, 7 hari akan datang)
-  // 2) Semua order belum confirm (inquiry/quotation) TANPA had 7 hari supaya inquiry katalog jauh ke hadapan tidak terlepas
-  // 3) Order dengan baki belum dibayar
-  const [{ data, error }, { data: pendingData, error: pendingErr }, { data: unpaidData }] = await Promise.all([
+  // Semua query dijalankan serentak tanpa waterfall:
+  const [
+    { data, error },
+    { data: pendingData, error: pendingErr },
+    { data: unpaidData },
+    { data: boardData },
+    { data: settingsData },
+  ] = await Promise.all([
     supabase
       .from("order_summaries")
       .select("*")
@@ -53,6 +52,13 @@ export default async function TodayPage({ searchParams }: { searchParams: Search
       .in("status", ["confirmed", "assembly", "siap", "dihantar", "selesai"])
       .gt("balance", 0)
       .order("due_date"),
+    supabase
+      .from("order_summaries")
+      .select("*")
+      .in("status", [...ACTIVE_STATUSES, "dihantar"])
+      .order("due_date")
+      .limit(60),
+    supabase.from("shop_settings").select("*").eq("id", 1).maybeSingle(),
   ]);
 
   const active = (data ?? []) as OrderSummary[];
@@ -61,8 +67,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Search
   const upcoming = active.filter((o) => o.due_date > today);
   const pending = (pendingData ?? []) as OrderSummary[];
   const unpaid = (unpaidData ?? []) as OrderSummary[];
+  const boardOrders = (boardData ?? []) as OrderSummary[];
+  const assemblyCount = boardOrders.filter((o) => o.status === "assembly").length;
   const unpaidTotal = unpaid.reduce((sum, o) => sum + Number(o.balance), 0);
   const readError = error ?? pendingErr;
+  const settings = { ...DEFAULT_SETTINGS, ...(settingsData ?? {}) } as ShopSettings;
 
   const lists: Record<TabKey, { orders: OrderSummary[]; empty: string; showDate: boolean }> = {
     hari: { orders: dueToday, empty: tt.emptyToday, showDate: false },
@@ -83,7 +92,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Search
     <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-8 lg:space-y-0">
       <div className="space-y-5">
         <div>
-          <p className="eyebrow">{dayName}</p>
+          <p className="eyebrow">
+            {dayName} · {tt.briefingEyebrow}
+          </p>
           <h1 className="mt-1 font-serif text-[32px] leading-none font-semibold lg:text-[40px]">{formatDate(today, lang)}</h1>
           {readError && (
             <p role="alert" className="mt-2 text-sm text-red-700">
@@ -92,6 +103,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Search
           )}
         </div>
 
+        {/* Mobile Morning Briefing KPI Strip */}
         <div className="grid grid-cols-3 divide-x divide-line-soft overflow-hidden rounded-2xl border border-line bg-surface lg:hidden">
           <Kpi href="/" label={tt.kpiToday} value={dueToday.length} active={tab === "hari"} />
           <Kpi href="/?tab=lewat" label={tt.kpiLate} value={overdue.length} alert={overdue.length > 0} active={tab === "lewat"} />
@@ -117,8 +129,21 @@ export default async function TodayPage({ searchParams }: { searchParams: Search
               );
             })}
           </nav>
+
           <div className="mt-3">
-            <OrderTable orders={current.orders} empty={current.empty} showDate={current.showDate} />
+            <WorkshopCockpit
+              orders={current.orders}
+              boardOrders={boardOrders}
+              empty={current.empty}
+              showDate={current.showDate}
+              today={today}
+              shop={{
+                deposit_percent: settings.deposit_percent,
+                bank_name: settings.bank_name,
+                bank_account_no: settings.bank_account_no,
+                bank_account_name: settings.bank_account_name,
+              }}
+            />
           </div>
         </div>
 
@@ -132,9 +157,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Search
       <aside className="space-y-5 lg:sticky lg:top-10">
         <div className="hidden grid-cols-2 gap-3 lg:grid">
           <KpiCard href="/" label={tt.cardDueToday} value={dueToday.length} active={tab === "hari"} />
-          <KpiCard href="/?tab=lewat" label={tt.cardLate} value={overdue.length} alert={overdue.length > 0} active={tab === "lewat"} />
-          <KpiCard href="/?tab=minggu" label={tt.cardWeek} value={upcoming.length} active={tab === "minggu"} />
-          <KpiCard href="/?tab=pending" label={tt.cardPending} value={pending.length} active={tab === "pending"} />
+          <KpiCard href="/?tab=lewat" label={tt.cardLate} value={overdue.length} tone={overdue.length > 0 ? "danger" : "default"} active={tab === "lewat"} />
+          <KpiCard href="/orders?status=assembly" label={tt.cardAssembly} value={assemblyCount} tone={assemblyCount > 0 ? "warm" : "default"} />
+          <KpiCard href="/?tab=pending" label={tt.cardPending} value={pending.length} tone={pending.length > 0 ? "brand" : "default"} active={tab === "pending"} />
           <Link
             href={unpaid.length > 0 ? "#baki-belum-bayar" : "/orders"}
             className="col-span-2 block rounded-2xl bg-brand px-5 py-4 text-white transition hover:bg-brand-dark"
@@ -160,15 +185,23 @@ function KpiCard({
   href,
   label,
   value,
-  alert,
+  tone = "default",
   active,
 }: {
   href: string;
   label: string;
   value: number;
-  alert?: boolean;
+  tone?: "default" | "danger" | "warm" | "brand";
   active?: boolean;
 }) {
+  const numColor =
+    tone === "danger"
+      ? "text-red-600"
+      : tone === "warm"
+        ? "text-terracotta"
+        : tone === "brand"
+          ? "text-brand"
+          : "text-ink";
   return (
     <Link
       href={href}
@@ -178,7 +211,7 @@ function KpiCard({
           : "border-line bg-surface hover:border-brand/35 hover:bg-canvas/60"
       }`}
     >
-      <div className={`text-2xl font-semibold ${alert ? "text-red-600" : "text-ink"}`}>{value}</div>
+      <div className={`text-2xl font-semibold ${numColor}`}>{value}</div>
       <div className="mt-0.5 text-xs text-muted">{label}</div>
     </Link>
   );

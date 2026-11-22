@@ -12,6 +12,10 @@
 | `--color-brand` | `#7d0a4f` | Primary actions, brand headings, active tabs, price emphasis |
 | `--color-brand-dark` | `#620a3f` | Hover state for brand buttons |
 | `--color-brand-soft` | `#f6e7ef` | Active nav background, subtle badges, total highlight boxes |
+| `--color-sage` | `#2b5944` | Botanical ready / paid / verified states & availability trust ribbon |
+| `--color-sage-soft` | `#e8f1ec` | Soft sage pill & deposit box backgrounds |
+| `--color-terracotta` | `#9a4b0b` | Botanical in-assembly / active production accent |
+| `--color-terracotta-soft` | `#fdf3e7` | Soft terracotta pill backgrounds |
 | `--color-canvas` | `#faf7f4` | Page background, subtle inner surfaces |
 | `--color-surface` | `#ffffff` | Cards, inputs, navigation chrome |
 | `--color-line` | `#ebe4de` | Card/input borders |
@@ -49,9 +53,10 @@
 | `ClickableRow.tsx` | Client | Full-row desktop click navigation for `OrderTable` without Safari `tr { position: relative }` bugs |
 | `Nav.tsx` | Client | Desktop `SideNav` (with quick `/katalog` link) and mobile `BottomNav` (`safe-area-inset-bottom`, `aria-current="page"`) |
 | `OrderTable.tsx` | Server | Dual layout: compact card rows on mobile (`< lg`), full table with `ClickableRow` on desktop (`lg+`) |
-| `OrderForm.tsx` | Client | Staff create/edit order form with catalogue quick-fill, preserved address draft across fulfilment switches, `tracking_no` on edit, responsive sticky save bar |
-| `CustomerOrderForm.tsx` | Client | Public catalogue order form with `DatePicker`, preserved address draft, keyboard-visible radio cards, honeypot field |
-| `PaymentForm.tsx` | Client | Staff payment entry with auto-reset and live confirmation banner |
+| `OrderForm.tsx` | Client | 20-second staff create/edit form: repeat-customer auto-fill, visual `4:5` product thumbnail picker, quick due-date chips (`Tomorrow`/`+2 days`/`This Saturday`), preserved address draft, `tracking_no` on edit |
+| `CustomerOrderForm.tsx` | Client | Guided 3-step customer flow (`1. Date` → `2. Wrap Mood & Live Luxury Greeting Card Preview` → `3. Details, Deposit Preview & Reserve`) |
+| `WorkshopCockpit.tsx` | Client | Staff Today cockpit with inline custom-spec/card preview, contextual 1-tap WhatsApp templates, 1-tap status advance, and `Today queue` \| `Production board` (4-column Kanban) toggle |
+| `PaymentForm.tsx` | Client | Staff payment entry with 1-tap `50% Deposit` / `Full balance` chips, auto-reset, and live confirmation banner |
 | `ProductForm.tsx` | Client | 4:5 image upload + blob URL cleanup + remove existing image toggle + slug auto-generation |
 | `SettingsForm.tsx` | Client | Shop & payment settings with live DuitNow QR preview + blob URL cleanup |
 | `InstallApp.tsx` | Client | PWA install prompt (Android) & portal-rendered iOS Safari instructions modal (`Escape` + scroll lock) |

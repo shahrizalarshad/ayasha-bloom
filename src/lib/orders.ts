@@ -12,16 +12,37 @@ export const ORDER_STATUSES = [
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
-/** Warna titik dan teks untuk setiap status. */
-export const STATUS_COLORS: Record<OrderStatus, { dot: string; text: string }> = {
-  inquiry: { dot: "bg-stone-400", text: "text-stone-600" },
-  quotation: { dot: "bg-sky-500", text: "text-sky-700" },
-  confirmed: { dot: "bg-brand", text: "text-brand" },
-  assembly: { dot: "bg-amber-500", text: "text-amber-700" },
-  siap: { dot: "bg-green-600", text: "text-green-700" },
-  dihantar: { dot: "bg-teal-600", text: "text-teal-700" },
-  selesai: { dot: "bg-emerald-700", text: "text-emerald-800" },
-  batal: { dot: "bg-red-500", text: "text-red-700" },
+/** Aliran langkah utama (tanpa batal) untuk stepper visual. */
+export const STEPPER_STATUSES: OrderStatus[] = [
+  "inquiry",
+  "quotation",
+  "confirmed",
+  "assembly",
+  "siap",
+  "dihantar",
+  "selesai",
+];
+
+/** Status seterusnya untuk tindakan 1-klik staf. */
+export const NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
+  inquiry: "quotation",
+  quotation: "confirmed",
+  confirmed: "assembly",
+  assembly: "siap",
+  siap: "dihantar",
+  dihantar: "selesai",
+};
+
+/** Palet botani semantik untuk setiap status order. */
+export const STATUS_COLORS: Record<OrderStatus, { dot: string; text: string; pill: string }> = {
+  inquiry: { dot: "bg-stone-400", text: "text-stone-600", pill: "bg-line-soft text-muted border-line" },
+  quotation: { dot: "bg-sky-600", text: "text-sky-800", pill: "bg-sky-50 text-sky-800 border-sky-200" },
+  confirmed: { dot: "bg-brand", text: "text-brand", pill: "bg-brand-soft text-brand border-brand/20" },
+  assembly: { dot: "bg-terracotta", text: "text-terracotta", pill: "bg-terracotta-soft text-terracotta border-terracotta/20" },
+  siap: { dot: "bg-sage", text: "text-sage", pill: "bg-sage-soft text-sage border-sage/20" },
+  dihantar: { dot: "bg-teal-700", text: "text-teal-800", pill: "bg-teal-50 text-teal-800 border-teal-200" },
+  selesai: { dot: "bg-sage", text: "text-sage", pill: "bg-sage-soft text-sage border-sage/25" },
+  batal: { dot: "bg-red-600", text: "text-red-700", pill: "bg-red-50 text-red-700 border-red-200" },
 };
 
 /** Status yang dikira masih "aktif" (belum siap dihantar/selesai/batal). */
@@ -125,7 +146,24 @@ type WhatsAppOrder = Pick<
   | "paid"
   | "balance"
   | "status"
->;
+> & { tracking_no?: string | null };
+
+export type WhatsAppTemplateKind = "quote" | "ready" | "tracking" | "summary";
+
+export type WhatsAppShopInfo = {
+  deposit_percent?: number;
+  bank_name?: string | null;
+  bank_account_no?: string | null;
+  bank_account_name?: string | null;
+};
+
+/** Pilih templat WhatsApp paling relevan mengikut status semasa order. */
+export function defaultWhatsAppKind(status: OrderStatus): WhatsAppTemplateKind {
+  if (status === "inquiry" || status === "quotation") return "quote";
+  if (status === "siap") return "ready";
+  if (status === "dihantar") return "tracking";
+  return "summary";
+}
 
 /** Mesej ringkasan order untuk dihantar kepada pelanggan. */
 export function orderWhatsAppMessage(o: WhatsAppOrder, lang: Lang = DEFAULT_LANG): string {
@@ -144,6 +182,59 @@ export function orderWhatsAppMessage(o: WhatsAppOrder, lang: Lang = DEFAULT_LANG
   if (Number(o.paid) > 0) lines.push(`${w.paid}: ${formatRM(o.paid)}`);
   if (Number(o.balance) > 0) lines.push(`${w.balance}: ${formatRM(o.balance)}`);
   lines.push(`${w.status}: ${t.status[o.status]}`);
+  return lines.join("\n");
+}
+
+/** Mesej WhatsApp kontekstual ikut status (Quote + Deposit, Ready + QC, Tracking, atau Ringkasan). */
+export function smartWhatsAppMessage(
+  o: WhatsAppOrder,
+  kind: WhatsAppTemplateKind,
+  lang: Lang = DEFAULT_LANG,
+  shop?: WhatsAppShopInfo,
+): string {
+  if (kind === "summary") return orderWhatsAppMessage(o, lang);
+  const t = DICTS[lang];
+  const w = t.wa;
+  const dateStr = formatDate(o.due_date, lang);
+  const fulStr = t.fulfilment[o.fulfilment];
+  const bal = Number(o.balance);
+
+  if (kind === "quote") {
+    const pct = shop?.deposit_percent ?? 50;
+    const dep = Math.ceil((Number(o.total) * pct) / 100);
+    const lines = [
+      w.greeting(o.customer_name),
+      "",
+      w.quoteIntro(o.order_no, o.design, formatRM(o.total)),
+      `${w.date}: ${dateStr} (${fulStr})`,
+    ];
+    if (dep > 0) {
+      lines.push("", w.quoteDeposit(pct, formatRM(dep)));
+      const bankParts = [shop?.bank_name, shop?.bank_account_no, shop?.bank_account_name].filter(Boolean);
+      if (bankParts.length > 0) lines.push(bankParts.join(" · "));
+    }
+    lines.push("", w.quoteReply);
+    return lines.join("\n");
+  }
+
+  if (kind === "ready") {
+    const lines = [
+      w.readyIntro(o.customer_name, o.design, o.order_no),
+      `${w.date}: ${dateStr} (${fulStr})`,
+      bal > 0 ? w.readyBalance(formatRM(bal)) : w.readyPaid,
+      w.readyClosing,
+    ];
+    return lines.join("\n");
+  }
+
+  // kind === "tracking"
+  const lines = [
+    w.trackingIntro(o.customer_name, o.design, o.order_no),
+    `${w.fulfilment}: ${fulStr}`,
+  ];
+  if (o.tracking_no) lines.push(`${w.trackingNo}: ${o.tracking_no}`);
+  if (bal > 0) lines.push(`${w.balance}: ${formatRM(bal)}`);
+  lines.push("", w.trackingClosing);
   return lines.join("\n");
 }
 

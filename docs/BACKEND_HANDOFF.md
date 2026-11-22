@@ -21,9 +21,9 @@
     using (bucket_id = 'resit' and (select public.is_staff()));
   ```
 
-### B3 — Medium: Return `price_from` in `public_order_summary()` RPC
-- **Context:** `/katalog/terima-kasih/[id]` (`src/app/katalog/terima-kasih/[id]/page.tsx`) now displays full price breakdown (`item_price`, `delivery_fee`, `total`), but cannot prefix `"dari "` / `"from "` for variable-price products because `public_order_summary(p_order_id uuid)` does not return `price_from`.
-- **Action needed:** Update `public_order_summary` in a migration to `left join public.products p on p.id = o.product_id` and return `coalesce(p.price_from, false) as price_from`. (Once added, Gemini can display `o.price_from && t.common.from` on the Thank-You page.)
+### B3 — Medium: Return `status` & `price_from` in `public_order_summary()` RPC
+- **Context:** `/katalog/terima-kasih/[id]` (`src/app/katalog/terima-kasih/[id]/page.tsx`) now renders a **4-stage visual Order Tracker** (`Received → Deposit → Assembly → Ready`) and full price breakdown. It already safely reads optional `o.status` and `o.price_from` if returned by the RPC, defaulting to Stage 1 until added.
+- **Action needed:** Update `public_order_summary(p_order_id uuid)` in a migration to return `o.status` and `coalesce(p.price_from, false) as price_from` (via `left join public.products p on p.id = o.product_id`). Zero frontend changes needed once migrated — the bookmarkable tracker will automatically advance live!
 
 ### B4 — Medium: Supabase Security Advisors Review
 - **Leaked Password Protection:** Currently disabled on `ayasha-bloom-ops` (Supabase Auth advisor warning). Enable in Auth settings.
@@ -57,6 +57,7 @@ export type ActionResult = {
 | `src/app/(staf)/orders/actions.ts` | `createOrder` | `(_prev: FormState, fd: FormData) => Promise<FormState>` | `redirect("/orders/{id}")` |
 | `src/app/(staf)/orders/actions.ts` | `updateOrder` | `(orderId: string, _prev: FormState, fd: FormData) => Promise<FormState>` | `redirect("/orders/{id}")` |
 | `src/app/(staf)/orders/actions.ts` | `changeStatus` | `(orderId: string, _prev: ActionResult, fd: FormData) => Promise<ActionResult>` | Returns `{ ok, ts }`. Note: updates `tracking_no` ONLY if `fd.has("tracking_no")` (allows clearing to `null` when empty string is sent from "Other options", while leaving untouched from quick 1-click "Mark as next"). |
+| `src/app/(staf)/orders/actions.ts` | `advanceOrderStatus` | `(prev: ActionResult, fd: FormData) => Promise<ActionResult>` | Reads `order_id` + `status` from `FormData` and delegates to `changeStatus` (used by inline 1-tap buttons in `WorkshopCockpit`). |
 | `src/app/(staf)/orders/actions.ts` | `addNote` | `(orderId: string, _prev: ActionResult, fd: FormData) => Promise<ActionResult>` | Returns `{ ok, ts }` |
 | `src/app/(staf)/orders/actions.ts` | `addPayment` | `(orderId: string, _prev: FormState, fd: FormData) => Promise<FormState>` | Returns `{ ok, ts }` |
 | `src/app/(staf)/orders/actions.ts` | `deletePayment` | `(orderId: string, paymentId: string, _prev: ActionResult, fd: FormData) => Promise<ActionResult>` | Deletes `payments` row, removes receipt (non-fatal), logs `order_events`, returns `{ ok, ts }` |
