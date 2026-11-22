@@ -82,3 +82,8 @@ Semua skrin staf dan katalog pelanggan ada dalam Bahasa Melayu dan English. Suis
 - Komponen server guna `getT()` dari `@/lib/i18n/server`; komponen klien guna `useT()` dari `@/lib/i18n/client`.
 - Mesej ralat dari fungsi DB `submit_public_order()` kekal BM di database dan diterjemah oleh `translateDbError()`.
 - Nama dan penerangan produk ialah satu medan sahaja (ditulis staf dalam bahasa pilihan mereka).
+
+## Pasang sebagai app (PWA)
+
+- `src/app/manifest.ts`, ikon dalam `public/icons/`, dan `public/sw.js` (service worker tanpa cache, supaya data sentiasa terkini).
+- `InstallApp` (`src/components/InstallApp.tsx`): di telefon sahaja dan bila belum dipasang. Android/Chrome guna prompt pasang sebenar; iPhone/iPad tunjuk langkah "Tambah ke Skrin Utama". Staf nampak banner di atas setiap halaman (boleh ditutup); halaman login ada butang.

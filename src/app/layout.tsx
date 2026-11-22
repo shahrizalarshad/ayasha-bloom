@@ -15,6 +15,9 @@ const cormorant = Cormorant_Garamond({
 export const metadata: Metadata = {
   title: "Ayasha Blooms",
   description: "Flower brick bouquet · Ayasha Blooms",
+  applicationName: "Ayasha Blooms",
+  appleWebApp: { capable: true, title: "Ayasha", statusBarStyle: "default" },
+  icons: { apple: "/icons/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {

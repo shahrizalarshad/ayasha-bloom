@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { InstallApp } from "@/components/InstallApp";
 import { LangSwitch } from "@/components/LangSwitch";
 import { BottomNav, SideNav } from "@/components/Nav";
 import { getT } from "@/lib/i18n/server";
@@ -41,6 +42,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
       </header>
       <div className="lg:pl-60">
         <main className="mx-auto max-w-3xl px-4 py-5 pb-28 sm:px-6 sm:py-8 lg:max-w-6xl lg:px-10 lg:py-10 lg:pb-10">
+          <InstallApp variant="banner" className="mb-5" />
           {children}
         </main>
       </div>
