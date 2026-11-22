@@ -1,0 +1,91 @@
+import type { Metadata } from "next";
+import Image from "next/image";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { CustomerOrderForm } from "@/components/CustomerOrderForm";
+import { createClient } from "@/lib/supabase/server";
+import { DEFAULT_SETTINGS, addDays, publicImageUrl, type Product, type ShopSettings } from "@/lib/catalog";
+import { formatRM, todayMY } from "@/lib/orders";
+import { submitPublicOrder } from "../actions";
+
+export const dynamic = "force-dynamic";
+
+type Params = Promise<{ slug: string }>;
+
+async function getProduct(slug: string) {
+  const supabase = await createClient();
+  const { data } = await supabase.from("products").select("*").eq("slug", slug).eq("active", true).maybeSingle();
+  return data as Product | null;
+}
+
+export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
+  const p = await getProduct((await params).slug);
+  return { title: p ? `${p.name} · Ayasha Blooms` : "Ayasha Blooms" };
+}
+
+export default async function ProductPage({ params }: { params: Params }) {
+  const { slug } = await params;
+  const product = await getProduct(slug);
+  if (!product) notFound();
+
+  const supabase = await createClient();
+  const today = todayMY();
+  const [{ data: s }, { data: closed }, { data: full }] = await Promise.all([
+    supabase.from("shop_settings").select("*").eq("id", 1).maybeSingle(),
+    supabase.from("closed_dates").select("day").gte("day", today),
+    supabase.rpc("public_full_dates", { p_from: today, p_to: addDays(today, 120) }),
+  ]);
+  const settings = { ...DEFAULT_SETTINGS, ...(s ?? {}) } as ShopSettings;
+  const blocked = [
+    ...((closed ?? []) as { day: string }[]).map((c) => c.day),
+    ...((full ?? []) as string[]),
+  ];
+  const img = publicImageUrl(product.image_path);
+
+  return (
+    <div className="space-y-5">
+      <Link href="/katalog" className="inline-block text-sm font-medium text-muted hover:text-ink">
+        ← Katalog
+      </Link>
+      <div className="grid gap-6 lg:grid-cols-2 lg:gap-12">
+        <div className="relative aspect-[4/5] overflow-hidden rounded-3xl bg-line-soft lg:sticky lg:top-8 lg:self-start">
+          {img ? (
+            <Image src={img} alt={product.name} fill priority sizes="(min-width: 1024px) 50vw, 100vw" className="object-cover" />
+          ) : (
+            <div className="grid size-full place-items-center font-serif text-4xl text-faint">AB</div>
+          )}
+        </div>
+
+        <div className="space-y-6">
+          <div>
+            <h1 className="font-serif text-[34px] leading-[1.05] font-semibold sm:text-[42px]">{product.name}</h1>
+            <p className="mt-2 text-xl font-medium text-brand">
+              {product.price_from && "dari "}
+              {formatRM(product.price)}
+            </p>
+            {product.description && (
+              <p className="mt-4 text-[15px] leading-relaxed whitespace-pre-line text-muted">{product.description}</p>
+            )}
+          </div>
+
+          {settings.accepting_orders ? (
+            <CustomerOrderForm
+              action={submitPublicOrder.bind(null, product.id)}
+              minDate={addDays(today, settings.lead_days)}
+              maxDate={addDays(today, 120)}
+              blockedDates={blocked}
+              price={Number(product.price)}
+              priceFrom={product.price_from}
+              deliveryFee={Number(settings.delivery_fee)}
+              note={settings.order_note}
+            />
+          ) : (
+            <div className="rounded-2xl border border-line bg-surface px-5 py-4 text-sm text-muted">
+              Maaf, kami tidak menerima order buat masa ini. Sila datang semula nanti.
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

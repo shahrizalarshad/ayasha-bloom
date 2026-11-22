@@ -11,7 +11,7 @@ import {
   type OrderSummary,
 } from "@/lib/orders";
 import { submitWith } from "@/lib/useFormSubmit";
-import type { FormState } from "@/app/orders/actions";
+import type { FormState } from "@/app/(staf)/orders/actions";
 
 type Props = {
   action: (prev: FormState, formData: FormData) => Promise<FormState>;
