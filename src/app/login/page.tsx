@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { BrandBadge } from "@/components/BrandMark";
 import { InstallApp } from "@/components/InstallApp";
 import { LangSwitch } from "@/components/LangSwitch";
@@ -12,6 +12,7 @@ import { login, type LoginState } from "./actions";
 export default function LoginPage() {
   const [state, action, pending] = useActionState<LoginState, FormData>(login, {});
   const { t } = useT();
+  const [showPassword, setShowPassword] = useState(false);
 
   return (
     <div className="mx-auto max-w-sm px-4 pt-6 pb-10 sm:pt-10">
@@ -35,14 +36,36 @@ export default function LoginPage() {
           <label className="label" htmlFor="password">
             {t.login.password}
           </label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-            className="input"
-          />
+          <div className="relative">
+            <input
+              id="password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              required
+              className="input pr-12"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? t.login.hidePassword : t.login.showPassword}
+              aria-pressed={showPassword}
+              aria-controls="password"
+              title={showPassword ? t.login.hidePassword : t.login.showPassword}
+              className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-r-xl text-muted transition hover:text-ink"
+            >
+              {showPassword ? (
+                <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                  <path d="M3 3l18 18M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 8.5 4.3 9.5 7-.4 1-1.1 2.3-2.2 3.5M6.6 6.6C4.6 8 3.1 10 2.5 12c1 2.7 4.5 7 9.5 7 1.8 0 3.4-.5 4.8-1.3M9.9 9.9a3 3 0 0 0 4.2 4.2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                  <path d="M2.5 12C3.5 9.3 7 5 12 5s8.5 4.3 9.5 7c-1 2.7-4.5 7-9.5 7s-8.5-4.3-9.5-7z" strokeLinejoin="round" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+              )}
+            </button>
+          </div>
         </div>
         {state.error && (
           <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
