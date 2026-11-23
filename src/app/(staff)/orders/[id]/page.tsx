@@ -435,7 +435,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
               </dl>
 
               <div className="mt-3 space-y-3 border-t border-line-soft pt-3">
-                <CostItemForm action={addExpense.bind(null, id)} variant="expense" />
+                <CostItemForm action={addExpense.bind(null, id)} />
                 <details>
                   <summary className="inline-flex min-h-10 cursor-pointer items-center py-1 text-sm font-medium text-muted hover:text-ink">
                     {pf.setMaterials}

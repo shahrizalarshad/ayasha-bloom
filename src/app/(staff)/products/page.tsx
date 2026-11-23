@@ -36,9 +36,14 @@ export default async function ProductsPage() {
             </Link>
           </p>
         </div>
-        <Link href="/products/new" className="btn btn-sm shrink-0">
-          {pt.newBtn}
-        </Link>
+        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+          <Link href="/products/materials" className="btn-secondary btn-sm">
+            {t.materials.link}
+          </Link>
+          <Link href="/products/new" className="btn btn-sm">
+            {pt.newBtn}
+          </Link>
+        </div>
       </div>
 
       {error && (
