@@ -89,7 +89,46 @@ export type OrderSummary = {
   notes: string | null;
   created_at: string;
   updated_at: string;
+  /** Kos bahan yang dikunci pada order (null = ikut kos produk semasa). */
+  material_cost?: number | null;
+  /** Kos bahan berkesan (order atau produk); null jika belum diisi. */
+  materials_cost?: number | null;
+  extra_cost?: number;
+  total_cost?: number;
+  profit?: number;
+  cost_missing?: boolean;
 };
+
+/** Status yang dikira sebagai jualan dalam ringkasan profit. */
+export const PROFIT_STATUSES: OrderStatus[] = ["confirmed", "assembly", "siap", "dihantar", "selesai"];
+
+/** Peratus margin profit (dibundarkan), atau null jika tiada jualan. */
+export function marginPercent(profit: number | string | null | undefined, revenue: number | string | null | undefined): number | null {
+  const r = Number(revenue ?? 0);
+  if (!Number.isFinite(r) || r <= 0) return null;
+  return Math.round((Number(profit ?? 0) / r) * 100);
+}
+
+/** "2026-11" jika sah, selain itu null. */
+export function parseMonth(raw: string | null | undefined): string | null {
+  if (!raw || !/^\d{4}-(0[1-9]|1[0-2])$/.test(raw)) return null;
+  return raw;
+}
+
+/** Julat tarikh [mula, mula bulan depan) untuk "YYYY-MM". */
+export function monthRange(month: string): { from: string; to: string } {
+  const [y, m] = month.split("-").map(Number);
+  const ny = m === 12 ? y + 1 : y;
+  const nm = m === 12 ? 1 : m + 1;
+  return { from: `${month}-01`, to: `${ny}-${String(nm).padStart(2, "0")}-01` };
+}
+
+/** "2026-11" → "Nov 2026" (nama bulan ikut bahasa). */
+export function formatMonth(month: string, lang: Lang = DEFAULT_LANG): string {
+  const [y, m] = month.slice(0, 7).split("-").map(Number);
+  if (!y || !m) return month;
+  return `${DICTS[lang].months.at(m - 1)} ${y}`;
+}
 
 export function isOrderStatus(v: unknown): v is OrderStatus {
   return typeof v === "string" && (ORDER_STATUSES as readonly string[]).includes(v);

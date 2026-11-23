@@ -114,3 +114,23 @@ describe("mesej WhatsApp", () => {
     expect(tracking).toContain("Tracking no.: JNT12345");
   });
 });
+
+describe("profit helpers", () => {
+  it("kira margin", async () => {
+    const { marginPercent } = await import("./orders");
+    expect(marginPercent(45, 150)).toBe(30);
+    expect(marginPercent("-10", "100")).toBe(-10);
+    expect(marginPercent(10, 0)).toBeNull();
+  });
+
+  it("baca dan format bulan", async () => {
+    const { parseMonth, monthRange, formatMonth } = await import("./orders");
+    expect(parseMonth("2026-11")).toBe("2026-11");
+    expect(parseMonth("2026-13")).toBeNull();
+    expect(parseMonth("nov")).toBeNull();
+    expect(monthRange("2026-11")).toEqual({ from: "2026-11-01", to: "2026-12-01" });
+    expect(monthRange("2026-12")).toEqual({ from: "2026-12-01", to: "2027-01-01" });
+    expect(formatMonth("2026-11-01", "en")).toBe("Nov 2026");
+    expect(formatMonth("2026-08", "ms")).toBe("Ogo 2026");
+  });
+});

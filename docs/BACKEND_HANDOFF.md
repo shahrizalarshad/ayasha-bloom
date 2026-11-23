@@ -66,6 +66,9 @@ export type ActionResult = {
 | `src/app/(staff)/products/actions.ts` | `toggleProduct` | `(id: string, active: boolean, _prev: ActionResult, fd: FormData) => Promise<ActionResult>` | Returns `{ ok, ts }` |
 | `src/app/(staff)/products/actions.ts` | `addCategory` | `(_prev: ActionResult, fd: FormData) => Promise<ActionResult>` | Maps `23505` to `t.products.errCategoryDup`; returns `{ ok, ts }` |
 | `src/app/(staff)/products/actions.ts` | `deleteCategory` | `(id: string, _prev: ActionResult, fd: FormData) => Promise<ActionResult>` | Returns `{ ok, ts }` |
+| `src/app/(staff)/orders/actions.ts` | `setMaterialCost` | `(orderId: string, _prev: ActionResult, fd: FormData) => Promise<ActionResult>` | Sets `orders.material_cost` (empty → `null` = follow product cost); logs event |
+| `src/app/(staff)/orders/actions.ts` | `addExpense` / `deleteExpense` | `(orderId, [expenseId,] _prev, fd) => Promise<ActionResult>` | Inserts/deletes `order_expenses` (e.g. Lalamove); logs event |
+| `src/app/(staff)/products/actions.ts` | `addCostItem` / `deleteCostItem` | `(productId, [itemId,] _prev, fd) => Promise<ActionResult>` | Inserts/deletes `product_cost_items` (staff-only material cost list) |
 | `src/app/(staff)/settings/actions.ts` | `saveSettings` | `(_prev: ActionResult, fd: FormData) => Promise<ActionResult>` | Returns `{ ok, ts }` |
 | `src/app/(staff)/settings/actions.ts` | `addClosedDate` | `(_prev: ActionResult, fd: FormData) => Promise<ActionResult>` | Upserts `closed_dates`, revalidates `/settings` & `/catalog`; returns `{ ok, ts }` |
 | `src/app/(staff)/settings/actions.ts` | `removeClosedDate` | `(day: string, _prev: ActionResult, fd: FormData) => Promise<ActionResult>` | Deletes `closed_dates`, revalidates `/settings` & `/catalog`; returns `{ ok, ts }` |
@@ -82,6 +85,7 @@ export type ActionResult = {
 | `src/app/(staff)/orders/new/page.tsx` | `products (id, name, price, image_path)`, `customers` | Active products & recent customers for quick-fill |
 | `src/app/(staff)/orders/[id]/page.tsx` | `order_summaries`, `payments`, `order_events`, `shop_settings`, `storage.from("resit").createSignedUrls` | Displays order, stepper, payments (with delete), signed receipt links, audit history |
 | `src/app/(staff)/products/page.tsx` | `products`, `product_categories` | Ordered by `sort`, `name` |
+| `src/app/(staff)/profit/page.tsx` | `monthly_profit`, `order_summaries` (status confirmed+ in month) | Profit = `total − materials_cost − extra_cost`. Material cost: `orders.material_cost` (snapshot on insert by trigger) else current `product_costs.material_cost`. `cost_missing` flags orders with no cost |
 | `src/app/(staff)/settings/page.tsx` | `shop_settings (id=1)`, `closed_dates (day >= today)` | Settings & upcoming closures |
 | `src/app/catalog/page.tsx` | `products (active=true)`, `product_categories`, `shop_settings`, `closed_dates`, `rpc("public_full_dates")` | Public `anon` read + Availability Trust Ribbon |
 | `src/app/catalog/[slug]/page.tsx` | `products (active=true)`, `shop_settings (id=1)`, `closed_dates (day >= today)`, `rpc("public_full_dates")` | Keeps `closedDates` and `fullDates` separate for visual calendar legend |

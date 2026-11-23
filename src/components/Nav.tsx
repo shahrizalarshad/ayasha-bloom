@@ -44,6 +44,14 @@ function FlowerIcon() {
   );
 }
 
+function ChartIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="M4 20h16M7 16v-4M12 16V8M17 16v-6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function GearIcon() {
   return (
     <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -63,6 +71,7 @@ const ITEMS = [
   },
   { href: "/orders/new", label: "new", icon: PlusIcon, match: (p: string) => p === "/orders/new" },
   { href: "/products", label: "products", icon: FlowerIcon, match: (p: string) => p.startsWith("/products") },
+  { href: "/profit", label: "profit", icon: ChartIcon, match: (p: string) => p.startsWith("/profit") },
   { href: "/settings", label: "settings", icon: GearIcon, match: (p: string) => p.startsWith("/settings") },
 ] as const;
 
@@ -135,7 +144,7 @@ export function BottomNav() {
       aria-label={t.nav.mobileMenu}
       className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
     >
-      <div className="grid grid-cols-5">
+      <div className="grid grid-cols-6">
         {ITEMS.map((item) => {
           const active = item.match(path);
           const Icon = item.icon;

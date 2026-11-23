@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ConfirmButton } from "@/components/ConfirmButton";
+import { CostItemForm } from "@/components/CostItemForm";
 import { InlineActionForm } from "@/components/InlineActionForm";
 import { PaymentForm } from "@/components/PaymentForm";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -15,6 +16,7 @@ import {
   defaultWhatsAppKind,
   formatDate,
   formatRM,
+  marginPercent,
   smartWhatsAppMessage,
   todayMY,
   whatsAppLink,
@@ -24,7 +26,7 @@ import {
   type PaymentMethod,
   type WhatsAppTemplateKind,
 } from "@/lib/orders";
-import { addNote, addPayment, changeStatus, deletePayment } from "../actions";
+import { addExpense, addNote, addPayment, changeStatus, deleteExpense, deletePayment, setMaterialCost } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +39,8 @@ type Payment = {
   receipt_path: string | null;
   note: string | null;
 };
+
+type Expense = { id: string; label: string; amount: number };
 
 type OrderEvent = { id: string; status: OrderStatus | null; note: string; created_at: string };
 
@@ -53,17 +57,29 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const [supabase, { lang, t }] = await Promise.all([createClient(), getT()]);
 
-  const [{ data: orderData }, { data: paymentData }, { data: eventData }, { data: settingsData }] = await Promise.all([
+  const [
+    { data: orderData },
+    { data: paymentData },
+    { data: eventData },
+    { data: settingsData },
+    { data: expenseData, error: expenseErr },
+  ] = await Promise.all([
     supabase.from("order_summaries").select("*").eq("id", id).maybeSingle(),
     supabase.from("payments").select("*").eq("order_id", id).order("paid_at"),
     supabase.from("order_events").select("*").eq("order_id", id).order("created_at", { ascending: false }),
     supabase.from("shop_settings").select("*").eq("id", 1).maybeSingle(),
+    supabase.from("order_expenses").select("id, label, amount").eq("order_id", id).order("created_at"),
   ]);
   if (!orderData) notFound();
 
   const order = orderData as OrderSummary;
   const payments = (paymentData ?? []) as Payment[];
   const events = (eventData ?? []) as OrderEvent[];
+  const expenses = (expenseData ?? []) as Expense[];
+  // Kiraan profit hanya dipaparkan bila migration profit sudah dijalankan.
+  const profitReady = !expenseErr && order.profit !== undefined;
+  const pf = t.profit;
+  const margin = marginPercent(order.profit, order.total);
   const settings = { ...DEFAULT_SETTINGS, ...(settingsData ?? {}) } as ShopSettings;
 
   const receiptPaths = payments.map((p) => p.receipt_path).filter((p): p is string => !!p);
@@ -363,6 +379,87 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
                 canConfirm={order.status === "inquiry" || order.status === "quotation"}
                 today={todayMY()}
               />
+            </section>
+          )}
+
+          {profitReady && (
+            <section className="card">
+              <h2 className="section-title">{pf.cardTitle}</h2>
+              <dl className="text-sm">
+                <div className="flex justify-between py-1">
+                  <dt className="text-muted">{pf.sale}</dt>
+                  <dd>{formatRM(order.total)}</dd>
+                </div>
+                <div className="flex justify-between gap-3 py-1">
+                  <dt className="text-muted">
+                    {pf.materials}
+                    {!order.cost_missing && (
+                      <span className="block text-xs text-faint">
+                        {order.material_cost != null ? pf.materialsLocked : pf.materialsFromProduct}
+                      </span>
+                    )}
+                  </dt>
+                  <dd className={order.cost_missing ? "font-medium text-terracotta" : ""}>
+                    {order.cost_missing ? pf.missingTag : `− ${formatRM(order.materials_cost)}`}
+                  </dd>
+                </div>
+                {expenses.map((x) => (
+                  <div key={x.id} className="flex items-start justify-between gap-3 py-1">
+                    <dt className="text-muted">{x.label}</dt>
+                    <dd className="text-right">
+                      <div>− {formatRM(x.amount)}</div>
+                      <InlineActionForm action={deleteExpense.bind(null, id, x.id)} compact hideOk>
+                        <ConfirmButton
+                          message={t.confirm.deleteExpense(x.label, formatRM(x.amount))}
+                          confirmLabel={d.deletePayment}
+                          destructive
+                          className="inline-flex min-h-9 cursor-pointer items-center px-1 text-xs font-medium text-muted hover:text-red-700"
+                        >
+                          {d.deletePayment}
+                        </ConfirmButton>
+                      </InlineActionForm>
+                    </dd>
+                  </div>
+                ))}
+                <div
+                  className={`flex justify-between border-t border-line-soft py-1 font-semibold ${
+                    Number(order.profit) < 0 ? "text-red-700" : "text-sage"
+                  }`}
+                >
+                  <dt>
+                    {pf.profit}
+                    {margin !== null && <span className="ml-1.5 text-xs font-medium">({pf.marginOf(margin)})</span>}
+                  </dt>
+                  <dd>{formatRM(order.profit)}</dd>
+                </div>
+              </dl>
+
+              <div className="mt-3 space-y-3 border-t border-line-soft pt-3">
+                <CostItemForm action={addExpense.bind(null, id)} variant="expense" />
+                <details>
+                  <summary className="inline-flex min-h-10 cursor-pointer items-center py-1 text-sm font-medium text-muted hover:text-ink">
+                    {pf.setMaterials}
+                  </summary>
+                  <InlineActionForm action={setMaterialCost.bind(null, id)} className="mt-2 space-y-2.5">
+                    <div>
+                      <label className="label" htmlFor="material_cost">
+                        {pf.materialsLabel}
+                      </label>
+                      <input
+                        id="material_cost"
+                        name="material_cost"
+                        inputMode="decimal"
+                        defaultValue={order.material_cost ?? ""}
+                        key={String(order.material_cost ?? "")}
+                        placeholder={order.materials_cost != null ? String(order.materials_cost) : ""}
+                        className="input"
+                      />
+                      <p className="mt-1 text-xs text-faint">{pf.materialsHint}</p>
+                    </div>
+                    <SubmitButton className="btn-secondary w-full sm:w-auto">{pf.saveMaterials}</SubmitButton>
+                  </InlineActionForm>
+                </details>
+              </div>
             </section>
           )}
         </div>
