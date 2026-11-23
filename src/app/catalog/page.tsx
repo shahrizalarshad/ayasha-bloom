@@ -76,6 +76,19 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
         <p className="mt-3 text-[15px] leading-relaxed text-muted">{c.intro}</p>
       </div>
 
+      {/* Interactive 3D Bouquet Builder Banner */}
+      <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-brand/20 bg-gradient-to-r from-brand-soft/80 via-surface to-canvas p-4 sm:flex-row sm:items-center sm:p-5">
+        <div className="space-y-1">
+          <p className="eyebrow text-brand">{t.builder.eyebrow}</p>
+          <p className="font-serif text-xl font-semibold text-ink sm:text-2xl">{t.builder.catalogCtaTitle}</p>
+          <p className="text-xs leading-relaxed text-muted sm:text-sm">{t.builder.catalogCtaDesc}</p>
+        </div>
+        <Link href="/catalog/builder" className="btn shrink-0 text-sm">
+          <span>{t.builder.catalogCtaButton}</span>
+          <span aria-hidden="true">→</span>
+        </Link>
+      </div>
+
       {/* Category / Occasion Chips */}
       {categories.length > 1 && (
         <nav className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" aria-label={c.categories}>
