@@ -118,9 +118,15 @@ export async function createOrder(_prev: FormState, formData: FormData): Promise
       parsed.customer.address,
     );
     const status = isOrderStatus(formData.get("status")) ? String(formData.get("status")) : "inquiry";
+    const productId = text(formData, "product_id");
     const { data, error } = await supabase
       .from("orders")
-      .insert({ ...parsed.order, customer_id: customerId, status })
+      .insert({
+        ...parsed.order,
+        customer_id: customerId,
+        status,
+        ...(productId && /^[0-9a-f-]{36}$/i.test(productId) ? { product_id: productId } : {}),
+      })
       .select("id")
       .single();
     if (error) throw new Error(error.message);
@@ -319,4 +325,85 @@ export async function deletePayment(
   revalidatePath("/orders");
   revalidatePath(`/orders/${orderId}`);
   return { ok: t.orderDetail.paymentDeleted, ts: Date.now() };
+}
+
+function refreshOrder(orderId: string) {
+  revalidatePath("/orders");
+  revalidatePath(`/orders/${orderId}`);
+  revalidatePath("/profit");
+}
+
+/** Tetapkan kos bahan order ini (kosong = ikut kos produk semasa). */
+export async function setMaterialCost(
+  orderId: string,
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const { t } = await getT();
+  const raw = String(formData.get("material_cost") ?? "").trim();
+  const cost = raw === "" ? null : parseAmount(raw);
+  if (raw !== "" && cost === null) return { error: t.profit.errAmount };
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("orders").update({ material_cost: cost }).eq("id", orderId);
+  if (error) return { error: error.message };
+  await supabase.from("order_events").insert({
+    order_id: orderId,
+    note: cost === null ? t.profit.materialsClearedEvent : t.profit.materialsEvent(formatRM(cost)),
+  });
+
+  refreshOrder(orderId);
+  return { ok: t.profit.materialsSaved, ts: Date.now() };
+}
+
+/** Rekod kos tambahan order (cth. Lalamove). */
+export async function addExpense(
+  orderId: string,
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const { t } = await getT();
+  const label = text(formData, "label")?.slice(0, 80) ?? null;
+  const amount = parseAmount(formData.get("amount"));
+  if (!label || !amount || amount <= 0) return { error: t.profit.errExpense };
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("order_expenses").insert({ order_id: orderId, label, amount });
+  if (error) return { error: error.message };
+  await supabase
+    .from("order_events")
+    .insert({ order_id: orderId, note: t.profit.expenseEvent(label, formatRM(amount)) });
+
+  refreshOrder(orderId);
+  return { ok: t.profit.expenseAdded, ts: Date.now() };
+}
+
+export async function deleteExpense(
+  orderId: string,
+  expenseId: string,
+  _prev: ActionResult,
+  _formData: FormData,
+): Promise<ActionResult> {
+  void _prev;
+  void _formData;
+  const { t } = await getT();
+  const supabase = await createClient();
+  const { data: existing, error: readErr } = await supabase
+    .from("order_expenses")
+    .select("label, amount")
+    .eq("id", expenseId)
+    .eq("order_id", orderId)
+    .maybeSingle();
+  if (readErr) return { error: readErr.message };
+  if (!existing) return { error: t.common.errorGeneric };
+
+  const { error } = await supabase.from("order_expenses").delete().eq("id", expenseId).eq("order_id", orderId);
+  if (error) return { error: error.message };
+  await supabase.from("order_events").insert({
+    order_id: orderId,
+    note: t.profit.expenseDeleteEvent(existing.label, formatRM(existing.amount)),
+  });
+
+  refreshOrder(orderId);
+  return { ok: t.profit.expenseDeleted, ts: Date.now() };
 }

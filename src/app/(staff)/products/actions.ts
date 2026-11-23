@@ -138,3 +138,46 @@ export async function deleteCategory(
   refresh();
   return { ok: t.products.categoryDeleted, ts: Date.now() };
 }
+
+/** Tambah satu bahan ke kos produk (staf sahaja). */
+export async function addCostItem(
+  productId: string,
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const { t } = await getT();
+  const label = text(formData, "label")?.slice(0, 80) ?? null;
+  const amount = parseAmount(formData.get("amount"));
+  if (!label || amount === null || String(formData.get("amount") ?? "").trim() === "") {
+    return { error: t.profit.errItem };
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.from("product_cost_items").insert({ product_id: productId, label, amount });
+  if (error) return { error: error.message };
+  revalidatePath("/products");
+  revalidatePath(`/products/${productId}`);
+  revalidatePath("/profit");
+  return { ok: t.profit.itemAdded, ts: Date.now() };
+}
+
+export async function deleteCostItem(
+  productId: string,
+  itemId: string,
+  _prev: ActionResult,
+  _formData: FormData,
+): Promise<ActionResult> {
+  void _prev;
+  void _formData;
+  const { t } = await getT();
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("product_cost_items")
+    .delete()
+    .eq("id", itemId)
+    .eq("product_id", productId);
+  if (error) return { error: error.message };
+  revalidatePath("/products");
+  revalidatePath(`/products/${productId}`);
+  revalidatePath("/profit");
+  return { ok: t.profit.itemRemoved, ts: Date.now() };
+}

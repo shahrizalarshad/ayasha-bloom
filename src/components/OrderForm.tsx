@@ -84,6 +84,7 @@ export function OrderForm({ action, order, defaultDate, submitLabel, products = 
 
   return (
     <form onSubmit={submitWith(formAction)} className="space-y-4">
+      {!order && selectedProductId && <input type="hidden" name="product_id" value={selectedProductId} />}
       <section className="card space-y-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="section-title mb-0">{f.customer}</h2>

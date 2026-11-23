@@ -13,14 +13,16 @@ export const dynamic = "force-dynamic";
 
 export default async function ProductsPage() {
   const [supabase, { t }] = await Promise.all([createClient(), getT()]);
-  const [{ data: productData, error }, { data: categoryData }] = await Promise.all([
+  const [{ data: productData, error }, { data: categoryData }, { data: costData, error: costErr }] = await Promise.all([
     supabase.from("products").select("*").order("sort").order("name"),
     supabase.from("product_categories").select("*").order("sort").order("name"),
+    supabase.from("product_costs").select("product_id, material_cost"),
   ]);
   const products = (productData ?? []) as Product[];
   const categories = (categoryData ?? []) as Category[];
   const pt = t.products;
   const catName = new Map(categories.map((c) => [c.id, c.name]));
+  const costOf = new Map((costData ?? []).map((c) => [String(c.product_id), Number(c.material_cost)]));
 
   return (
     <div className="space-y-6">
@@ -83,6 +85,11 @@ export default async function ProductsPage() {
                       {p.price_from && t.common.from}
                       {formatRM(p.price)}
                     </div>
+                    {!costErr && (
+                      <div className={`text-xs ${costOf.has(p.id) ? "text-muted" : "text-terracotta"}`}>
+                        {costOf.has(p.id) ? t.profit.costShort(formatRM(costOf.get(p.id))) : t.profit.noCostShort}
+                      </div>
+                    )}
                   </div>
                 </Link>
                 <InlineActionForm
