@@ -139,24 +139,60 @@ export async function deleteCategory(
   return { ok: t.products.categoryDeleted, ts: Date.now() };
 }
 
-/** Tambah satu bahan ke kos produk (staf sahaja). */
-export async function addCostItem(
+function refreshCosts(productId?: string) {
+  revalidatePath("/products");
+  revalidatePath("/products/materials");
+  if (productId) revalidatePath(`/products/${productId}`);
+  revalidatePath("/profit");
+}
+
+function readQty(raw: FormDataEntryValue | null): number | null {
+  const s = String(raw ?? "").trim();
+  if (s === "") return 1;
+  const n = parseAmount(s);
+  return n !== null && n > 0 ? n : null;
+}
+
+/**
+ * Tambah bahan ke kos produk. Cari bahan ikut nama dalam senarai bahan; jika tiada,
+ * cipta bahan baru (perlu harga seunit). Bahan yang sudah ada dalam produk → kemas kini kuantiti.
+ */
+export async function addProductMaterial(
   productId: string,
   _prev: ActionResult,
   formData: FormData,
 ): Promise<ActionResult> {
   const { t } = await getT();
-  const label = text(formData, "label")?.slice(0, 80) ?? null;
-  const amount = parseAmount(formData.get("amount"));
-  if (!label || amount === null || String(formData.get("amount") ?? "").trim() === "") {
-    return { error: t.profit.errItem };
-  }
+  const m = t.materials;
+  const name = text(formData, "material_name")?.slice(0, 80) ?? null;
+  const qty = readQty(formData.get("qty"));
+  if (!name) return { error: m.errName };
+  if (qty === null) return { error: m.errQty };
+
   const supabase = await createClient();
-  const { error } = await supabase.from("product_cost_items").insert({ product_id: productId, label, amount });
+  const { data: list, error: findErr } = await supabase.from("materials").select("id, name");
+  if (findErr) return { error: findErr.message };
+  const key = name.toLowerCase();
+  let materialId = (list ?? []).find((x) => String(x.name).trim().toLowerCase() === key)?.id as string | undefined;
+
+  if (!materialId) {
+    const unitCostRaw = String(formData.get("unit_cost") ?? "").trim();
+    const unitCost = unitCostRaw === "" ? null : parseAmount(unitCostRaw);
+    if (unitCost === null) return { error: m.errNewCost };
+    const { data, error } = await supabase
+      .from("materials")
+      .insert({ name, unit: text(formData, "unit")?.slice(0, 20) ?? "pcs", unit_cost: unitCost })
+      .select("id")
+      .single();
+    if (error) return { error: error.message };
+    materialId = data.id as string;
+  }
+
+  const { error } = await supabase
+    .from("product_cost_items")
+    .upsert({ product_id: productId, material_id: materialId, qty }, { onConflict: "product_id,material_id" });
   if (error) return { error: error.message };
-  revalidatePath("/products");
-  revalidatePath(`/products/${productId}`);
-  revalidatePath("/profit");
+  refreshCosts(productId);
   return { ok: t.profit.itemAdded, ts: Date.now() };
 }
 
@@ -176,8 +212,51 @@ export async function deleteCostItem(
     .eq("id", itemId)
     .eq("product_id", productId);
   if (error) return { error: error.message };
-  revalidatePath("/products");
-  revalidatePath(`/products/${productId}`);
-  revalidatePath("/profit");
+  refreshCosts(productId);
   return { ok: t.profit.itemRemoved, ts: Date.now() };
+}
+
+function readMaterial(formData: FormData, t: Awaited<ReturnType<typeof getT>>["t"]) {
+  const name = text(formData, "name")?.slice(0, 80) ?? null;
+  const unit = text(formData, "unit")?.slice(0, 20) ?? "pcs";
+  const unitCost = parseAmount(formData.get("unit_cost"));
+  if (!name) return { error: t.materials.errName } as const;
+  if (unitCost === null || String(formData.get("unit_cost") ?? "").trim() === "") {
+    return { error: t.materials.errCost } as const;
+  }
+  return { row: { name, unit, unit_cost: unitCost } } as const;
+}
+
+export async function addMaterial(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+  const { t } = await getT();
+  const parsed = readMaterial(formData, t);
+  if ("error" in parsed) return { error: parsed.error };
+  const supabase = await createClient();
+  const { error } = await supabase.from("materials").insert(parsed.row);
+  if (error) return { error: error.code === "23505" ? t.materials.errDup : error.message };
+  refreshCosts();
+  return { ok: t.materials.added, ts: Date.now() };
+}
+
+export async function updateMaterial(id: string, _prev: ActionResult, formData: FormData): Promise<ActionResult> {
+  const { t } = await getT();
+  const parsed = readMaterial(formData, t);
+  if ("error" in parsed) return { error: parsed.error };
+  const supabase = await createClient();
+  const { error } = await supabase.from("materials").update(parsed.row).eq("id", id);
+  if (error) return { error: error.code === "23505" ? t.materials.errDup : error.message };
+  refreshCosts();
+  revalidatePath("/products/[id]", "page");
+  return { ok: t.materials.updated, ts: Date.now() };
+}
+
+export async function deleteMaterial(id: string, _prev: ActionResult, _formData: FormData): Promise<ActionResult> {
+  void _prev;
+  void _formData;
+  const { t } = await getT();
+  const supabase = await createClient();
+  const { error } = await supabase.from("materials").delete().eq("id", id);
+  if (error) return { error: error.code === "23503" ? t.materials.errInUse : error.message };
+  refreshCosts();
+  return { ok: t.materials.deleted, ts: Date.now() };
 }
