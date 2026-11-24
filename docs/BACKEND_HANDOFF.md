@@ -12,7 +12,7 @@
 - **UI behavior:** `src/app/(staff)/layout.tsx` now checks `public.staff` for the signed-in user and renders a dedicated **"Staff access not activated"** gate screen instead of a misleading empty dashboard.
 - **Action needed:** Insert the authorized user(s) from `auth.users` into `public.staff`, or add an admin onboarding flow.
 
-### B2 — High: Add `DELETE` RLS Policy on Storage Bucket `resit`
+### B2 — ✅ Done (migration `20261124000000_tracker_resit.sql`): `DELETE` RLS Policy on Storage Bucket `resit`
 - **Context:** UI now supports deleting mistyped payments via `deletePayment()` in `src/app/(staff)/orders/actions.ts`.
 - **Current gap:** `supabase/migrations/20261122010000_staf_sahaja.sql` only grants `SELECT` and `INSERT` on `storage.objects` for `bucket_id = 'resit'` (no `DELETE` policy). `deletePayment()` currently wraps `storage.from("resit").remove(...)` with `.catch(() => {})` so UI deletion still works, but old receipt files remain orphaned in storage.
 - **Action needed:** Create a new migration adding:
@@ -21,7 +21,7 @@
     using (bucket_id = 'resit' and (select public.is_staff()));
   ```
 
-### B3 — Medium: Return `status` & `price_from` in `public_order_summary()` RPC
+### B3 — ✅ Done (migration `20261124000000_tracker_resit.sql`): Return `status` & `price_from` in `public_order_summary()` RPC
 - **Context:** `/catalog/thank-you/[id]` (`src/app/catalog/thank-you/[id]/page.tsx`) now renders a **4-stage visual Order Tracker** (`Received → Deposit → Assembly → Ready`) and full price breakdown. It already safely reads optional `o.status` and `o.price_from` if returned by the RPC, defaulting to Stage 1 until added.
 - **Action needed:** Update `public_order_summary(p_order_id uuid)` in a migration to return `o.status` and `coalesce(p.price_from, false) as price_from` (via `left join public.products p on p.id = o.product_id`). Zero frontend changes needed once migrated — the bookmarkable tracker will automatically advance live!
 
