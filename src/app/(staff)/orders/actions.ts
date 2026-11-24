@@ -311,7 +311,7 @@ export async function deletePayment(
   if (error) return { error: error.message };
 
   if (existing.receipt_path) {
-    // Non-fatal: bucket "resit" mungkin belum ada polisi DELETE di RLS (dirujuk dalam docs/BACKEND_HANDOFF.md).
+    // Non-fatal: polisi "staf padam resit" (migration 20261124000000) benarkan padam; gagal padam fail tidak halang padam bayaran.
     await supabase.storage.from("resit").remove([existing.receipt_path]).catch(() => {});
   }
 
