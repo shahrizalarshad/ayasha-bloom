@@ -44,11 +44,11 @@ export default async function ProductPage({ params }: { params: Params }) {
 
   return (
     <div className="space-y-5">
-      <Link href="/catalog" className="inline-flex min-h-10 items-center text-sm font-medium text-muted hover:text-ink">
+      <Link href="/catalog" className="tag inline-flex min-h-10 items-center text-[10.5px] text-muted hover:text-brand">
         {t.catalog.back}
       </Link>
       <div className="grid gap-6 lg:grid-cols-2 lg:gap-12">
-        <div className="relative aspect-[4/5] overflow-hidden rounded-3xl bg-line-soft lg:sticky lg:top-24 lg:self-start">
+        <div className="relative aspect-[4/5] overflow-hidden border-[7px] border-surface bg-line-soft shadow-[0_26px_54px_-22px_rgba(94,25,49,0.38)] lg:sticky lg:top-24 lg:self-start">
           {img ? (
             <Image src={img} alt={product.name} fill priority sizes="(min-width: 1024px) 50vw, 100vw" className="object-cover" />
           ) : (
@@ -60,19 +60,19 @@ export default async function ProductPage({ params }: { params: Params }) {
 
         <div className="space-y-6">
           <div>
-            <h1 className="font-serif text-[34px] leading-[1.05] font-semibold sm:text-[42px]">{product.name}</h1>
+            <h1 className="display text-[2.5rem] leading-[1.02] text-brand sm:text-[3.4rem]">{product.name}</h1>
             <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
-              <p className="text-xl font-medium text-brand">
+              <p className="display text-[1.7rem] text-ink">
                 {product.price_from && t.common.from}
                 {formatRM(product.price)}
               </p>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-sage/20 bg-sage-soft px-3 py-1 text-xs font-medium text-sage">
-                <span className="size-1.5 rounded-full bg-sage" aria-hidden="true" />
+              <span className="tag inline-flex items-center gap-2 border border-brand/25 px-3 py-1.5 text-[10px] text-brand">
+                <span className="size-1.5 bg-brand" aria-hidden="true" />
                 {t.catalog.readyIn(settings.lead_days)}
               </span>
             </div>
             {product.description && (
-              <p className="mt-4 text-[15px] leading-relaxed whitespace-pre-line text-muted">{product.description}</p>
+              <p className="mt-5 text-[1.1rem] leading-relaxed whitespace-pre-line text-ink/85">{product.description}</p>
             )}
           </div>
 

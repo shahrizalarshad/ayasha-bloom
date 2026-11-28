@@ -52,12 +52,12 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
   const shortSlot = earliestSlot ? formatDate(earliestSlot, lang).replace(` ${thisYear}`, "") : null;
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-9">
       {/* Availability Trust Ribbon */}
       {settings.accepting_orders && shortSlot ? (
-        <div className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-sage/20 bg-sage-soft px-4 py-2.5 text-xs font-medium text-sage">
+        <div className="tag inline-flex flex-wrap items-center gap-x-3 gap-y-1 border border-brand/25 bg-surface px-4 py-2.5 text-[10px] text-brand">
           <span className="inline-flex items-center gap-2">
-            <span className="size-2 rounded-full bg-sage" aria-hidden="true" />
+            <span className="size-1.5 bg-brand" aria-hidden="true" />
             <span>{c.nextOpenSlot(shortSlot)}</span>
           </span>
           <span className="opacity-70" aria-hidden="true">
@@ -70,10 +70,11 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
       ) : null}
 
       {/* Editorial Hero */}
-      <div className="max-w-xl">
+      <div className="max-w-2xl">
         <p className="eyebrow">{c.eyebrow}</p>
-        <h1 className="mt-2 font-serif text-[38px] leading-[1.04] font-semibold sm:text-[52px]">{c.hero}</h1>
-        <p className="mt-3 text-[15px] leading-relaxed text-muted">{c.intro}</p>
+        <span aria-hidden="true" className="mt-3 block h-px w-8 bg-brand/45" />
+        <h1 className="display mt-5 text-[2.6rem] leading-[1.02] text-brand sm:text-6xl">{c.hero}</h1>
+        <p className="mt-4 max-w-xl text-[1.12rem] leading-relaxed text-ink/85">{c.intro}</p>
       </div>
 
 
@@ -93,13 +94,13 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
           {c.empty}
         </div>
       ) : (
-        <ul className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4">
+        <ul className="grid grid-cols-2 gap-x-4 gap-y-9 sm:grid-cols-3 sm:gap-x-7 lg:grid-cols-4">
           {products.map((p, i) => {
             const img = publicImageUrl(p.image_path);
             return (
               <li key={p.id}>
                 <Link href={`/catalog/${p.slug}`} className="group block">
-                  <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-line-soft">
+                  <div className="relative aspect-[4/5] overflow-hidden border-[6px] border-surface bg-line-soft shadow-[0_22px_44px_-22px_rgba(94,25,49,0.38)]">
                     {img ? (
                       <Image
                         src={img}
@@ -115,14 +116,14 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
                       </div>
                     )}
                     {p.price_from && (
-                      <span className="absolute top-2.5 left-2.5 rounded-full bg-surface/90 px-2.5 py-0.5 text-[11px] font-medium text-ink shadow-xs backdrop-blur-xs">
+                      <span className="tag absolute top-2.5 left-2.5 bg-surface/95 px-2.5 py-1 text-[9px] text-brand">
                         {c.customisable}
                       </span>
                     )}
                   </div>
-                  <div className="mt-2.5 px-0.5">
-                    <div className="text-[15px] leading-snug font-medium text-ink group-hover:text-brand">{p.name}</div>
-                    <div className="mt-0.5 text-sm font-medium text-brand">
+                  <div className="mt-4 text-center">
+                    <div className="display text-[1.4rem] leading-tight text-brand group-hover:text-brand-dark sm:text-[1.55rem]">{p.name}</div>
+                    <div className="tag mt-1.5 text-[10.5px] text-muted">
                       {p.price_from && t.common.from}
                       {formatRM(p.price)}
                     </div>
@@ -135,18 +136,18 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
       )}
 
       {/* Brand Trust Strip */}
-      <section className="grid grid-cols-1 gap-3 rounded-2xl border border-line bg-surface p-4 sm:grid-cols-3 sm:divide-x sm:divide-line-soft sm:p-5">
+      <section className="grid grid-cols-1 gap-4 border border-line bg-surface p-6 sm:grid-cols-3 sm:divide-x sm:divide-line sm:p-8">
         <div className="sm:pr-4">
-          <div className="text-sm font-semibold text-ink">{c.trustEternalTitle}</div>
-          <div className="mt-0.5 text-xs text-muted">{c.trustEternalSub}</div>
+          <div className="display text-[1.35rem] leading-tight text-brand">{c.trustEternalTitle}</div>
+          <div className="mt-1 text-[0.98rem] text-muted">{c.trustEternalSub}</div>
         </div>
         <div className="border-t border-line-soft pt-3 sm:border-t-0 sm:px-5 sm:pt-0">
-          <div className="text-sm font-semibold text-ink">{c.trustCardTitle}</div>
-          <div className="mt-0.5 text-xs text-muted">{c.trustCardSub}</div>
+          <div className="display text-[1.35rem] leading-tight text-brand">{c.trustCardTitle}</div>
+          <div className="mt-1 text-[0.98rem] text-muted">{c.trustCardSub}</div>
         </div>
         <div className="border-t border-line-soft pt-3 sm:border-t-0 sm:pl-5 sm:pt-0">
-          <div className="text-sm font-semibold text-ink">{c.trustDepositTitle(settings.deposit_percent)}</div>
-          <div className="mt-0.5 text-xs text-muted">{c.trustDepositSub}</div>
+          <div className="display text-[1.35rem] leading-tight text-brand">{c.trustDepositTitle(settings.deposit_percent)}</div>
+          <div className="mt-1 text-[0.98rem] text-muted">{c.trustDepositSub}</div>
         </div>
       </section>
     </div>
@@ -158,8 +159,8 @@ function Chip({ href, on, label }: { href: string; on: boolean; label: string })
     <Link
       href={href}
       aria-current={on ? "page" : undefined}
-      className={`flex h-10 shrink-0 items-center rounded-full border px-4 text-sm font-medium transition ${
-        on ? "border-brand bg-brand text-white" : "border-line bg-surface text-muted hover:border-brand/40 hover:text-ink"
+      className={`tag flex h-10 shrink-0 items-center border px-4 text-[10.5px] transition ${
+        on ? "border-brand bg-brand text-canvas" : "border-brand/30 bg-transparent text-brand hover:border-brand"
       }`}
     >
       {label}

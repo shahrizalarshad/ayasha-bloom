@@ -72,7 +72,7 @@ export default async function ThankYouPage({ params }: { params: Promise<{ id: s
         >
           ✓
         </div>
-        <h1 className="mt-4 font-serif text-[34px] leading-tight font-semibold">{k.title(o.customer_name)}</h1>
+        <h1 className="display mt-4 text-[2.5rem] leading-tight text-brand">{k.title(o.customer_name)}</h1>
         <p className="mt-2 text-[15px] text-muted">
           {k.receivedBefore} <span className="font-semibold text-ink">{o.order_no}</span>
           {k.receivedAfter && ` ${k.receivedAfter}`}.
