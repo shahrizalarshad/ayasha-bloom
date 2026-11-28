@@ -1,29 +1,47 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <title>Ayasha Blooms</title>
   <defs>
-    <radialGradient id="ab-plum" cx="32%" cy="24%" r="82%">
-      <stop offset="0%" stop-color="#941460" />
-      <stop offset="58%" stop-color="#7D0A4F" />
-      <stop offset="100%" stop-color="#5B0739" />
+    <radialGradient id="ab4-bg" cx="32%" cy="22%" r="82%">
+      <stop offset="0%" stop-color="#9A245A" />
+      <stop offset="60%" stop-color="#881D4E" />
+      <stop offset="100%" stop-color="#611237" />
+    </radialGradient>
+    <radialGradient id="ab4-b-petal" cx="38%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#F7C0D4" />
+      <stop offset="68%" stop-color="#EA8FB0" />
+      <stop offset="100%" stop-color="#D46F95" />
+    </radialGradient>
+    <radialGradient id="ab4-b-gold" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#F7DA88" />
+      <stop offset="65%" stop-color="#E5B74B" />
+      <stop offset="100%" stop-color="#C5922A" />
     </radialGradient>
   </defs>
-  <rect width="64" height="64" rx="16" fill="url(#ab-plum)" />
-  <rect x="2" y="2" width="60" height="60" rx="14" stroke="#FAF7F4" stroke-opacity="0.16" stroke-width="1" />
-  <!-- Secondary diagonal petals -->
-  <g transform="rotate(45 32 32)" fill="#F3D0E2" fill-opacity="0.72">
-    <path d="M32 13.5C35.2 17.1 36.6 21.6 35 26.4L32 30.2L29 26.4C27.4 21.6 28.8 17.1 32 13.5Z" />
-    <path d="M32 50.5C28.8 46.9 27.4 42.4 29 37.6L32 33.8L35 37.6C36.6 42.4 35.2 46.9 32 50.5Z" />
-    <path d="M13.5 32C17.1 28.8 21.6 27.4 26.4 29L30.2 32L26.4 35C21.6 36.6 17.1 35.2 13.5 32Z" />
-    <path d="M50.5 32C46.9 35.2 42.4 36.6 37.6 35L33.8 32L37.6 29C42.4 27.4 46.9 28.8 50.5 32Z" />
+  <rect width="64" height="64" rx="16" fill="url(#ab4-bg)" />
+  <rect x="2" y="2" width="60" height="60" rx="14" stroke="#FDF5F6" stroke-opacity="0.16" stroke-width="1" />
+  <g transform="translate(32 32) scale(0.76) translate(-32 -32)">
+    <g transform="rotate(45 32 32)">
+      <rect x="26" y="6.5" width="12" height="20" rx="6" fill="url(#ab4-b-petal)" stroke="#70163E" stroke-opacity="0.35" stroke-width="0.9" />
+      <circle cx="32" cy="13" r="2.6" fill="#FAD2E1" stroke="#C9648B" stroke-width="0.7" />
+      <rect x="26" y="37.5" width="12" height="20" rx="6" fill="url(#ab4-b-petal)" stroke="#70163E" stroke-opacity="0.35" stroke-width="0.9" />
+      <circle cx="32" cy="51" r="2.6" fill="#FAD2E1" stroke="#C9648B" stroke-width="0.7" />
+      <rect x="6.5" y="26" width="20" height="12" rx="6" fill="url(#ab4-b-petal)" stroke="#70163E" stroke-opacity="0.35" stroke-width="0.9" />
+      <circle cx="13" cy="32" r="2.6" fill="#FAD2E1" stroke="#C9648B" stroke-width="0.7" />
+      <rect x="37.5" y="26" width="20" height="12" rx="6" fill="url(#ab4-b-petal)" stroke="#70163E" stroke-opacity="0.35" stroke-width="0.9" />
+      <circle cx="51" cy="32" r="2.6" fill="#FAD2E1" stroke="#C9648B" stroke-width="0.7" />
+    </g>
+    <g>
+      <rect x="25.5" y="5" width="13" height="21" rx="6.5" fill="url(#ab4-b-petal)" stroke="#70163E" stroke-opacity="0.35" stroke-width="0.9" />
+      <circle cx="32" cy="12" r="2.8" fill="#FAD2E1" stroke="#C9648B" stroke-width="0.7" />
+      <rect x="25.5" y="38" width="13" height="21" rx="6.5" fill="url(#ab4-b-petal)" stroke="#70163E" stroke-opacity="0.35" stroke-width="0.9" />
+      <circle cx="32" cy="52" r="2.8" fill="#FAD2E1" stroke="#C9648B" stroke-width="0.7" />
+      <rect x="5" y="25.5" width="21" height="13" rx="6.5" fill="url(#ab4-b-petal)" stroke="#70163E" stroke-opacity="0.35" stroke-width="0.9" />
+      <circle cx="12" cy="32" r="2.8" fill="#FAD2E1" stroke="#C9648B" stroke-width="0.7" />
+      <rect x="38" y="25.5" width="21" height="13" rx="6.5" fill="url(#ab4-b-petal)" stroke="#70163E" stroke-opacity="0.35" stroke-width="0.9" />
+      <circle cx="52" cy="32" r="2.8" fill="#FAD2E1" stroke="#C9648B" stroke-width="0.7" />
+    </g>
+    <circle cx="32" cy="32" r="9.4" fill="url(#ab4-b-gold)" stroke="#8F6314" stroke-opacity="0.45" stroke-width="1" />
+    <circle cx="32" cy="32" r="6.2" fill="none" stroke="#FAE3A1" stroke-width="0.9" opacity="0.85" />
+    <circle cx="29.6" cy="29.4" r="1.8" fill="#FFF8E2" opacity="0.8" />
   </g>
-  <!-- Primary cardinal petals -->
-  <g fill="#FAF7F4">
-    <path d="M32 10.5C36.5 15.2 38.2 21 36.1 26.5L32 30.8L27.9 26.5C25.8 21 27.5 15.2 32 10.5Z" />
-    <path d="M32 53.5C27.5 48.8 25.8 43 27.9 37.5L32 33.2L36.1 37.5C38.2 43 36.5 48.8 32 53.5Z" />
-    <path d="M10.5 32C15.2 27.5 21 25.8 26.5 27.9L30.8 32L26.5 36.1C21 38.2 15.2 36.5 10.5 32Z" />
-    <path d="M53.5 32C48.8 36.5 43 38.2 37.5 36.1L33.2 32L37.5 27.9C43 25.8 48.8 27.5 53.5 32Z" />
-  </g>
-  <!-- Center stud -->
-  <circle cx="32" cy="32" r="5.6" fill="#7D0A4F" />
-  <circle cx="32" cy="32" r="2.8" fill="#F5D9A8" />
 </svg>

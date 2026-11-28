@@ -6,7 +6,7 @@ import { depositAmount } from "@/lib/catalog";
 import { useT } from "@/lib/i18n/client";
 import { formatDate, formatRM } from "@/lib/orders";
 import { submitWith } from "@/lib/useFormSubmit";
-import { BrandEmblem } from "./BrandMark";
+import { BloomsBrickPill, BrandCardFlower } from "./BrandMark";
 import { DatePicker } from "./DatePicker";
 
 type Props = {
@@ -235,17 +235,31 @@ export function CustomerOrderForm({
             </div>
           </div>
 
-          {/* Live Greeting Card Mockup */}
+          {/* Live Greeting Card Mockup — Variasi 4 Storybook Brick Garden */}
           <div className="space-y-2.5">
-            <div className="rounded-2xl border border-[#e3d7ce] bg-[#fffdf9] px-5 py-5 text-center shadow-inner">
+            <div className="relative overflow-hidden rounded-2xl border border-[#e7d6da] bg-[#fdf5f6] px-5 pt-5 pb-6 text-center shadow-inner">
               <div className="text-[10px] font-medium tracking-[0.2em] text-faint uppercase">{f.cardPreviewLabel}</div>
-              <p className="mt-2.5 min-h-12 font-serif text-lg leading-snug text-ink italic whitespace-pre-wrap">
+              <div className="mt-2.5 flex justify-center">
+                <BrandCardFlower className="h-16 w-16" />
+              </div>
+              <p className="mt-2 min-h-12 font-serif text-lg leading-snug text-ink italic whitespace-pre-wrap">
                 {cardMessage.trim() ? `“${cardMessage.trim()}”` : f.cardPreviewEmpty}
               </p>
               <div className="mt-3 flex flex-col items-center gap-1">
-                <BrandEmblem className="size-4 opacity-85" />
-                <div className="text-[10px] font-semibold tracking-[0.18em] text-brand uppercase">Ayasha Blooms</div>
+                <span className="font-serif text-lg leading-none font-semibold text-[#881D4E]">Ayasha</span>
+                <BloomsBrickPill size="xs" />
+                <span className="mt-0.5 font-serif text-[11px] text-muted italic">flowers that bloom forever</span>
               </div>
+              {/* Signature blind-embossed brick-stud strip & botanical green edge */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-1.5 flex justify-center gap-2.5 px-4 opacity-50"
+              >
+                {Array.from({ length: 14 }, (_, i) => (
+                  <span key={i} className="size-1.5 rounded-full border border-[#d6c2c7] bg-white/80" />
+                ))}
+              </div>
+              <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1 bg-[#3E7B58]" />
             </div>
 
             <div>
