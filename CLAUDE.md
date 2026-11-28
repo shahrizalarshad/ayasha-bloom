@@ -57,4 +57,4 @@ After finishing code changes and passing verification (`npm test`, `npm run lint
 
 - **GitHub:** `shahrizalarshad/ayasha-bloom` (default branch: `main`)
 - **Supabase (Active):** `ayasha-bloom-ops` (`ref: bzgtqshvxukkexutstyt`, region: `ap-southeast-1`)
-- **Vercel (Active):** `ayasha-bloom-ops` (`prj_86d6z3WHUtNRwoRWdCnUpXAKsZ1y`, `https://ayasha-bloom-ops.vercel.app`)
+- **Vercel (Active):** `ayasha-bloom-ops` (`prj_86d6z3WHUtNRwoRWdCnUpXAKsZ1y`, `https://app.ayashablooms.com`, also `https://ayasha-bloom-ops.vercel.app`). Apex `ayashablooms.com` and `www` are reserved for a separate marketing website — do not attach them to this project.
