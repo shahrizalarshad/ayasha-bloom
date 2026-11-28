@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(
     process.env.VERCEL_PROJECT_PRODUCTION_URL
       ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-      : "https://ayasha-bloom-ops.vercel.app",
+      : "https://app.ayashablooms.com",
   ),
   title: {
     default: "Ayasha Blooms",

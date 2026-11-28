@@ -35,7 +35,7 @@
 - **Closed date reason in public picker:** `closed_dates` already stores `reason`; `/katalog/[slug]/page.tsx` currently selects `day` only. Decide whether `reason` is safe to expose publicly as a tooltip on closed dates in `DatePicker`.
 
 ### B6 — Infra Check (Vercel Deployment Protection)
-- `ayasha-bloom-ops` on Vercel (`prj_86d6z3WHUtNRwoRWdCnUpXAKsZ1y`) currently has `ssoProtection.enabled = true` (`all_except_custom_domains`). Public customers accessing `https://ayasha-bloom-ops.vercel.app/katalog` will be gated by Vercel login unless Deployment Protection is adjusted or a custom domain is attached.
+- `ayasha-bloom-ops` on Vercel (`prj_86d6z3WHUtNRwoRWdCnUpXAKsZ1y`) has `ssoProtection.enabled = true` (`all_except_custom_domains`). The custom domain `https://app.ayashablooms.com` is public (customers use `https://app.ayashablooms.com/katalog`); `*.vercel.app` URLs stay behind Vercel login.
 
 ---
 
