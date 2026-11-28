@@ -59,9 +59,6 @@ export default async function CatalogLayout({ children }: { children: React.Reac
               ayashablooms.com
             </a>
             <span className="whitespace-nowrap">© Ayasha Blooms</span>
-            <Link href="/login" className="inline-flex min-h-9 items-center hover:text-brand">
-              {t.common.staff}
-            </Link>
           </div>
         </div>
       </footer>
