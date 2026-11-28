@@ -53,9 +53,9 @@ export function BrandBadge({ className = "size-8" }: { className?: string }) {
           <stop offset="100%" stopColor="#C5922A" />
         </radialGradient>
       </defs>
-      <rect width="64" height="64" rx="16" fill="url(#ab4b-bg)" />
-      <rect x="2" y="2" width="60" height="60" rx="14" stroke="#FDF5F6" strokeOpacity="0.16" strokeWidth="1" />
-      <g transform="translate(32 32) scale(0.76) translate(-32 -32)">
+      {/* App icon variation 6: blush tile with plum frame (matches favicon) */}
+      <rect x="2" y="2" width="60" height="60" rx="15" fill="#FBEAF0" stroke="#881D4E" strokeWidth="4" />
+      <g transform="translate(32 32) scale(0.8) translate(-32 -32)">
         <BrickFlowerGlyph prefix="ab4b" />
       </g>
     </svg>
