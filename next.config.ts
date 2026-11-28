@@ -13,6 +13,8 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      // 3D studio removed (28 Nov 2026): send old links to the catalogue
+      { source: "/catalog/builder", destination: "/catalog", permanent: false },
       // Backwards-compatible permanent redirects from legacy BM URLs to English URLs
       { source: "/katalog/terima-kasih/:id", destination: "/catalog/thank-you/:id", permanent: true },
       { source: "/katalog", destination: "/catalog", permanent: true },
