@@ -1,0 +1,12 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/","@pmndrs/assets/":"./node_modules/@pmndrs/assets/"}}</script>
+</head><body>
+<script type="module">
+  // page.html?m=<entry module basename, e.g. w1 or test-people>[&shot=<name>][&w=1600&h=1000]
+  const m = new URLSearchParams(location.search).get('m');
+  try { await import(`./${m}.js`); if (!window.DONE) window.FAILED = 'module finished without calling finish()'; }
+  catch (e) { console.error('LOAD_ERROR ' + (e && e.stack || e)); window.FAILED = String(e && e.stack || e); }
+</script>
+</body></html>

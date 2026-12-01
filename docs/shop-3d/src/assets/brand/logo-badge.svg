@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>Ayasha Blooms</title>
+  <defs>
+    <radialGradient id="ab4-bg" cx="32%" cy="22%" r="82%">
+      <stop offset="0%" stop-color="#9A245A" />
+      <stop offset="60%" stop-color="#881D4E" />
+      <stop offset="100%" stop-color="#611237" />
+    </radialGradient>
+    <radialGradient id="ab4-b-petal" cx="38%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#F7C0D4" />
+      <stop offset="68%" stop-color="#EA8FB0" />
+      <stop offset="100%" stop-color="#D46F95" />
+    </radialGradient>
+    <radialGradient id="ab4-b-gold" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#F7DA88" />
+      <stop offset="65%" stop-color="#E5B74B" />
+      <stop offset="100%" stop-color="#C5922A" />
+    </radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#ab4-bg)" />
+  <rect x="2" y="2" width="60" height="60" rx="14" stroke="#FDF5F6" stroke-opacity="0.16" stroke-width="1" />
+  <g transform="translate(32 32) scale(0.76) translate(-32 -32)">
+    <g transform="rotate(45 32 32)">
+      <rect x="26" y="6.5" width="12" height="20" rx="6" fill="url(#ab4-b-petal)" stroke="#70163E" stroke-opacity="0.35" stroke-width="0.9" />
+      <circle cx="32" cy="13" r="2.6" fill="#FAD2E1" stroke="#C9648B" stroke-width="0.7" />
+      <rect x="26" y="37.5" width="12" height="20" rx="6" fill="url(#ab4-b-petal)" stroke="#70163E" stroke-opacity="0.35" stroke-width="0.9" />
+      <circle cx="32" cy="51" r="2.6" fill="#FAD2E1" stroke="#C9648B" stroke-width="0.7" />
+      <rect x="6.5" y="26" width="20" height="12" rx="6" fill="url(#ab4-b-petal)" stroke="#70163E" stroke-opacity="0.35" stroke-width="0.9" />
+      <circle cx="13" cy="32" r="2.6" fill="#FAD2E1" stroke="#C9648B" stroke-width="0.7" />
+      <rect x="37.5" y="26" width="20" height="12" rx="6" fill="url(#ab4-b-petal)" stroke="#70163E" stroke-opacity="0.35" stroke-width="0.9" />
+      <circle cx="51" cy="32" r="2.6" fill="#FAD2E1" stroke="#C9648B" stroke-width="0.7" />
+    </g>
+    <g>
+      <rect x="25.5" y="5" width="13" height="21" rx="6.5" fill="url(#ab4-b-petal)" stroke="#70163E" stroke-opacity="0.35" stroke-width="0.9" />
+      <circle cx="32" cy="12" r="2.8" fill="#FAD2E1" stroke="#C9648B" stroke-width="0.7" />
+      <rect x="25.5" y="38" width="13" height="21" rx="6.5" fill="url(#ab4-b-petal)" stroke="#70163E" stroke-opacity="0.35" stroke-width="0.9" />
+      <circle cx="32" cy="52" r="2.8" fill="#FAD2E1" stroke="#C9648B" stroke-width="0.7" />
+      <rect x="5" y="25.5" width="21" height="13" rx="6.5" fill="url(#ab4-b-petal)" stroke="#70163E" stroke-opacity="0.35" stroke-width="0.9" />
+      <circle cx="12" cy="32" r="2.8" fill="#FAD2E1" stroke="#C9648B" stroke-width="0.7" />
+      <rect x="38" y="25.5" width="21" height="13" rx="6.5" fill="url(#ab4-b-petal)" stroke="#70163E" stroke-opacity="0.35" stroke-width="0.9" />
+      <circle cx="52" cy="32" r="2.8" fill="#FAD2E1" stroke="#C9648B" stroke-width="0.7" />
+    </g>
+    <circle cx="32" cy="32" r="9.4" fill="url(#ab4-b-gold)" stroke="#8F6314" stroke-opacity="0.45" stroke-width="1" />
+    <circle cx="32" cy="32" r="6.2" fill="none" stroke="#FAE3A1" stroke-width="0.9" opacity="0.85" />
+    <circle cx="29.6" cy="29.4" r="1.8" fill="#FFF8E2" opacity="0.8" />
+  </g>
+</svg>
