@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>Ayasha Blooms — Storybook Brick Bloom</title>
+  <defs>
+    <radialGradient id="ab4-petal" cx="38%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#F6B8CF" />
+      <stop offset="68%" stop-color="#EA8FB0" />
+      <stop offset="100%" stop-color="#D46F95" />
+    </radialGradient>
+    <radialGradient id="ab4-gold" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#F7DA88" />
+      <stop offset="65%" stop-color="#E5B74B" />
+      <stop offset="100%" stop-color="#C5922A" />
+    </radialGradient>
+  </defs>
+  <!-- Diagonal 4 brick petals -->
+  <g transform="rotate(45 32 32)">
+    <rect x="26" y="6.5" width="12" height="20" rx="6" fill="url(#ab4-petal)" stroke="#C9648B" stroke-width="0.9" />
+    <circle cx="32" cy="13" r="2.7" fill="#F8C8DA" stroke="#CF6C92" stroke-width="0.7" />
+    <rect x="26" y="37.5" width="12" height="20" rx="6" fill="url(#ab4-petal)" stroke="#C9648B" stroke-width="0.9" />
+    <circle cx="32" cy="51" r="2.7" fill="#F8C8DA" stroke="#CF6C92" stroke-width="0.7" />
+    <rect x="6.5" y="26" width="20" height="12" rx="6" fill="url(#ab4-petal)" stroke="#C9648B" stroke-width="0.9" />
+    <circle cx="13" cy="32" r="2.7" fill="#F8C8DA" stroke="#CF6C92" stroke-width="0.7" />
+    <rect x="37.5" y="26" width="20" height="12" rx="6" fill="url(#ab4-petal)" stroke="#C9648B" stroke-width="0.9" />
+    <circle cx="51" cy="32" r="2.7" fill="#F8C8DA" stroke="#CF6C92" stroke-width="0.7" />
+  </g>
+  <!-- Cardinal 4 brick petals -->
+  <g>
+    <rect x="25.5" y="5" width="13" height="21" rx="6.5" fill="url(#ab4-petal)" stroke="#C9648B" stroke-width="0.9" />
+    <circle cx="32" cy="12" r="2.9" fill="#F8C8DA" stroke="#CF6C92" stroke-width="0.7" />
+    <rect x="25.5" y="38" width="13" height="21" rx="6.5" fill="url(#ab4-petal)" stroke="#C9648B" stroke-width="0.9" />
+    <circle cx="32" cy="52" r="2.9" fill="#F8C8DA" stroke="#CF6C92" stroke-width="0.7" />
+    <rect x="5" y="25.5" width="21" height="13" rx="6.5" fill="url(#ab4-petal)" stroke="#C9648B" stroke-width="0.9" />
+    <circle cx="12" cy="32" r="2.9" fill="#F8C8DA" stroke="#CF6C92" stroke-width="0.7" />
+    <rect x="38" y="25.5" width="21" height="13" rx="6.5" fill="url(#ab4-petal)" stroke="#C9648B" stroke-width="0.9" />
+    <circle cx="52" cy="32" r="2.9" fill="#F8C8DA" stroke="#CF6C92" stroke-width="0.7" />
+  </g>
+  <!-- Raised honey-gold center brick stud -->
+  <circle cx="32" cy="32" r="9.4" fill="url(#ab4-gold)" stroke="#B8831E" stroke-width="1" />
+  <circle cx="32" cy="32" r="6.2" fill="none" stroke="#FAE3A1" stroke-width="0.9" opacity="0.85" />
+  <circle cx="29.6" cy="29.4" r="1.8" fill="#FFF8E2" opacity="0.75" />
+</svg>

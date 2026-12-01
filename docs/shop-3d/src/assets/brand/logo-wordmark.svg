@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 80" fill="none">
+  <title>Ayasha Blooms — Flowers that bloom forever</title>
+  <defs>
+    <radialGradient id="ab4-w-bg" cx="32%" cy="22%" r="82%">
+      <stop offset="0%" stop-color="#9A245A" />
+      <stop offset="60%" stop-color="#881D4E" />
+      <stop offset="100%" stop-color="#611237" />
+    </radialGradient>
+    <radialGradient id="ab4-w-petal" cx="38%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#F7C0D4" />
+      <stop offset="68%" stop-color="#EA8FB0" />
+      <stop offset="100%" stop-color="#D46F95" />
+    </radialGradient>
+    <radialGradient id="ab4-w-gold" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#F7DA88" />
+      <stop offset="65%" stop-color="#E5B74B" />
+      <stop offset="100%" stop-color="#C5922A" />
+    </radialGradient>
+  </defs>
+  <g transform="translate(8 8)">
+    <rect width="64" height="64" rx="16" fill="url(#ab4-w-bg)" />
+    <g transform="translate(32 32) scale(0.76) translate(-32 -32)">
+      <g transform="rotate(45 32 32)">
+        <rect x="26" y="6.5" width="12" height="20" rx="6" fill="url(#ab4-w-petal)" />
+        <circle cx="32" cy="13" r="2.6" fill="#FAD2E1" />
+        <rect x="26" y="37.5" width="12" height="20" rx="6" fill="url(#ab4-w-petal)" />
+        <circle cx="32" cy="51" r="2.6" fill="#FAD2E1" />
+        <rect x="6.5" y="26" width="20" height="12" rx="6" fill="url(#ab4-w-petal)" />
+        <circle cx="13" cy="32" r="2.6" fill="#FAD2E1" />
+        <rect x="37.5" y="26" width="20" height="12" rx="6" fill="url(#ab4-w-petal)" />
+        <circle cx="51" cy="32" r="2.6" fill="#FAD2E1" />
+      </g>
+      <g>
+        <rect x="25.5" y="5" width="13" height="21" rx="6.5" fill="url(#ab4-w-petal)" />
+        <circle cx="32" cy="12" r="2.8" fill="#FAD2E1" />
+        <rect x="25.5" y="38" width="13" height="21" rx="6.5" fill="url(#ab4-w-petal)" />
+        <circle cx="32" cy="52" r="2.8" fill="#FAD2E1" />
+        <rect x="5" y="25.5" width="21" height="13" rx="6.5" fill="url(#ab4-w-petal)" />
+        <circle cx="12" cy="32" r="2.8" fill="#FAD2E1" />
+        <rect x="38" y="25.5" width="21" height="13" rx="6.5" fill="url(#ab4-w-petal)" />
+        <circle cx="52" cy="32" r="2.8" fill="#FAD2E1" />
+      </g>
+      <circle cx="32" cy="32" r="9.4" fill="url(#ab4-w-gold)" />
+      <circle cx="32" cy="32" r="6.2" fill="none" stroke="#FAE3A1" stroke-width="0.9" opacity="0.85" />
+    </g>
+  </g>
+  <text x="88" y="42" fill="#881D4E" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-weight="600" letter-spacing="0.4">Ayasha</text>
+  <!-- Honey-gold 4-stud brick pill for BLOOMS -->
+  <g transform="translate(88 48)">
+    <rect x="10" y="0" width="12" height="3.5" rx="1.2" fill="#E5B74B" />
+    <rect x="32" y="0" width="12" height="3.5" rx="1.2" fill="#E5B74B" />
+    <rect x="54" y="0" width="12" height="3.5" rx="1.2" fill="#E5B74B" />
+    <rect x="76" y="0" width="12" height="3.5" rx="1.2" fill="#E5B74B" />
+    <rect x="0" y="3" width="98" height="20" rx="4" fill="#E5B74B" />
+    <text x="49" y="16.5" text-anchor="middle" fill="#611237" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5" font-weight="700" letter-spacing="3">BLOOMS</text>
+  </g>
+</svg>
