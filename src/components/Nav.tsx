@@ -61,6 +61,15 @@ function GearIcon() {
   );
 }
 
+function ShopCubeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Z" strokeLinejoin="round" />
+      <path d="M12 12 4 7.5M12 12l8-4.5M12 12v9" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 const ITEMS = [
   { href: "/", label: "today", icon: HomeIcon, match: (p: string) => p === "/" },
   {
@@ -107,6 +116,19 @@ export function SideNav({ email, logout }: { email: string; logout: () => Promis
             </Link>
           );
         })}
+        <Link
+          href="/shop"
+          aria-current={path.startsWith("/shop") ? "page" : undefined}
+          className={`mt-1 flex h-11 items-center gap-3 rounded-xl px-3 text-[15px] font-medium transition ${
+            path.startsWith("/shop") ? "bg-brand-soft text-brand" : "text-muted hover:bg-canvas hover:text-ink"
+          }`}
+        >
+          <ShopCubeIcon />
+          <span>{t.nav.shop3d}</span>
+          <span className="ml-auto rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-bold tracking-wider text-brand uppercase">
+            3D
+          </span>
+        </Link>
       </nav>
       <div className="mt-auto space-y-3 px-4 pb-3">
         <Link

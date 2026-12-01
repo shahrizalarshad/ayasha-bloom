@@ -19,6 +19,7 @@ const eslintConfig = [
       "build/**",
       "next-env.d.ts",
       "docs/shop-3d/**",
+      "src/components/shop3d/engine/lib/**",
     ],
   },
 ];

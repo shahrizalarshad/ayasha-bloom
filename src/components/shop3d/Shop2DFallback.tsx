@@ -1,0 +1,128 @@
+"use client";
+
+import Link from "next/link";
+import { NEXT_STATUS, STATUS_COLORS, type OrderStatus } from "@/lib/orders";
+import {
+  filterOrdersForStation,
+  type ShopOrderCard,
+  type ShopState,
+  type ShopStationId,
+} from "@/lib/shop3d";
+import { useT } from "@/lib/i18n/client";
+
+type Props = {
+  state: ShopState;
+  onAdvanceOrder: (order: ShopOrderCard, nextStatus: OrderStatus) => Promise<void>;
+  advancingId: string | null;
+  onSwitch3D?: () => void;
+  reason?: string | null;
+};
+
+const STATIONS: { id: ShopStationId; title: string; owner: string }[] = [
+  { id: "counter", title: "COUNTER", owner: "Aisyah" },
+  { id: "stock", title: "KIT STOCK", owner: "Shah" },
+  { id: "assembly", title: "ASSEMBLY", owner: "Shah" },
+  { id: "wrapping", title: "WRAPPING", owner: "Aisyah" },
+  { id: "ready", title: "READY SHELF", owner: "Aisyah / Shah" },
+  { id: "board", title: "ORDER BOARD", owner: "Live Queue" },
+];
+
+export function Shop2DFallback({ state, onAdvanceOrder, advancingId, onSwitch3D, reason }: Props) {
+  const { t } = useT();
+  const s = t.shop3d;
+
+  return (
+    <div className="min-h-full bg-canvas px-5 py-6 sm:px-8">
+      <div className="mx-auto max-w-6xl space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-4">
+          <div>
+            <p className="eyebrow">{s.eyebrow}</p>
+            <h1 className="font-serif text-3xl font-semibold text-brand">{s.title}</h1>
+            {reason && <p className="mt-1 text-xs text-muted">{reason}</p>}
+          </div>
+          <div className="flex items-center gap-2.5">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
+                state.isClosedToday
+                  ? "border-red-200 bg-red-50 text-red-700"
+                  : "border-sage/30 bg-sage-soft text-sage"
+              }`}
+            >
+              <span className={`size-2 rounded-full ${state.isClosedToday ? "bg-red-500" : "bg-sage"}`} />
+              {state.isClosedToday ? s.closedToday : s.openToday}
+            </span>
+            {onSwitch3D && (
+              <button type="button" onClick={onSwitch3D} className="btn-sm btn">
+                {s.view3D}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {STATIONS.map((st) => {
+            const list = filterOrdersForStation(state.orders, st.id);
+            return (
+              <section key={st.id} className="card flex flex-col gap-3 p-4">
+                <div className="flex items-center justify-between border-b border-line-soft pb-2.5">
+                  <div>
+                    <h2 className="text-xs font-bold tracking-[0.14em] text-brand uppercase">{st.title}</h2>
+                    <p className="text-xs text-muted">{st.owner}</p>
+                  </div>
+                  <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand">
+                    {list.length}
+                  </span>
+                </div>
+                {list.length === 0 ? (
+                  <p className="py-5 text-center text-xs text-faint">{s.stationEmpty}</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {list.slice(0, 6).map((ord) => {
+                      const next = NEXT_STATUS[ord.status];
+                      const tone = STATUS_COLORS[ord.status];
+                      return (
+                        <li
+                          key={`${st.id}-${ord.id}`}
+                          className={`rounded-xl border p-3 text-xs ${
+                            ord.urgency === "overdue"
+                              ? "border-red-300 bg-red-50/70"
+                              : "border-line-soft bg-canvas/70"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <Link href={`/orders/${ord.id}`} className="font-bold text-ink hover:text-brand">
+                              {ord.orderNo} · {ord.firstName}
+                            </Link>
+                            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${tone.pill}`}>
+                              {t.statusShort[ord.status]}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-muted">{ord.design}</p>
+                          <div className="mt-2 flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium text-faint">
+                              {ord.dueLabel} · {ord.fulfilment === "pickup" ? "Pickup" : ord.fulfilment === "kurier" ? "Courier" : "Delivery"}
+                            </span>
+                            {next && (
+                              <button
+                                type="button"
+                                disabled={advancingId === ord.id}
+                                onClick={() => onAdvanceOrder(ord, next)}
+                                className="cursor-pointer rounded-lg bg-brand px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-brand-dark disabled:opacity-50"
+                              >
+                                {advancingId === ord.id ? t.common.saving : `→ ${t.statusShort[next]}`}
+                              </button>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

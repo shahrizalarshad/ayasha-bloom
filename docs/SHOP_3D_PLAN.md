@@ -10,7 +10,7 @@ Aliran ikut cara kerja sebenar: order masuk, mereka ambil kotak brick kit, pasan
 
 Versi pertama yang boleh dilihat (Fasa 1) ialah kedai lengkap dengan watak dan order sebenar di papan dan rak. Animasi masa nyata dan interaksi datang dalam fasa seterusnya.
 
-**Status pelan (1 Dis):** gaya, kedai, watak, bahasa dan aliran kerja sudah diputuskan. Pada 1 Dis Shah pilih interior B butik mewah, uniform Signature Plum dan lokasi app staf `/shop`. Yang tinggal hanya kelulusan pelan. Tiada kod app atau pull request ciri dibuat sehingga Shah luluskan.
+**Status pelan (1 Dis — Fasa 1–3 dibina di `/shop`):** gaya, kedai, watak, bahasa dan aliran kerja sudah diputuskan dan dilaksanakan untuk sasaran utama **laptop / skrin besar (Shop TV)**. Ciri lengkap Fasa 1 (Kedai 1 Interior B + Shah & Aisyah + papan order & rak READY dari Supabase), Fasa 2 (animasi watak 60fps + pelanggan pickup + rider skuter + Replay today & Demo + Supabase Realtime dengan fallback tinjauan 15s + cahaya ikut waktu Malaysia), dan Fasa 3 (klik stesen/watak + naikkan status terus dari `/shop` menggunakan `advanceOrderStatus`) kini hidup di `/shop`.
 
 ## Data sebenar yang memacu kedai
 
