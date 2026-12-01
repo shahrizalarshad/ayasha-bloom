@@ -343,7 +343,7 @@ export function person(opts = {}) {
   if (T.open) { const inner = fabric(o.inner || CREAM, o.innerPattern, null, [7, 6]); mesh(ovalLathe(topRings(-.004, -.045 * Ht).map(r => [r[0] - .004, r[1], r[2]]), {}), inner, 0, 0, 0, spine);
     const R = topRings(.008).slice(0, -1), gap = .2; mesh(ovalLathe(R, { phiStart: gap, phiLen: TAU - 2 * gap, seg: 30, fn: ripple(.02, 8) }), fabric(topC, o.topPattern, o.topColor2, [7, 6], { double: true }), 0, 0, 0, spine);
   } else mesh(ovalLathe(tRings, { fn: long ? ripple(.022, 8) : null }), topMat, 0, 0, 0, spine);
-  mesh(new THREE.CylinderGeometry(neckR * (real ? 1.0 : .96), neckR * (real ? 1.1 : 1.08), .085 * k, real ? 28 : 14), skin, 0, Tl + .075 * Ht * .82, .004 * k, spine);
+  const neckMesh = mesh(new THREE.CylinderGeometry(neckR * (real ? 1.0 : .96), neckR * (real ? 1.1 : 1.08), .085 * k, real ? 28 : 14), skin, 0, Tl + .075 * Ht * .82, .004 * k, spine);
   const fz = (y) => (ringR(tRings, y) + (T.open ? .01 : 0)) * zs;      // front surface z of the top at height y
   const openJacket = !!real && topKind === 'jacket' && !!o.inner;
   if (openJacket) { const cy = Tl + .024 * Ht, tee = RH.clothMaterial(o.inner, { rough: .85 }), rib = RH.clothMaterial(shade(o.inner, -.45), { rough: .9 }), col = RH.clothMaterial(shade(topC, -.05), { rough: .8 }).clone(); col.side = THREE.DoubleSide;
@@ -370,11 +370,12 @@ export function person(opts = {}) {
 
   // ---------- arms + hands
   const long2 = T.sleeves === 'long', cuff = T.cuff || 1;
+  const skinLimbMeshes = [neckMesh];
   both((n, s) => { const shd = J['shoulder' + n], el = J['elbow' + n], wr = J['wrist' + n];
     if (long2) { mesh(limbGeo(rA1 * Math.min(T.sl, 1.1), rA2 * T.sl, upper), topMat, 0, 0, 0, shd); mesh(limbGeo(rA2 * T.sl, rA3 * T.sl * cuff, fore * .97, true), topMat, 0, 0, 0, el); }
-    else { mesh(limbGeo(rA1, rA2, upper), skin, 0, 0, 0, shd); mesh(limbGeo(rA1 * 1.1, rA1 * T.sl, upper * .52, true), topMat, 0, 0, 0, shd); mesh(limbGeo(rA2, rA3, fore), skin, 0, 0, 0, el); }
-    const hm = mesh(limbGeo(.031 * k, .026 * k, .098 * k), skin, 0, -.016 * k, 0, wr); hm.scale.set(.5, 1, 1);
-    const th = mesh(limbGeo(.0115 * k, .009 * k, .036 * k), skin, -s * .004, -.045 * k, .026 * k, wr); th.rotation.x = -.6; noShadow(th);
+    else { skinLimbMeshes.push(mesh(limbGeo(rA1, rA2, upper), skin, 0, 0, 0, shd)); mesh(limbGeo(rA1 * 1.1, rA1 * T.sl, upper * .52, true), topMat, 0, 0, 0, shd); skinLimbMeshes.push(mesh(limbGeo(rA2, rA3, fore), skin, 0, 0, 0, el)); }
+    const hm = mesh(limbGeo(.031 * k, .026 * k, .098 * k), skin, 0, -.016 * k, 0, wr); hm.scale.set(.5, 1, 1); skinLimbMeshes.push(hm);
+    const th = mesh(limbGeo(.0115 * k, .009 * k, .036 * k), skin, -s * .004, -.045 * k, .026 * k, wr); th.rotation.x = -.6; noShadow(th); skinLimbMeshes.push(th);
     if (o.watch && n === 'L') { const wm = M(typeof o.watch === 'string' ? o.watch : '#2b2b30', .4, { metalness: .5 }); noShadow(mesh(new THREE.CylinderGeometry(rA3 * (long2 ? T.sl * cuff : 1) + .003, rA3 * (long2 ? T.sl * cuff : 1) + .003, .02, 12), wm, 0, -fore + .035, 0, el)); noShadow(rbox(.008, .03, .03, .003, M('#d9dde2', .25, { metalness: .8 }), s * (rA3 * (long2 ? T.sl * cuff : 1) + .004), -fore + .035, 0, el)); }
   });
   if (phoneInHand || o.phone === 'hand') { const ph = rbox(.009, .15, .073, .004, M('#1c1d22', .3, { metalness: .4 }), .017 * k + .008, -.085 * k, .004, J.wristR); noShadow(mesh(new THREE.PlaneGeometry(.066, .14), new THREE.MeshStandardMaterial({ color: '#0d1016', emissive: '#9db8d8', emissiveIntensity: .55, roughness: .2 }), -.0048, 0, 0, ph)).rotation.y = -Math.PI / 2; }
@@ -382,7 +383,11 @@ export function person(opts = {}) {
   // ---------- head, face, hair
   const helmet = o.head === 'helmet';
   const tudungEarly = ['bawal', 'shawl', 'instant'].includes(o.head), realHead = real ? RH.realHead(real, { rx, ry, rz }, { ears: !tudungEarly && o.head !== 'helmet' }) : null;
-  if (realHead) head.add(realHead.group); else {
+  if (realHead) {
+    head.add(realHead.group);
+    // Match neck, arms & hands to realHead's studio PBR skin so there is zero tone seam
+    if (realHead.skinMat) for (const sm of skinLimbMeshes) sm.material = realHead.skinMat;
+  } else {
   mesh(cached(_g, `head|${rx.toFixed(4)}|${ry.toFixed(4)}`, () => headGeo(rx, ry, rz)), skin, 0, 0, 0, head);
   const lipC = o.lipColor || (f ? 'rgba(196,84,104,.82)' : 'rgba(160,84,74,.5)');
   const ft = faceTex({ skin: skinC, f, eye: o.eyeColor || '#3b2415', brow: o.browColor || (older && !tudung ? shade(hairC, -.1) : shade('#241812', 0)), hair: o.beardColor || hairC, beard: o.beard === true ? 'light' : (o.beard || null), older, lip: lipC });

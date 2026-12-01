@@ -1,4 +1,6 @@
-// lib/realhead.js — Sculpted photo-textured heads for Shah and Aisyah (runtime-safe, no top-level await, tuned poly budget).
+// lib/realhead.js — Studio-grade sculpted photo-textured heads for Shah and Aisyah.
+// Upgraded: exact metric facial landmarks, smooth studio PBR skin matching neck/ears,
+// two-pass feathered photoHair with zero crown poke-out, and graceful tailored bawal tudung.
 import { THREE } from './core.js';
 
 const loadImage = (url) =>
@@ -36,44 +38,44 @@ export const FACES = {
     yaw: 0,
     pitch: 0,
     ipd: 0.064,
-    noseTip: -0.0316,
-    subnasal: -0.0362,
-    alarHalf: 0.0162,
-    lipTop: -0.0557,
-    lipLine: -0.0631,
-    lipBot: -0.0742,
-    mouthHalf: 0.0241,
+    noseTip: -0.0301,
+    subnasal: -0.0376,
+    alarHalf: 0.0163,
+    lipTop: -0.0544,
+    lipLine: -0.0628,
+    lipBot: -0.0731,
+    mouthHalf: 0.0248,
     chin: -0.1076,
-    brow: 0.0167,
-    jaw: 0.95,
+    brow: 0.0185,
+    jaw: 0.94,
     cheek: 0,
-    hairColor: '#100e0d',
+    hairColor: '#1a1513',
     wide: 0.87,
-    tall: 0.87,
-    deep: 0.93,
+    tall: 0.84,
+    deep: 0.92,
     photoHair: true,
   },
   aisyah: {
     female: true,
-    cam: 0.4,
+    cam: 0.65,
     yaw: 0,
     pitch: 0,
     ipd: 0.061,
-    noseTip: -0.0338,
-    subnasal: -0.0448,
-    alarHalf: 0.0165,
-    lipTop: -0.0528,
-    lipLine: -0.06,
-    lipBot: -0.0692,
-    mouthHalf: 0.0295,
-    chin: -0.0968,
-    brow: 0.019,
-    jaw: 0.97,
-    cheek: 1,
-    hairColor: '#17110f',
-    wide: 0.94,
-    tall: 0.9,
-    deep: 0.95,
+    noseTip: -0.036,
+    subnasal: -0.0457,
+    alarHalf: 0.0172,
+    lipTop: -0.0567,
+    lipLine: -0.065,
+    lipBot: -0.075,
+    mouthHalf: 0.0252,
+    chin: -0.0989,
+    brow: 0.0237,
+    jaw: 0.95,
+    cheek: 1.08,
+    hairColor: '#181210',
+    wide: 0.93,
+    tall: 0.89,
+    deep: 0.94,
   },
 };
 
@@ -165,28 +167,36 @@ export function headShape(name, { rx, ry, rz }) {
   const relief = (x, y) => {
     const ax = Math.abs(x);
     let d = 0;
-    d += -0.0088 * G2(ax - E, y - 0.001, 0.0175, 0.0115) + 0.0042 * G2(ax - E, y, 0.0115, 0.0072);
-    d += (fem ? 0.0016 : 0.003) * Math.exp(-Math.pow((y - F.brow - 0.002) / 0.0075, 2)) * (1 - sstep(0.045, 0.068, ax));
-    const yTop = 0.01,
+    // Gentle eye sockets + lids
+    d += -(fem ? 0.0072 : 0.0082) * G2(ax - E, y - 0.001, 0.0175, 0.0115) + 0.0038 * G2(ax - E, y, 0.0115, 0.0072);
+    // Subtle brow ridge
+    d += (fem ? 0.0014 : 0.0028) * Math.exp(-Math.pow((y - F.brow - 0.002) / 0.008, 2)) * (1 - sstep(0.045, 0.068, ax));
+    // Softly sculpted nose bridge & rounded tip (wider soft bridge avoids harsh specular stripe on female nose)
+    const yTop = 0.008,
       t = Math.max(0, Math.min(1, (yTop - y) / (yTop - F.noseTip)));
     const hRidge =
       y > F.noseTip
-        ? (0.0028 + (fem ? 0.0128 : 0.0142) * Math.pow(t, 1.25)) * sstep(yTop + 0.012, yTop - 0.004, y)
-        : (fem ? 0.0152 : 0.0166) * Math.exp(-Math.pow((F.noseTip - y) / 0.0058, 2));
-    const wRidge = 0.0058 + 0.0034 * t;
+        ? (0.0024 + (fem ? 0.0112 : 0.0136) * Math.pow(t, 1.3)) * sstep(yTop + 0.012, yTop - 0.004, y)
+        : (fem ? 0.0132 : 0.0158) * Math.exp(-Math.pow((F.noseTip - y) / 0.0062, 2));
+    const wRidge = (fem ? 0.0074 : 0.006) + 0.0038 * t;
     d += hRidge * Math.exp(-(x * x) / (wRidge * wRidge));
-    d += 0.003 * G2(x, y - (F.noseTip + 0.0015), 0.0085, 0.0065);
-    d += 0.0082 * G2(ax - F.alarHalf * 0.74, y - (F.subnasal + 0.0058), 0.0056, 0.006);
-    d += 0.0024 * G2(ax - 0.043, y + 0.017, 0.017, 0.013) + F.cheek * 0.0034 * G2(ax - 0.037, y + 0.041, 0.021, 0.019);
+    d += (fem ? 0.0028 : 0.003) * G2(x, y - (F.noseTip + 0.0015), 0.0092, 0.0068);
+    d += (fem ? 0.0072 : 0.008) * G2(ax - F.alarHalf * 0.74, y - (F.subnasal + 0.0058), 0.006, 0.0062);
+    // Cheekbone & warm smiling apple cheeks
+    d += 0.0024 * G2(ax - 0.043, y + 0.017, 0.018, 0.014) + F.cheek * 0.0036 * G2(ax - 0.036, y + 0.039, 0.022, 0.02);
+    // Natural mouth barrel & gentle lips (subtler lip-line crease on Aisyah's open smile)
     const ym = F.lipLine,
       up = F.lipTop - ym,
       lo = ym - F.lipBot;
-    d += 0.0048 * G2(x, y - ym, 0.027, 0.02);
-    d += 0.0021 * G2(x, y - (ym + up * 0.5), F.mouthHalf * 0.78, up / 1.9) + 0.003 * G2(x, y - (ym - lo * 0.47), F.mouthHalf * 0.64, lo / 2.1);
-    d += -0.0014 * G2(x, y - ym, F.mouthHalf * 0.98, 0.0016) - 0.0012 * G2(ax - F.mouthHalf - 0.002, y - ym, 0.005, 0.005);
-    d += -0.0007 * G2(x, y - (F.subnasal + ym + up) / 2, 0.003, (F.subnasal - ym - up) / 2);
-    d += (fem ? 0.0046 : 0.006) * G2(x, y - (F.chin + 0.0145), 0.017, 0.0115) - 0.0017 * G2(x, y - (F.lipBot - 0.0055), 0.016, 0.0048);
-    if (fem) d += 0.0018 * G2(x, y - 0.048, 0.034, 0.026);
+    d += 0.0046 * G2(x, y - ym, 0.028, 0.021);
+    d +=
+      (fem ? 0.0018 : 0.0021) * G2(x, y - (ym + up * 0.5), F.mouthHalf * 0.8, Math.max(0.003, up / 1.9)) +
+      (fem ? 0.0026 : 0.003) * G2(x, y - (ym - lo * 0.47), F.mouthHalf * 0.68, Math.max(0.003, lo / 2.1));
+    d += -(fem ? 0.001 : 0.0013) * G2(x, y - ym, F.mouthHalf * 0.96, 0.0018) - 0.001 * G2(ax - F.mouthHalf - 0.002, y - ym, 0.0055, 0.0055);
+    d += -0.0006 * G2(x, y - (F.subnasal + ym + up) / 2, 0.0032, Math.max(0.003, (F.subnasal - ym - up) / 2));
+    // Soft chin pad & labiomental fold
+    d += (fem ? 0.0042 : 0.0058) * G2(x, y - (F.chin + 0.015), 0.0175, 0.012) - (fem ? 0.0012 : 0.0016) * G2(x, y - (F.lipBot - 0.0055), 0.016, 0.005);
+    if (fem) d += 0.0018 * G2(x, y - 0.048, 0.035, 0.026);
     return d;
   };
   const point = (p, phi, withRelief = true, out = V()) => {
@@ -220,7 +230,9 @@ function faceTexture(name) {
   if (!t) {
     t = new THREE.Texture(DATA[name].img);
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
+    t.anisotropy = 16;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.LinearFilter;
     t.needsUpdate = true;
     _tex.set(name, t);
   }
@@ -235,14 +247,14 @@ function skinDetail() {
       r = lcg(77),
       id = g.createImageData(256, 256);
     for (let i = 0; i < 256 * 256; i++) {
-      const v = 128 + (r() - 0.5) * 46;
+      const v = 128 + (r() - 0.5) * 32;
       id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = v;
       id.data[i * 4 + 3] = 255;
     }
     g.putImageData(id, 0, 0);
     t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(9, 11);
+    t.repeat.set(10, 12);
     _tex.set('#pores', t);
   }
   return t;
@@ -252,18 +264,18 @@ export function realHead(name, dims, o = {}) {
   const sh = headShape(name, dims),
     { F, E } = sh,
     meta = DATA[name].meta;
-  // Optimized ring density (~65% faster startup on laptop/WebGL, visually identical at boutique camera distances)
+  // High-resolution smooth portrait rings (silky facial relief on laptop WebGL)
   const ps = [];
   for (let i = 0; i < ROWS.length - 1; i++) {
     const a = ROWS[i],
       b = ROWS[i + 1],
-      face = a[0] <= 0.45 && b[0] >= -1.0,
+      face = a[0] <= 0.48 && b[0] >= -1.0,
       dy = Math.abs(a[0] - b[0]) * dims.ry;
-    const n = i >= ROWS.length - 3 ? 2 : Math.max(2, Math.ceil(dy / (face ? 0.0024 : 0.007)));
+    const n = i >= ROWS.length - 3 ? 2 : Math.max(2, Math.ceil(dy / (face ? 0.002 : 0.006)));
     for (let k = 0; k < n; k++) ps.push(i + k / n);
   }
   ps.push(ROWS.length - 1);
-  const NU = o.segments || 132,
+  const NU = o.segments || 156,
     phis = [];
   for (let j = 0; j <= NU; j++) {
     const t = (j / NU) * 2 - 1;
@@ -313,6 +325,18 @@ export function realHead(name, dims, o = {}) {
     ox = (eL[0] + eR[0]) / 2,
     oy = (eL[1] + eR[1]) / 2,
     ks = F.ipd / Math.hypot(eL[0] - eR[0], eL[1] - eR[1]);
+  const toUV = (x, y, z) => {
+    const q = proj(x, y, z),
+      X = (q[0] - ox) * ks,
+      Y = (q[1] - oy) * ks;
+    return [
+      Math.max(0.004, Math.min(0.996, (X - meta.x0) / (meta.x1 - meta.x0))),
+      Math.max(0.004, Math.min(0.996, (Y - meta.y0) / (meta.y1 - meta.y0))),
+    ];
+  };
+  // Expose exact face projection on shape so photoHair aligns millimeter-perfectly!
+  sh.toUV = toUV;
+
   for (let k = 0; k < nr * nc; k++) {
     const x = pos[k * 3],
       y = pos[k * 3 + 1],
@@ -322,11 +346,9 @@ export function realHead(name, dims, o = {}) {
       uv[k * 2 + 1] = 0.5;
       continue;
     }
-    const q = proj(x, y, z),
-      X = (q[0] - ox) * ks,
-      Y = (q[1] - oy) * ks;
-    uv[k * 2] = Math.max(0.004, Math.min(0.996, (X - meta.x0) / (meta.x1 - meta.x0)));
-    uv[k * 2 + 1] = Math.max(0.004, Math.min(0.996, (Y - meta.y0) / (meta.y1 - meta.y0)));
+    const [u, v] = toUV(x, y, z);
+    uv[k * 2] = u;
+    uv[k * 2 + 1] = v;
   }
   const idx = [];
   for (let i = 0; i < nr - 1; i++)
@@ -356,42 +378,56 @@ export function realHead(name, dims, o = {}) {
       nor.setXYZ(k1, a.x, a.y, a.z);
     }
   }
+  // Rich natural studio portrait PBR skin (resists ACESFilmic chalky washout, matches neck/ears)
+  const DIFF_R = 0.68,
+    DIFF_G = 0.64,
+    DIFF_B = 0.61;
+  const EMISSIVE_K = 0.24;
   const skinMat = new THREE.MeshPhysicalMaterial({
     map: faceTexture(name),
-    color: new THREE.Color('#a8a8a8'),
-    emissive: new THREE.Color('#ffffff'),
+    color: new THREE.Color(DIFF_R, DIFF_G, DIFF_B),
+    emissive: new THREE.Color('#fff6ef'),
     emissiveMap: faceTexture(name),
-    emissiveIntensity: 0.34,
-    roughness: 0.5,
+    emissiveIntensity: EMISSIVE_K,
+    roughness: 0.62,
     bumpMap: skinDetail(),
-    bumpScale: 0.12,
-    sheen: 0.35,
-    sheenRoughness: 0.55,
-    sheenColor: new THREE.Color('#ffb9a0'),
-    specularIntensity: 0.55,
+    bumpScale: 0.022,
+    sheen: 0.24,
+    sheenRoughness: 0.65,
+    sheenColor: new THREE.Color('#ffbfa6'),
+    specularIntensity: 0.22,
   });
   const group = new THREE.Group(),
     m = new THREE.Mesh(geo, skinMat);
   m.castShadow = true;
   m.receiveShadow = false;
   group.add(m);
+  // Exact lighting-matched plain skin material for neck, ears & arms (zero tone seam!)
+  const baseSkinCol = new THREE.Color(meta.skin);
   const plain = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(meta.skin).multiplyScalar(0.93 * 0.66).offsetHSL(-0.008, 0.03, 0),
-    emissive: new THREE.Color(meta.skin).multiplyScalar(0.93),
-    emissiveIntensity: 0.34,
-    roughness: 0.55,
-    sheen: 0.3,
-    sheenRoughness: 0.6,
-    sheenColor: new THREE.Color('#ffb9a0'),
+    color: new THREE.Color(baseSkinCol.r * DIFF_R, baseSkinCol.g * DIFF_G, baseSkinCol.b * DIFF_B),
+    emissive: baseSkinCol.clone().multiply(new THREE.Color('#fff6ef')),
+    emissiveIntensity: EMISSIVE_K,
+    roughness: 0.62,
+    sheen: 0.24,
+    sheenRoughness: 0.65,
+    sheenColor: new THREE.Color('#ffbfa6'),
+    specularIntensity: 0.22,
   });
-  if (o.ears !== false) for (const s of [-1, 1]) group.add(ear(sh, s, plain));
+  if (o.ears !== false) {
+    const earMat = plain.clone();
+    earMat.side = THREE.DoubleSide;
+    earMat.color.multiplyScalar(0.95);
+    earMat.emissive.multiplyScalar(0.95);
+    for (const s of [-1, 1]) group.add(ear(sh, s, earMat));
+  }
   return { group, shape: sh, skin: meta.skin, skinMat: plain, mesh: m };
 }
 
 function ear(sh, s, material) {
   const { ry } = sh,
-    H = 0.061,
-    Wd = 0.031,
+    H = 0.058,
+    Wd = 0.028,
     NA = 24,
     NR = 6,
     pos = [],
@@ -403,10 +439,10 @@ function ear(sh, s, material) {
     return [(Wd / 2) * c * (sn > 0 ? 1 : top) * (1 + 0.12 * sn) - 0.002 * sn, (H / 2) * sn];
   };
   const depth = (r, a) => {
-    const rim = 0.0052 * Math.exp(-Math.pow((r - 0.9) / 0.1, 2));
-    const bowl = -0.0075 * Math.exp(-Math.pow((r - 0.42) / 0.26, 2)) * (0.55 + 0.45 * Math.max(0, Math.cos(a - 0.4)));
-    const anti = 0.0026 * Math.exp(-Math.pow((r - 0.62) / 0.09, 2)) * Math.max(0, Math.cos(a - 1.2));
-    return 0.0052 + rim + bowl + anti - 0.004 * (1 - r) * (1 - r);
+    const rim = 0.0048 * Math.exp(-Math.pow((r - 0.9) / 0.1, 2));
+    const bowl = -0.007 * Math.exp(-Math.pow((r - 0.42) / 0.26, 2)) * (0.55 + 0.45 * Math.max(0, Math.cos(a - 0.4)));
+    const anti = 0.0024 * Math.exp(-Math.pow((r - 0.62) / 0.09, 2)) * Math.max(0, Math.cos(a - 1.2));
+    return 0.0048 + rim + bowl + anti - 0.0038 * (1 - r) * (1 - r);
   };
   for (let i = 0; i <= NR; i++)
     for (let j = 0; j <= NA; j++) {
@@ -421,7 +457,7 @@ function ear(sh, s, material) {
       const r = i / NR,
         a = (j / NA) * TAU,
         o = outline(a);
-      pos.push(o[0] * r, o[1] * r, r > 0.95 ? depth(r, a) - 0.0012 : 0.001 + 0.0016 * r);
+      pos.push(o[0] * r, o[1] * r, r > 0.95 ? depth(r, a) - 0.0012 : 0.001 + 0.0015 * r);
     }
   for (let i = 0; i < NR; i++)
     for (let j = 0; j < NA; j++) {
@@ -439,22 +475,22 @@ function ear(sh, s, material) {
   const m = new THREE.Mesh(geo, material);
   m.castShadow = true;
   m.receiveShadow = true;
-  const yc = -0.135 * ry,
+  const yc = -0.145 * ry,
     pr = sh.paramOfY(yc / ry),
     r = sh.ring(pr),
-    zc = -0.11 * sh.rz;
+    zc = -0.13 * sh.rz;
   const cs = Math.max(-1, Math.min(1, zc / (zc >= 0 ? r.zf : r.zb)));
   const phi = Math.asin(spow(cs, r.n / 2));
   const xs = r.w * Math.pow(Math.abs(Math.cos(phi)), 2 / r.n);
   const holder = new THREE.Group();
-  holder.position.set(s * (xs - 0.0035), yc, zc);
-  holder.rotation.y = s > 0 ? Math.PI / 2 - 0.3 : -(Math.PI / 2 - 0.3);
-  holder.rotation.z = s * -0.1;
+  // Tucked cleanly against head so ears look natural (not flaring flaps) from front & 3/4 views
+  holder.position.set(s * (xs - 0.0052), yc, zc);
+  holder.rotation.y = s > 0 ? Math.PI / 2 - 0.16 : -(Math.PI / 2 - 0.16);
+  holder.rotation.z = s * -0.08;
   if (s < 0) m.scale.x = -1;
-  m.rotation.z = s * 0.12;
-  m.position.x = s > 0 ? 0.011 : -0.011;
+  m.rotation.z = s * 0.1;
+  m.position.x = s > 0 ? 0.0082 : -0.0082;
   holder.add(m);
-  material.side = THREE.DoubleSide;
   return holder;
 }
 
@@ -470,28 +506,55 @@ const lerpTab = (tab, x) => {
   return tab[tab.length - 1][1];
 };
 const HAIRLINE = [
-  [0, 0.545],
-  [0.45, 0.54],
-  [0.8, 0.5],
-  [1.0, 0.36],
-  [1.14, 0.14],
-  [1.24, -0.04],
-  [1.36, -0.1],
-  [1.46, 0.02],
-  [1.56, 0.15],
-  [1.8, 0.15],
-  [1.98, -0.12],
-  [2.3, -0.4],
-  [Math.PI, -0.45],
+  [0, 0.54],
+  [0.45, 0.52],
+  [0.8, 0.44],
+  [1.0, 0.28],
+  [1.14, 0.04],
+  [1.26, -0.09],
+  [1.4, -0.1],
+  [1.52, 0.03],
+  [1.64, 0.08],
+  [1.82, 0.04],
+  [2.02, -0.15],
+  [2.32, -0.4],
+  [Math.PI, -0.44],
 ];
+
+function hairStrandTex() {
+  let t = _tex.get('#hair-strands');
+  if (!t) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const g = c.getContext('2d'),
+      r = lcg(91);
+    g.fillStyle = '#231b18';
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 420; i++) {
+      const x = r() * 256,
+        shade = 24 + Math.floor(r() * 34);
+      g.strokeStyle = `rgb(${shade + 8},${shade + 2},${shade})`;
+      g.lineWidth = 0.8 + r() * 1.4;
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.bezierCurveTo(x + (r() - 0.5) * 14, 85, x + (r() - 0.5) * 14, 170, x + (r() - 0.5) * 8, 256);
+      g.stroke();
+    }
+    t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(4, 2);
+    _tex.set('#hair-strands', t);
+  }
+  return t;
+}
 
 export function photoHair(sh, name) {
   const D = DATA[name];
   if (!D || !D.hair) return null;
   const meta = D.meta,
     { ry } = sh,
-    group = new THREE.Group(),
-    color = sh.F.hairColor;
+    group = new THREE.Group();
   const S = (yRel, az, out = V()) =>
     sh.point(sh.paramOfY(Math.max(-0.97, Math.min(0.9995, yRel)) * (yRel < 0 ? ry / sh.ryB : 1)), az + Math.PI / 2, false, out);
   const cen = V(0, 0.12 * ry, 0),
@@ -508,7 +571,7 @@ export function photoHair(sh, name) {
     if (yRel > 0.985) out.lerp(V(0, 1, 0), (yRel - 0.985) / 0.015).normalize();
     return out;
   };
-  const shell = (lift, bottom, azMax, NA, NV) => {
+  const shell = (lift, bottom, azMax, NA, NV, useProj = false) => {
     const pos = [],
       uv = [],
       idx = [],
@@ -523,7 +586,12 @@ export function photoHair(sh, name) {
         N(yRel, az, n);
         p.addScaledVector(n, lift(yRel, az));
         pos.push(p.x, p.y, p.z);
-        uv.push((p.x - meta.x0) / (meta.x1 - meta.x0), (p.y - meta.y0) / (meta.y1 - meta.y0));
+        if (useProj && sh.toUV) {
+          const [u, v] = sh.toUV(p.x, p.y, p.z);
+          uv.push(u, v);
+        } else {
+          uv.push((az + Math.PI) / TAU, (1 - yRel) * 0.85);
+        }
       }
     for (let j = 0; j < NA; j++)
       for (let i = 0; i < NV; i++) {
@@ -540,48 +608,114 @@ export function photoHair(sh, name) {
     g.computeVertexNormals();
     return g;
   };
+  // Full back/crown/side scalp hair shell: ALWAYS >= +3.8mm outside skull (zero bald patch from 3/4 or top!),
+  // smoothly matches Shah's real dark espresso hair tone and blends seamlessly into front photo bangs!
   const hl = (az) => lerpTab(HAIRLINE, Math.abs(az));
+  const underLift = (yRel, az) => {
+    const a = Math.abs(az);
+    const back = sstep(0.85, 1.85, a);
+    const crown = sstep(0.55, 0.98, yRel);
+    return 0.0038 + 0.0062 * back + 0.002 * crown * back;
+  };
+  const strandTex = hairStrandTex();
+  const underMat = new THREE.MeshPhysicalMaterial({
+    map: strandTex,
+    color: new THREE.Color('#c8c0bc'),
+    emissive: new THREE.Color('#352a25'),
+    emissiveMap: strandTex,
+    emissiveIntensity: 0.35,
+    roughness: 0.46,
+    sheen: 0.42,
+    sheenRoughness: 0.46,
+    sheenColor: new THREE.Color('#5a463c'),
+    bumpMap: strandTex,
+    bumpScale: 0.08,
+    side: THREE.DoubleSide,
+  });
   const under = new THREE.Mesh(
-    shell(() => 0.004, (az) => hl(az) + 0.03 + 0.15 * Math.exp(-Math.pow(az / 0.9, 4)), Math.PI, 96, 26),
-    new THREE.MeshStandardMaterial({ color, roughness: 0.6, bumpMap: skinDetail(), bumpScale: 0.5, side: THREE.DoubleSide }),
+    shell(underLift, (az) => hl(az) + 0.015 + 0.15 * Math.exp(-Math.pow(az / 0.78, 4)), Math.PI, 120, 34, false),
+    underMat,
   );
   under.castShadow = true;
   group.add(under);
+
   let tex = _tex.get(`#hair-${name}`);
   if (!tex) {
     tex = new THREE.Texture(D.hair);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
+    tex.anisotropy = 16;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
     tex.needsUpdate = true;
     _tex.set(`#hair-${name}`, tex);
   }
   const bottom = (az) =>
     lerpTab(
       [
-        [0, 0.03],
-        [0.3, 0.0],
-        [0.55, -0.07],
-        [0.85, -0.16],
-        [1.6, -0.16],
+        [0, 0.02],
+        [0.32, -0.01],
+        [0.58, -0.08],
+        [0.88, -0.15],
+        [1.26, -0.14],
       ],
       Math.abs(az),
     );
-  const lift = (yRel, az) => 0.0125 + 0.003 * Math.exp(-Math.pow(az / 0.9, 2)) * (yRel < 0.65 ? 1 : 0);
-  const front = new THREE.Mesh(
-    shell(lift, bottom, 1.5, 96, 44),
-    new THREE.MeshStandardMaterial({
+  // Smoothly tuck the outer side edge (|az| > 0.88) slightly INSIDE the 3D scalp shell so front photo bangs
+  // flow organically into the side/back hair volume with ZERO vertical wall seam from 3/4 views!
+  const liftCore = (yRel, az) => {
+    const a = Math.abs(az);
+    const front = Math.exp(-Math.pow(a / 0.88, 2));
+    const sideTuck = sstep(0.84, 1.16, a);
+    const uLift = underLift(yRel, az);
+    const frontLift = uLift + 0.0058 + 0.0032 * front * (yRel < 0.75 ? 1 : 0.82);
+    return frontLift * (1 - sideTuck) + (uLift - 0.0018) * sideTuck;
+  };
+  const liftFringe = (yRel, az) => liftCore(yRel, az) + 0.00045 * (1 - sstep(0.84, 1.12, Math.abs(az)));
+
+  // Two-pass soft feathered photoHair (confined to azMax=1.24 so sides never stretch!)
+  // 1) Solid depth-writing inner core (crisp shadows, zero depth-sorting artifacts)
+  const frontCore = new THREE.Mesh(
+    shell(liftCore, bottom, 1.24, 112, 48, true),
+    new THREE.MeshPhysicalMaterial({
       map: tex,
-      color: new THREE.Color('#b0b0b0'),
+      color: new THREE.Color('#c0c0c0'),
       emissive: new THREE.Color('#ffffff'),
       emissiveMap: tex,
-      emissiveIntensity: 0.3,
-      alphaTest: 0.45,
-      roughness: 0.5,
+      emissiveIntensity: 0.22,
+      alphaTest: 0.62,
+      roughness: 0.48,
+      sheen: 0.38,
+      sheenRoughness: 0.48,
+      sheenColor: new THREE.Color('#5a463c'),
       side: THREE.DoubleSide,
     }),
   );
-  front.castShadow = true;
-  group.add(front);
+  frontCore.castShadow = true;
+  group.add(frontCore);
+
+  // 2) Feathered alpha-blended outer fringe (silky anti-aliased bangs & sideburns on forehead!)
+  const frontFringe = new THREE.Mesh(
+    shell(liftFringe, bottom, 1.24, 112, 48, true),
+    new THREE.MeshPhysicalMaterial({
+      map: tex,
+      color: new THREE.Color('#c0c0c0'),
+      emissive: new THREE.Color('#ffffff'),
+      emissiveMap: tex,
+      emissiveIntensity: 0.22,
+      transparent: true,
+      alphaTest: 0.03,
+      depthWrite: false,
+      roughness: 0.48,
+      sheen: 0.32,
+      sheenRoughness: 0.48,
+      sheenColor: new THREE.Color('#5a463c'),
+      side: THREE.DoubleSide,
+    }),
+  );
+  frontFringe.castShadow = false;
+  frontFringe.renderOrder = 2;
+  group.add(frontFringe);
+
   return group;
 }
 
@@ -600,77 +734,73 @@ function weaveTex() {
     for (let y = 0; y < 256; y++)
       for (let x = 0; x < 256; x++) {
         const i = (y * 256 + x) * 4,
-          v = 128 + 26 * Math.sin(x * 1.57) * Math.sin(y * 1.57) + (r() - 0.5) * 26;
+          v = 128 + 20 * Math.sin(x * 1.57) * Math.sin(y * 1.57) + (r() - 0.5) * 20;
         id.data[i] = id.data[i + 1] = id.data[i + 2] = v;
         id.data[i + 3] = 255;
       }
     g.putImageData(id, 0, 0);
     t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(26, 26);
+    t.repeat.set(28, 28);
     _tex.set('#weave', t);
   }
   return t;
 }
 
 export function clothMaterial(color, o = {}) {
-  const key = color + '|' + (o.rough ?? 0.78) + '|' + (o.rep ?? 26);
+  const key = color + '|' + (o.rough ?? 0.78) + '|' + (o.rep ?? 28) + '|' + (o.bump ?? 0.16);
   let m = _cloth.get(key);
   if (!m) {
     const c = new THREE.Color(color),
       t = weaveTex().clone();
-    t.repeat.set(o.rep ?? 26, o.rep ?? 26);
+    t.repeat.set(o.rep ?? 28, o.rep ?? 28);
     t.needsUpdate = true;
     m = new THREE.MeshPhysicalMaterial({
       color: c,
       roughness: o.rough ?? 0.78,
       side: THREE.DoubleSide,
       bumpMap: t,
-      bumpScale: o.bump ?? 0.35,
-      sheen: 0.7,
-      sheenRoughness: 0.5,
-      sheenColor: c.clone().lerp(new THREE.Color('#ffffff'), 0.45),
+      bumpScale: o.bump ?? 0.16,
+      sheen: 0.65,
+      sheenRoughness: 0.52,
+      sheenColor: c.clone().lerp(new THREE.Color('#ffffff'), 0.42),
     });
     _cloth.set(key, m);
   }
   return m;
 }
 
+// Photo-true Malaysian bawal face opening (calibrated to Aisyah's actual forehead arch & snug cheek frame)
 const HOOD_EDGE = [
-  [0, 0.705],
-  [0.3, 0.665],
-  [0.6, 0.53],
-  [0.85, 0.36],
-  [1.05, 0.14],
-  [1.18, -0.02],
-  [1.27, -0.15],
-  [1.29, -0.6],
-  [1.3, -1.0],
+  [0, 0.595],
+  [0.28, 0.562],
+  [0.54, 0.455],
+  [0.78, 0.295],
+  [0.98, 0.095],
+  [1.1, -0.06],
+  [1.18, -0.18],
+  [1.22, -0.6],
+  [1.24, -1.0],
   [Math.PI, -1.0],
 ];
 const LOWER_EDGE = [
-  [0, -1.0],
-  [0.25, -0.975],
-  [0.55, -0.905],
-  [0.8, -0.79],
-  [1.0, -0.63],
-  [1.18, -0.41],
-  [1.27, -0.15],
-  [1.3, -0.05],
-];
-const INNER_EDGE = [
-  [0, 0.625],
-  [0.3, 0.59],
-  [0.55, 0.5],
-  [0.72, 0.43],
-  [0.82, 0.4],
+  [0, -0.97],
+  [0.26, -0.938],
+  [0.54, -0.855],
+  [0.78, -0.72],
+  [0.98, -0.535],
+  [1.11, -0.33],
+  [1.18, -0.18],
+  [1.22, -0.07],
 ];
 
 export function realHood(sh, o = {}) {
   const { ry, ryB } = sh,
     group = new THREE.Group(),
     material = o.material || clothMaterial('#d49aac');
-  const S = (yRel, az, out = V()) => sh.point(sh.paramOfY(Math.max(-1, Math.min(0.9995, yRel))), az + Math.PI / 2, false, out);
+  // Include subtle facial relief on S so inner cap & bawal hem NEVER Z-intersect the forehead/cheeks!
+  const S = (yRel, az, out = V(), withRelief = false) =>
+    sh.point(sh.paramOfY(Math.max(-1, Math.min(0.9995, yRel))), az + Math.PI / 2, withRelief, out);
   const cen = V(0, 0.12 * ry, 0),
     t1 = V(),
     t2 = V(),
@@ -691,13 +821,15 @@ export function realHood(sh, o = {}) {
     lowY = (az) => lerpTab(LOWER_EDGE, Math.abs(az));
   const liftAt = (yRel, az, e) => {
     const a = Math.abs(az),
-      front = Math.exp(-Math.pow(a / 0.8, 2)),
+      front = Math.exp(-Math.pow(a / 0.68, 2)),
       back = Math.exp(-Math.pow((Math.PI - a) / 1.0, 2));
-    const awn = front * Math.exp(-Math.pow(e / 0.2, 2)) * 0.01;
+    // Soft tailored Malaysian bawal awning peak at center forehead (sleek & natural from 3/4 view!)
+    const awn = front * Math.exp(-Math.pow(e / 0.22, 2)) * 0.0082;
     const bun = back * Math.exp(-Math.pow((yRel + 0.12) / 0.42, 2)) * 0.017;
     const top = Math.exp(-Math.pow((yRel - 0.85) / 0.45, 2)) * 0.0055;
-    const fold = 0.0012 * Math.sin(az * 9 + yRel * 6) * sstep(0.05, 0.3, e) + 0.0003 * Math.sin(az * 23 - yRel * 13);
-    return 0.0058 + awn + bun + top + fold - 0.0028 * Math.exp(-Math.pow(e / 0.06, 2)) * (1 - front);
+    const fold =
+      (0.001 * Math.sin(az * 8 + yRel * 5) + 0.00025 * Math.sin(az * 19 - yRel * 11)) * sstep(0.08, 0.34, e);
+    return 0.0062 + awn + bun + top + fold - 0.0016 * Math.exp(-Math.pow(e / 0.07, 2)) * (1 - front);
   };
   const grid = (cols, rows, at) => {
     const pos = [],
@@ -731,7 +863,7 @@ export function realHood(sh, o = {}) {
   const p = V(),
     n = V();
   const hoodPt = (az, yRel, e) => {
-    S(yRel, az, p);
+    S(yRel, az, p, false);
     N(yRel, az, n);
     p.addScaledVector(n, liftAt(yRel, az, e));
     if (yRel < -0.9) {
@@ -741,8 +873,8 @@ export function realHood(sh, o = {}) {
     }
     return p.clone();
   };
-  const NA = 112,
-    NV = 36;
+  const NA = 144,
+    NV = 44;
   const geo = grid(NA, NV, (u, v) => {
     const az = -Math.PI + u * TAU,
       ye = edgeY(az),
@@ -764,21 +896,23 @@ export function realHood(sh, o = {}) {
     }
   }
   add(geo);
-  const AW = 1.3;
+  const AW = 1.22;
   const lowPt = (az, t) => {
     const yl = lowY(az),
       yRel = -1 + (yl + 1) * t;
-    S(yRel, az, p);
+    S(yRel, az, p, false);
     N(yRel, az, n);
-    p.addScaledVector(n, 0.0034 + 0.0022 * (1 - t) + 0.0006 * Math.sin(az * 14 + t * 5));
+    // Smooth hem under chin (fold fades out smoothly at the chin rim t=1)
+    const fold = 0.00045 * Math.sin(az * 12 + t * 4) * (1 - sstep(0.65, 1.0, t));
+    p.addScaledVector(n, 0.0042 + 0.002 * (1 - t) + fold);
     return p.clone();
   };
-  add(grid(56, 10, (u, v) => lowPt(-AW + u * 2 * AW, v)));
+  add(grid(72, 12, (u, v) => lowPt(-AW + u * 2 * AW, v)));
   const nz = o.neckZ ?? -0.012,
     nR = o.neckR ?? 0.062,
     yb = -ryB - 0.034;
   add(
-    grid(56, 6, (u, v) => {
+    grid(64, 8, (u, v) => {
       const az = -1.5 + u * 3.0,
         a = lowPt(Math.max(-AW, Math.min(AW, az)), 0);
       const b = V(nR * Math.sin(az * 1.05), yb, nz + nR * 1.06 * Math.cos(az * 1.05)),
@@ -786,32 +920,40 @@ export function realHood(sh, o = {}) {
       return V(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * v, a.z + (b.z - a.z) * k + 0.004 * Math.sin(v * Math.PI));
     }),
   );
+  // Smooth continuous closed rim around face oval (no chin double-bump pinch!)
   {
     const pts = [],
-      A = 1.27,
-      K = 28;
-    for (let i = 0; i <= K; i++) pts.push(lowPt(-A * (i / K), 1));
-    for (let i = 1; i <= 2 * K; i++) {
+      A = 1.18,
+      K = 36;
+    // Lower chin & cheek arc from +A -> 0 -> -A
+    for (let i = 0; i < 2 * K; i++) {
+      const az = A - 2 * A * (i / (2 * K));
+      pts.push(lowPt(az, 1));
+    }
+    // Upper temple & bawal awning arc from -A -> 0 -> +A (exclusive of duplicate +A)
+    for (let i = 0; i < 2 * K; i++) {
       const az = -A + 2 * A * (i / (2 * K));
       pts.push(hoodPt(az, edgeY(az), 0));
     }
-    for (let i = 1; i <= K; i++) pts.push(lowPt(A * (1 - i / K), 1));
     const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
-    add(new THREE.TubeGeometry(curve, 140, 0.0013, 6, true));
+    add(new THREE.TubeGeometry(curve, 180, 0.0011, 8, true));
   }
+  // Razor-smooth subtle inner anak tudung (pure smooth cosine arch tucked neatly inside bawal opening, zero bumps!)
   if (o.inner !== null)
     add(
-      grid(40, 8, (u, v) => {
-        const az = -0.82 + u * 1.64,
-          y0 = lerpTab(INNER_EDGE, Math.abs(az)),
-          y1 = Math.min(0.97, edgeY(az) + 0.3);
+      grid(96, 14, (u, v) => {
+        const az = -0.86 + u * 1.72,
+          ye = edgeY(az),
+          peek = 0.032 * Math.pow(Math.max(0, Math.cos((az / 0.86) * (Math.PI / 2))), 1.35),
+          y0 = ye - peek,
+          y1 = Math.min(0.95, ye + 0.24);
         const yRel = y0 + (y1 - y0) * v;
-        S(yRel, az, p);
+        S(yRel, az, p, true);
         N(yRel, az, n);
-        p.addScaledVector(n, 0.0042 + 0.0008 * v);
+        p.addScaledVector(n, 0.0036 + 0.0016 * v);
         return p.clone();
       }),
-      clothMaterial(o.inner || '#2a2226', { rough: 0.9, bump: 0.2 }),
+      clothMaterial(o.inner || '#2a2226', { rough: 0.88, bump: 0.08 }),
       false,
     );
   return group;
