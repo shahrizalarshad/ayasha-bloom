@@ -1,8 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-/** Public routes for customers: no staff login check required. */
-const PUBLIC_PREFIXES = ["/catalog", "/katalog", "/catalogue"];
+/** Public routes for customers & shared downloads: no staff login check required. */
+const PUBLIC_PREFIXES = ["/catalog", "/katalog", "/catalogue", "/print"];
 
 export async function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
@@ -51,5 +51,7 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|.*\\.(?:svg|png|jpg|jpeg|gif|webp|zip|stl|obj|mtl|3mf)$).*)",
+  ],
 };

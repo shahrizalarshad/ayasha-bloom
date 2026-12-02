@@ -2,6 +2,9 @@
 
 Set model 3D **sedia-cetak FDM** bagi **Kedai 3D Ayasha Blooms (Shop 1 — Corner Double Shoplot, Interior B Luxe Boutique)** dalam skala **1:125** (`1 m = 8 mm`), direka dengan geometri pepejal (*watertight manifold*), tapak rata (`Z = 0 mm`), dinding dipertebal (`2.6 mm`), dan **tanpa perlu support (support-free)**.
 
+> **Pautan Muat Turun Awam (Semua fail dalam 1 `.zip`):**  
+> https://app.ayashablooms.com/print/ayasha-blooms-3dprint.zip (`~3.2 MB`, boleh diakses terus oleh kedai servis 3D printing tanpa perlu login)
+
 ---
 
 ## Senarai Fail
