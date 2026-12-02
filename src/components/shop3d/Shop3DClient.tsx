@@ -61,6 +61,8 @@ export function Shop3DClient({ initialState }: Props) {
 
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
+  const controlsMenuRef = useRef<HTMLDivElement | null>(null);
+  const demoMenuRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<ShopEngine | null>(null);
   const seenEventIdsRef = useRef<Set<string>>(new Set(initialState.todayEvents.map((e) => e.id)));
 
@@ -89,10 +91,17 @@ export function Shop3DClient({ initialState }: Props) {
   const [hoveredTarget, setHoveredTarget] = useState<ShopStationId | "shah" | "aisyah" | null>(null);
   const [hoveredEntityLabel, setHoveredEntityLabel] = useState<string | null>(null);
   const [directorSnap, setDirectorSnap] = useState<DirectorSnapshot | null>(null);
+  const [showControlsMenu, setShowControlsMenu] = useState(false);
   const [showDemoMenu, setShowDemoMenu] = useState(false);
+  const [hudHidden, setHudHidden] = useState(false);
 
   const [advancingId, setAdvancingId] = useState<string | null>(null);
   const [actionFeedback, setActionFeedback] = useState<{ ok?: string; error?: string } | null>(null);
+
+  const activeAtmoLabel = useMemo(
+    () => ATMO_MODES.find((m) => m.id === atmoMode)?.label ?? "Auto MY",
+    [atmoMode],
+  );
 
   // Derived KPI counts
   const kpis = useMemo(() => {
@@ -140,6 +149,8 @@ export function Shop3DClient({ initialState }: Props) {
       onSelectStation: (target) => {
         setSelectedTarget(target);
         setActionFeedback(null);
+        setShowControlsMenu(false);
+        setShowDemoMenu(false);
       },
       onHoverChange: (target) => setHoveredTarget(target),
       onHoverEntityChange: (label) => setHoveredEntityLabel(label),
@@ -255,13 +266,28 @@ export function Shop3DClient({ initialState }: Props) {
     engineRef.current?.clearFollowEntity();
   }, []);
 
+  const handleToggleHud = useCallback(() => {
+    setHudHidden((prev) => {
+      const next = !prev;
+      if (next) {
+        setShowControlsMenu(false);
+        setShowDemoMenu(false);
+      }
+      return next;
+    });
+  }, []);
+
   const handleToggleShopTv = useCallback(async () => {
     const next = !shopTv;
     setShopTv(next);
     setFollowActive(false);
     setFollowedEntity(null);
     setWalkMode(false);
-    if (next) setSelectedTarget(null);
+    if (next) {
+      setSelectedTarget(null);
+      setShowControlsMenu(false);
+      setShowDemoMenu(false);
+    }
     engineRef.current?.setShopTvMode(next);
     if (next && wrapperRef.current && !document.fullscreenElement) {
       try {
@@ -275,6 +301,7 @@ export function Shop3DClient({ initialState }: Props) {
   }, [shopTv]);
 
   const handleReplayToday = useCallback(() => {
+    setShowControlsMenu(false);
     setShowDemoMenu(false);
     if (shopState.todayEvents.length > 0) {
       engineRef.current?.playEvents(shopState.todayEvents, { isReplay: true });
@@ -318,7 +345,23 @@ export function Shop3DClient({ initialState }: Props) {
     [shopState.orders],
   );
 
-  // Laptop keyboard shortcuts (1-7 camera presets, F follow, T Shop TV, R replay, Esc close/stop)
+  // Dismiss floating popovers when clicking outside (including directly on the 3D canvas)
+  useEffect(() => {
+    if (!showControlsMenu && !showDemoMenu) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (showControlsMenu && controlsMenuRef.current && target && !controlsMenuRef.current.contains(target)) {
+        setShowControlsMenu(false);
+      }
+      if (showDemoMenu && demoMenuRef.current && target && !demoMenuRef.current.contains(target)) {
+        setShowDemoMenu(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [showControlsMenu, showDemoMenu]);
+
+  // Laptop keyboard shortcuts (1-7 camera presets, F follow, T Shop TV, R replay, H hide HUD, Esc close/stop)
   useEffect(() => {
     if (view2D) return;
     const onKey = (e: KeyboardEvent) => {
@@ -334,8 +377,10 @@ export function Shop3DClient({ initialState }: Props) {
       else if (e.key === "f" || e.key === "F") handleToggleFollow();
       else if (e.key === "t" || e.key === "T") void handleToggleShopTv();
       else if (e.key === "r" || e.key === "R") handleReplayToday();
+      else if (e.key === "h" || e.key === "H") handleToggleHud();
       else if (e.key === "Escape") {
         setSelectedTarget(null);
+        setShowControlsMenu(false);
         setShowDemoMenu(false);
         handleStopEntityFollow();
         if (walkMode) {
@@ -350,7 +395,17 @@ export function Shop3DClient({ initialState }: Props) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view2D, handleSelectPreset, handleToggleFollow, handleToggleShopTv, handleReplayToday, handleStopEntityFollow, walkMode, shopTv]);
+  }, [
+    view2D,
+    handleSelectPreset,
+    handleToggleFollow,
+    handleToggleShopTv,
+    handleReplayToday,
+    handleToggleHud,
+    handleStopEntityFollow,
+    walkMode,
+    shopTv,
+  ]);
 
   // Fasa 3: Advance real order status from inside the 3D station inspector!
   const handleAdvanceOrder = useCallback(
@@ -455,206 +510,385 @@ export function Shop3DClient({ initialState }: Props) {
       )}
 
       {/* HUD OVERLAY LAYER */}
-      <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-4 sm:p-5">
+      <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-2.5 sm:p-3">
         {/* TOP BAR */}
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          {/* Top-Left: Brand + Live Telemetry */}
-          <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-white/45 bg-[#fbf8f4]/88 px-3.5 py-2 shadow-lg backdrop-blur-md">
-            <div className="flex items-center gap-2 pr-2">
-              <BrandEmblem className="size-6 shrink-0" />
-              <div>
-                <div className="flex items-center gap-1.5 leading-none">
-                  <span className="font-serif text-base font-semibold text-brand">Ayasha Blooms</span>
-                  <span className="rounded-full bg-brand-soft px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-brand uppercase">
-                    3D
-                  </span>
-                </div>
-                <div className="mt-0.5 flex items-center gap-1.5 text-[10px] font-medium text-muted">
-                  <span
-                    className={`inline-block size-1.5 rounded-full ${realtimeLive ? "bg-emerald-500" : "bg-amber-500"}`}
-                  />
-                  <span>{realtimeLive ? s.realtime : s.liveSync}</span>
-                  <span>·</span>
-                  <span>{myClock} MYT</span>
-                </div>
+        {hudHidden && !shopTv ? (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={handleToggleHud}
+              title={`${s.showHud} (H)`}
+              className="pointer-events-auto flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/35 bg-[#1f1419]/70 px-2.5 py-1.5 text-[11px] font-medium text-white shadow-lg backdrop-blur-md transition hover:bg-[#1f1419]/90"
+            >
+              <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              <span>{s.showHud}</span>
+              <span className="rounded bg-white/15 px-1 py-0.5 font-mono text-[9px] text-white/80">H</span>
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-2">
+            {/* Top-Left: Slim Live Telemetry Pill */}
+            <div className="pointer-events-auto flex min-w-0 items-center gap-1.5 rounded-xl border border-white/45 bg-[#fbf8f4]/82 px-2.5 py-1 shadow-md backdrop-blur-md">
+              <div
+                className="flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-muted"
+                title={`${realtimeLive ? s.realtime : s.liveSync} · ${myClock} MYT`}
+              >
+                <span
+                  className={`inline-block size-1.5 rounded-full ${realtimeLive ? "bg-emerald-500" : "bg-amber-500"}`}
+                />
+                <span className="tabular-nums">{myClock}</span>
               </div>
-            </div>
 
-            <div className="hidden h-7 w-px bg-line sm:block" />
+              <div className="h-3.5 w-px shrink-0 bg-line" />
 
-            {/* Live KPI pills */}
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold">
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedTarget("board");
-                  engineRef.current?.focusStation("board");
-                }}
-                className="cursor-pointer rounded-xl bg-brand-soft/80 px-2.5 py-1 text-brand transition hover:bg-brand-soft"
-              >
-                {kpis.active} {s.kpiActive}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedTarget("ready");
-                  engineRef.current?.focusStation("ready");
-                }}
-                className="cursor-pointer rounded-xl bg-sage-soft px-2.5 py-1 text-sage transition hover:brightness-95"
-              >
-                {kpis.ready} {s.kpiReady}
-              </button>
-              {kpis.overdue > 0 && (
+              {/* Live KPI pills */}
+              <div className="flex min-w-0 items-center gap-1 overflow-x-auto text-[11px] font-semibold [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <button
                   type="button"
                   onClick={() => {
+                    setShowControlsMenu(false);
+                    setShowDemoMenu(false);
                     setSelectedTarget("board");
                     engineRef.current?.focusStation("board");
                   }}
-                  className="cursor-pointer animate-pulse rounded-xl bg-red-600 px-2.5 py-1 text-white"
+                  className="shrink-0 cursor-pointer rounded-lg bg-brand-soft/85 px-2 py-0.5 whitespace-nowrap text-brand transition hover:bg-brand-soft"
                 >
-                  {kpis.overdue} {s.kpiLate}
+                  {kpis.active} {s.kpiActive}
                 </button>
-              )}
-              {shopState.isClosedToday && (
-                <span className="rounded-xl bg-ink px-2.5 py-1 text-white">{s.closedToday}</span>
-              )}
-              {directorSnap?.crowdStats && (
-                <span
-                  className="hidden items-center gap-1.5 rounded-xl bg-canvas/90 px-2.5 py-1 text-[10px] font-semibold text-muted md:inline-flex"
-                  title={s.crowdLabel}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowControlsMenu(false);
+                    setShowDemoMenu(false);
+                    setSelectedTarget("ready");
+                    engineRef.current?.focusStation("ready");
+                  }}
+                  className="shrink-0 cursor-pointer rounded-lg bg-sage-soft px-2 py-0.5 whitespace-nowrap text-sage transition hover:brightness-95"
                 >
-                  <span>{directorSnap.crowdStats.inside} 👥</span>
-                  <span>·</span>
-                  <span>{directorSnap.crowdStats.parkedCars} 🚗</span>
-                  <span>·</span>
-                  <span>{directorSnap.crowdStats.parkedMotos} 🏍</span>
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Top-Right: Atmosphere, Rain, Crowd, Emotes, Quality, Sound, Fullscreen / Shop TV */}
-          {!shopTv ? (
-            <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/45 bg-[#fbf8f4]/88 p-1.5 shadow-lg backdrop-blur-md">
-              {/* Time of Day */}
-              <div className="flex items-center rounded-xl bg-canvas/80 p-0.5">
-                {ATMO_MODES.map((m) => (
+                  {kpis.ready} {s.kpiReady}
+                </button>
+                {kpis.overdue > 0 && (
                   <button
-                    key={m.id}
                     type="button"
-                    onClick={() => handleAtmoChange(m.id)}
-                    className={`cursor-pointer rounded-lg px-2 py-1 text-[11px] font-medium transition ${
-                      atmoMode === m.id
-                        ? "bg-brand text-white shadow-xs"
-                        : "text-muted hover:text-ink"
+                    onClick={() => {
+                      setShowControlsMenu(false);
+                      setShowDemoMenu(false);
+                      setSelectedTarget("board");
+                      engineRef.current?.focusStation("board");
+                    }}
+                    className="shrink-0 cursor-pointer animate-pulse rounded-lg bg-red-600 px-2 py-0.5 whitespace-nowrap text-white"
+                  >
+                    {kpis.overdue} {s.kpiLate}
+                  </button>
+                )}
+                {shopState.isClosedToday && (
+                  <span className="shrink-0 rounded-lg bg-ink px-2 py-0.5 whitespace-nowrap text-white">
+                    {s.closedToday}
+                  </span>
+                )}
+                {directorSnap?.crowdStats && (
+                  <span
+                    className="hidden shrink-0 items-center gap-1 rounded-lg bg-canvas/85 px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap text-muted md:inline-flex"
+                    title={s.crowdLabel}
+                  >
+                    <span>{directorSnap.crowdStats.inside} 👥</span>
+                    <span>·</span>
+                    <span>{directorSnap.crowdStats.parkedCars} 🚗</span>
+                    <span>·</span>
+                    <span>{directorSnap.crowdStats.parkedMotos} 🏍</span>
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Top-Right: Compact Controls Popover Trigger, Quick Rain, Shop TV, Hide HUD */}
+            {!shopTv ? (
+              <div
+                ref={controlsMenuRef}
+                className="pointer-events-auto relative flex shrink-0 items-center gap-1 rounded-xl border border-white/45 bg-[#fbf8f4]/82 p-1 shadow-md backdrop-blur-md"
+              >
+                {/* Quick Rain Toggle */}
+                <button
+                  type="button"
+                  onClick={handleToggleRain}
+                  title={s.rain}
+                  aria-label={s.rain}
+                  className={`cursor-pointer rounded-lg px-2 py-1 text-[11px] font-medium transition ${
+                    raining
+                      ? "bg-[#2c5e8a] text-white shadow-xs"
+                      : "text-muted hover:bg-canvas hover:text-ink"
+                  }`}
+                >
+                  🌧
+                </button>
+
+                {/* Collapsible Scene Controls Trigger */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowControlsMenu((v) => !v);
+                    setShowDemoMenu(false);
+                  }}
+                  aria-expanded={showControlsMenu}
+                  className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                    showControlsMenu
+                      ? "bg-brand text-white shadow-xs"
+                      : "text-ink hover:bg-canvas hover:text-brand"
+                  }`}
+                >
+                  <svg className="size-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <line x1="4" y1="21" x2="4" y2="14" />
+                    <line x1="4" y1="10" x2="4" y2="3" />
+                    <line x1="12" y1="21" x2="12" y2="12" />
+                    <line x1="12" y1="8" x2="12" y2="3" />
+                    <line x1="20" y1="21" x2="20" y2="16" />
+                    <line x1="20" y1="12" x2="20" y2="3" />
+                    <line x1="2" y1="14" x2="6" y2="14" />
+                    <line x1="10" y1="8" x2="14" y2="8" />
+                    <line x1="18" y1="16" x2="22" y2="16" />
+                  </svg>
+                  <span>{s.controls}</span>
+                  <span
+                    className={`hidden rounded-md px-1.5 py-0.5 text-[10px] font-medium sm:inline ${
+                      showControlsMenu ? "bg-white/20 text-white" : "bg-canvas text-muted"
                     }`}
                   >
-                    {m.label}
-                  </button>
-                ))}
+                    {activeAtmoLabel}
+                  </span>
+                  <svg
+                    className={`size-3 shrink-0 transition-transform ${showControlsMenu ? "rotate-180" : ""}`}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </button>
+
+                {/* Shop TV / Fullscreen */}
+                <button
+                  type="button"
+                  onClick={() => void handleToggleShopTv()}
+                  className="cursor-pointer rounded-lg bg-ink px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-white transition hover:bg-brand"
+                  title="Shortcut: T"
+                >
+                  {isFullscreen ? s.exitTv : s.shopTv}
+                </button>
+
+                {/* Hide HUD Toggle */}
+                <button
+                  type="button"
+                  onClick={handleToggleHud}
+                  title={`${s.hideHud} (H)`}
+                  aria-label={s.hideHud}
+                  className="cursor-pointer rounded-lg p-1.5 text-muted transition hover:bg-canvas hover:text-ink"
+                >
+                  <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+                    <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
+                    <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
+                    <line x1="2" y1="2" x2="22" y2="22" />
+                  </svg>
+                </button>
+
+                {/* Floating Scene Controls Popover */}
+                {showControlsMenu && (
+                  <div className="absolute top-11 right-0 z-30 w-72 space-y-2.5 rounded-2xl border border-white/55 bg-[#fbf8f4]/95 p-3 shadow-2xl backdrop-blur-xl">
+                    {/* Time of Day */}
+                    <div>
+                      <p className="mb-1.5 text-[10px] font-bold tracking-wider text-muted uppercase">
+                        {s.timeOfDay}
+                      </p>
+                      <div className="grid grid-cols-3 gap-1">
+                        {ATMO_MODES.map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => handleAtmoChange(m.id)}
+                            className={`cursor-pointer rounded-lg px-2 py-1.5 text-[11px] font-medium transition ${
+                              atmoMode === m.id
+                                ? "bg-brand text-white shadow-xs"
+                                : "bg-canvas/85 text-ink/80 hover:bg-canvas hover:text-brand"
+                            }`}
+                          >
+                            {m.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="border-t border-line-soft" />
+
+                    {/* Weather */}
+                    <div>
+                      <p className="mb-1.5 text-[10px] font-bold tracking-wider text-muted uppercase">
+                        {s.weather}
+                      </p>
+                      <div className="grid grid-cols-2 gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (raining) handleToggleRain();
+                          }}
+                          className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition ${
+                            !raining
+                              ? "bg-brand text-white shadow-xs"
+                              : "bg-canvas/85 text-ink/80 hover:bg-canvas"
+                          }`}
+                        >
+                          ☀ {s.clearWeather}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!raining) handleToggleRain();
+                          }}
+                          className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition ${
+                            raining
+                              ? "bg-[#2c5e8a] text-white shadow-xs"
+                              : "bg-canvas/85 text-ink/80 hover:bg-canvas"
+                          }`}
+                        >
+                          🌧 {s.rain}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="border-t border-line-soft" />
+
+                    {/* Crowd Density */}
+                    <div>
+                      <p className="mb-1.5 text-[10px] font-bold tracking-wider text-muted uppercase">
+                        {s.crowdLabel}
+                      </p>
+                      <div className="grid grid-cols-3 gap-1">
+                        {(
+                          [
+                            { id: "quiet", label: s.crowdQuiet },
+                            { id: "normal", label: s.crowdNormal },
+                            { id: "busy", label: s.crowdBusy },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => handleCrowdChange(opt.id)}
+                            className={`cursor-pointer rounded-lg px-2 py-1.5 text-[11px] font-medium transition ${
+                              crowdMode === opt.id
+                                ? "bg-brand text-white shadow-xs"
+                                : "bg-canvas/85 text-ink/80 hover:bg-canvas hover:text-brand"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="border-t border-line-soft" />
+
+                    {/* Display & Audio */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <p className="text-[10px] font-bold tracking-wider text-muted uppercase">
+                          {s.display}
+                        </p>
+                        {fps !== null && (
+                          <span className="rounded-md bg-canvas px-1.5 py-0.5 font-mono text-[10px] font-semibold text-muted">
+                            {fps} fps
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-1">
+                        <button
+                          type="button"
+                          onClick={handleToggleEmotes}
+                          title={s.emotes}
+                          className={`cursor-pointer rounded-lg px-2 py-1.5 text-[11px] font-medium transition ${
+                            emotesOn
+                              ? "bg-brand-soft text-brand"
+                              : "bg-canvas/85 text-muted hover:text-ink"
+                          }`}
+                        >
+                          ✦ {s.emotes}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleToggleSound}
+                          title={soundOn ? s.soundOn : s.soundOff}
+                          className={`cursor-pointer rounded-lg px-2 py-1.5 text-[11px] font-medium transition ${
+                            soundOn
+                              ? "bg-brand-soft text-brand"
+                              : "bg-canvas/85 text-muted hover:text-ink"
+                          }`}
+                        >
+                          {soundOn ? "♪ On" : "♪ Off"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowControlsMenu(false);
+                            setView2D(true);
+                          }}
+                          className="cursor-pointer rounded-lg bg-canvas/85 px-2 py-1.5 text-[11px] font-medium text-ink/80 transition hover:bg-canvas hover:text-brand"
+                        >
+                          2D
+                        </button>
+                      </div>
+
+                      {/* Graphics Quality */}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-medium text-muted">{s.quality}</span>
+                        <div className="flex items-center gap-0.5 rounded-lg bg-canvas/90 p-0.5">
+                          {(
+                            [
+                              { id: "high", label: "High" },
+                              { id: "ultra", label: "Ultra AO" },
+                              { id: "eco", label: "Eco" },
+                            ] as const
+                          ).map((q) => (
+                            <button
+                              key={q.id}
+                              type="button"
+                              onClick={() => handleQualityChange(q.id)}
+                              className={`cursor-pointer rounded-md px-2 py-1 text-[10px] font-semibold transition ${
+                                quality === q.id
+                                  ? "bg-brand text-white shadow-xs"
+                                  : "text-muted hover:text-ink"
+                              }`}
+                            >
+                              {q.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
-
-              {/* Tropical Rain Toggle */}
-              <button
-                type="button"
-                onClick={handleToggleRain}
-                className={`cursor-pointer rounded-xl px-2.5 py-1 text-[11px] font-medium transition ${
-                  raining
-                    ? "bg-[#2c5e8a] text-white shadow-xs"
-                    : "text-muted hover:bg-canvas hover:text-ink"
-                }`}
-              >
-                🌧 {s.rain}
-              </button>
-
-              {/* Crowd Density (Quiet / Normal / Rush Hour) */}
-              <select
-                aria-label={s.crowdLabel}
-                value={crowdMode}
-                onChange={(e) => handleCrowdChange(e.target.value as CrowdDensityMode)}
-                className="cursor-pointer rounded-xl border border-line bg-surface px-2 py-1 text-[11px] font-medium text-ink"
-              >
-                <option value="quiet">{s.crowdQuiet}</option>
-                <option value="normal">{s.crowdNormal}</option>
-                <option value="busy">{s.crowdBusy}</option>
-              </select>
-
-              {/* Emotes toggle */}
-              <button
-                type="button"
-                onClick={handleToggleEmotes}
-                title={s.emotes}
-                className={`cursor-pointer rounded-xl px-2 py-1 text-[11px] font-medium transition ${
-                  emotesOn ? "bg-brand-soft text-brand" : "text-muted hover:bg-canvas hover:text-ink"
-                }`}
-              >
-                ✦ {s.emotes}
-              </button>
-
-              {/* Quality */}
-              <select
-                aria-label={s.quality}
-                value={quality}
-                onChange={(e) => handleQualityChange(e.target.value as GraphicsQuality)}
-                className="cursor-pointer rounded-xl border border-line bg-surface px-2 py-1 text-[11px] font-medium text-ink"
-              >
-                <option value="high">High</option>
-                <option value="ultra">Ultra AO</option>
-                <option value="eco">Eco</option>
-              </select>
-
-              {fps !== null && (
-                <span className="hidden rounded-lg bg-canvas px-2 py-1 font-mono text-[10px] font-semibold text-muted xl:inline">
-                  {fps} fps
-                </span>
-              )}
-
-              {/* Sound toggle */}
-              <button
-                type="button"
-                onClick={handleToggleSound}
-                title={soundOn ? s.soundOn : s.soundOff}
-                className={`cursor-pointer rounded-xl px-2.5 py-1 text-[11px] font-medium transition ${
-                  soundOn ? "bg-brand-soft text-brand" : "text-muted hover:bg-canvas hover:text-ink"
-                }`}
-              >
-                {soundOn ? "♪ On" : "♪ Off"}
-              </button>
-
-              {/* 2D fallback */}
-              <button
-                type="button"
-                onClick={() => setView2D(true)}
-                className="cursor-pointer rounded-xl px-2.5 py-1 text-[11px] font-medium text-muted transition hover:bg-canvas hover:text-ink"
-              >
-                2D
-              </button>
-
-              {/* Shop TV / Fullscreen */}
+            ) : (
               <button
                 type="button"
                 onClick={() => void handleToggleShopTv()}
-                className="cursor-pointer rounded-xl bg-ink px-3 py-1 text-[11px] font-semibold text-white transition hover:bg-brand"
-                title="Shortcut: T"
+                className="pointer-events-auto cursor-pointer rounded-full border border-white/40 bg-[#1f161b]/80 px-3.5 py-1 text-xs font-semibold text-white shadow-lg backdrop-blur-md transition hover:bg-brand"
               >
-                {isFullscreen ? s.exitTv : s.shopTv}
+                {s.exitTv} (Esc)
               </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void handleToggleShopTv()}
-              className="pointer-events-auto cursor-pointer rounded-full border border-white/40 bg-[#1f161b]/80 px-4 py-1.5 text-xs font-semibold text-white shadow-lg backdrop-blur-md transition hover:bg-brand"
-            >
-              {s.exitTv} (Esc)
-            </button>
-          )}
-        </div>
+            )}
+          </div>
+        )}
 
         {/* CENTER-TOP LIVE STORY TICKER (when an order event or Replay/Demo is playing) */}
         {directorSnap?.activeEvent && (
-          <div className="pointer-events-auto mx-auto mt-2 flex max-w-2xl flex-col items-center gap-1.5 rounded-2xl border border-white/30 bg-[#1f1419]/88 px-4 py-2.5 text-center text-white shadow-2xl backdrop-blur-md">
+          <div className="pointer-events-auto mx-auto mt-2 flex max-w-2xl flex-col items-center gap-1.5 rounded-2xl border border-white/30 bg-[#1f1419]/88 px-4 py-2 text-center text-white shadow-2xl backdrop-blur-md">
             <div className="flex items-center gap-2 text-xs">
               <span className="rounded-full bg-[#e5b74b] px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#2a1520] uppercase">
                 {directorSnap.replayActive
@@ -711,7 +945,7 @@ export function Shop3DClient({ initialState }: Props) {
         )}
 
         {/* MIDDLE RIGHT: Interactive Station Inspector Drawer */}
-        <div className="flex flex-1 items-center justify-end py-3">
+        <div className="flex flex-1 items-center justify-end py-2">
           {!shopTv && (
             <StationDrawer
               target={selectedTarget}
@@ -726,7 +960,7 @@ export function Shop3DClient({ initialState }: Props) {
 
         {/* HOVER HINT PILL */}
         {!selectedTarget && !shopTv && (hoveredEntityLabel || hoveredTarget) && (
-          <div className="mx-auto mb-1 rounded-full bg-[#1f1419]/80 px-3.5 py-1 text-[11px] font-medium text-[#fbf5ee] backdrop-blur-md">
+          <div className="mx-auto mb-1 rounded-full bg-[#1f1419]/80 px-3 py-1 text-[11px] font-medium text-[#fbf5ee] backdrop-blur-md">
             {hoveredEntityLabel ? (
               <>
                 {s.clickToFollow} <span className="font-bold text-[#e5b74b]">{hoveredEntityLabel}</span>
@@ -739,11 +973,11 @@ export function Shop3DClient({ initialState }: Props) {
           </div>
         )}
 
-        {/* BOTTOM FLOATING CINEMATIC DOCK */}
-        {!shopTv && (
-          <div className="flex flex-wrap items-end justify-between gap-3">
+        {/* BOTTOM FLOATING CINEMATIC DOCK (always single row) */}
+        {!shopTv && !hudHidden && (
+          <div className="flex items-center justify-between gap-2">
             {/* Camera Preset Dock */}
-            <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-2xl border border-white/45 bg-[#fbf8f4]/90 p-1.5 shadow-xl backdrop-blur-md">
+            <div className="pointer-events-auto flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-xl border border-white/45 bg-[#fbf8f4]/82 p-1 shadow-lg backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {cameraKeys.map((c) => {
                 const isActive = activePreset === c.id && !followActive && !followedEntity && !walkMode;
                 return (
@@ -751,14 +985,14 @@ export function Shop3DClient({ initialState }: Props) {
                     key={c.id}
                     type="button"
                     onClick={() => handleSelectPreset(c.id)}
-                    className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition ${
+                    className={`flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium whitespace-nowrap transition ${
                       isActive
                         ? "bg-brand text-white shadow-xs"
                         : "text-ink/80 hover:bg-canvas hover:text-brand"
                     }`}
                   >
                     <span
-                      className={`grid size-4 place-items-center rounded text-[10px] font-bold ${
+                      className={`grid size-3.5 shrink-0 place-items-center rounded text-[9px] font-bold ${
                         isActive ? "bg-white/20 text-white" : "bg-line-soft text-muted"
                       }`}
                     >
@@ -768,15 +1002,16 @@ export function Shop3DClient({ initialState }: Props) {
                   </button>
                 );
               })}
+              <div className="mx-0.5 h-4 w-px shrink-0 bg-line" />
               <button
                 type="button"
                 onClick={handleToggleFollow}
-                className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition ${
+                className={`flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium whitespace-nowrap transition ${
                   followActive ? "bg-[#2b5944] text-white shadow-xs" : "text-ink/80 hover:bg-canvas hover:text-brand"
                 }`}
               >
                 <span
-                  className={`grid size-4 place-items-center rounded text-[10px] font-bold ${
+                  className={`grid size-3.5 shrink-0 place-items-center rounded text-[9px] font-bold ${
                     followActive ? "bg-white/20 text-white" : "bg-line-soft text-muted"
                   }`}
                 >
@@ -788,12 +1023,12 @@ export function Shop3DClient({ initialState }: Props) {
                 type="button"
                 onClick={handleToggleWalk}
                 title={s.walkHint}
-                className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition ${
+                className={`flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium whitespace-nowrap transition ${
                   walkMode ? "bg-[#5a3b6e] text-white shadow-xs" : "text-ink/80 hover:bg-canvas hover:text-brand"
                 }`}
               >
                 <span
-                  className={`rounded px-1 text-[9px] font-bold ${
+                  className={`rounded px-1 text-[8px] font-bold ${
                     walkMode ? "bg-white/20 text-white" : "bg-line-soft text-muted"
                   }`}
                 >
@@ -804,9 +1039,9 @@ export function Shop3DClient({ initialState }: Props) {
             </div>
 
             {/* Replay Today & Interactive Live Choreography Triggers */}
-            <div className="pointer-events-auto relative flex items-center gap-2">
+            <div ref={demoMenuRef} className="pointer-events-auto relative flex shrink-0 items-center gap-1.5">
               {showDemoMenu && (
-                <div className="absolute right-0 bottom-12 z-30 w-60 rounded-2xl border border-white/50 bg-[#fbf8f4]/95 p-2 shadow-2xl backdrop-blur-xl">
+                <div className="absolute right-0 bottom-11 z-30 w-60 rounded-2xl border border-white/50 bg-[#fbf8f4]/95 p-2 shadow-2xl backdrop-blur-xl">
                   <p className="px-2.5 py-1 text-[10px] font-bold tracking-wider text-muted uppercase">
                     {s.testScenes}
                   </p>
@@ -867,12 +1102,12 @@ export function Shop3DClient({ initialState }: Props) {
               <button
                 type="button"
                 onClick={handleReplayToday}
-                className="flex cursor-pointer items-center gap-2 rounded-2xl border border-brand/30 bg-brand px-4 py-2 text-xs font-semibold text-white shadow-xl transition hover:bg-brand-dark active:scale-[0.98]"
+                className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-brand/30 bg-brand px-3 py-1.5 text-[11px] font-semibold whitespace-nowrap text-white shadow-lg transition hover:bg-brand-dark active:scale-[0.98]"
                 title="Shortcut: R"
               >
                 <span>▶ {s.replayToday}</span>
                 {shopState.todayEvents.length > 0 && (
-                  <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[10px]">
+                  <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] leading-none">
                     {shopState.todayEvents.length}
                   </span>
                 )}
@@ -880,8 +1115,16 @@ export function Shop3DClient({ initialState }: Props) {
 
               <button
                 type="button"
-                onClick={() => setShowDemoMenu((v) => !v)}
-                className="cursor-pointer rounded-2xl border border-white/45 bg-[#fbf8f4]/90 px-3.5 py-2 text-xs font-semibold text-ink shadow-xl backdrop-blur-md transition hover:border-brand/40 hover:text-brand"
+                onClick={() => {
+                  setShowDemoMenu((v) => !v);
+                  setShowControlsMenu(false);
+                }}
+                aria-expanded={showDemoMenu}
+                className={`cursor-pointer rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold whitespace-nowrap shadow-lg backdrop-blur-md transition ${
+                  showDemoMenu
+                    ? "border-brand/50 bg-brand text-white"
+                    : "border-white/45 bg-[#fbf8f4]/84 text-ink hover:border-brand/40 hover:text-brand"
+                }`}
               >
                 ✦ {s.testScenes}
               </button>

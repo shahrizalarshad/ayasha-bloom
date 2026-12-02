@@ -675,6 +675,13 @@ const ms = {
     clickToFollow: "Klik untuk ikut",
     camParking: "Parkir",
     camLounge: "Lounge",
+    controls: "Kawalan",
+    timeOfDay: "Waktu",
+    weather: "Cuaca",
+    clearWeather: "Cerah",
+    display: "Paparan",
+    hideHud: "Sorok menu",
+    showHud: "Tunjuk menu",
   },
 
 };
@@ -1346,6 +1353,13 @@ const en: Dict = {
     clickToFollow: "Click to follow",
     camParking: "Parking",
     camLounge: "Lounge",
+    controls: "Controls",
+    timeOfDay: "Time of day",
+    weather: "Weather",
+    clearWeather: "Clear",
+    display: "Display",
+    hideHud: "Hide HUD",
+    showHud: "Show HUD",
   },
 
 };
