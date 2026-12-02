@@ -1,0 +1,65 @@
+# Ayasha Blooms 3D Print Materials
+
+newmtl 06_Petal_Pink_Flowers
+Ka 0.1835 0.1122 0.1380
+Kd 0.9176 0.5608 0.6902
+Ks 0.1500 0.1500 0.1500
+Ns 32.0
+d 1.0
+illum 2
+
+newmtl 07_Foliage_Green
+Ka 0.0494 0.1208 0.0471
+Kd 0.2471 0.6039 0.2353
+Ks 0.1500 0.1500 0.1500
+Ns 32.0
+d 1.0
+illum 2
+
+newmtl 04_Gold_Columns_And_Brass
+Ka 0.1576 0.1271 0.0588
+Kd 0.7882 0.6353 0.2941
+Ks 0.1500 0.1500 0.1500
+Ns 32.0
+d 1.0
+illum 2
+
+newmtl 08_Charcoal_Frames_Detail
+Ka 0.0337 0.0306 0.0329
+Kd 0.1686 0.1529 0.1647
+Ks 0.1500 0.1500 0.1500
+Ns 32.0
+d 1.0
+illum 2
+
+newmtl 03_Plum_Signature_Brand
+Ka 0.1067 0.0227 0.0612
+Kd 0.5333 0.1137 0.3059
+Ks 0.1500 0.1500 0.1500
+Ns 32.0
+d 1.0
+illum 2
+
+newmtl 05_Cream_Wood_Furniture
+Ka 0.1875 0.1804 0.1710
+Kd 0.9373 0.9020 0.8549
+Ks 0.1500 0.1500 0.1500
+Ns 32.0
+d 1.0
+illum 2
+
+newmtl 02_Blush_Interior_Lounge
+Ka 0.1906 0.1749 0.1757
+Kd 0.9529 0.8745 0.8784
+Ks 0.1500 0.1500 0.1500
+Ns 32.0
+d 1.0
+illum 2
+
+newmtl 01_White_Shell_And_Marble
+Ka 0.1914 0.1875 0.1804
+Kd 0.9569 0.9373 0.9020
+Ks 0.1500 0.1500 0.1500
+Ns 32.0
+d 1.0
+illum 2
