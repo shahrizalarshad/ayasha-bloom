@@ -27,11 +27,19 @@ export type MotoParkingBay = {
   walkwayZ: number;
 };
 
+export type CrowdDensityMode = "quiet" | "normal" | "busy";
+export type VehicleSignalMode = "none" | "left" | "right" | "hazard";
+export type VehicleLightExt = {
+  signal?: VehicleSignalMode;
+  reverse?: boolean;
+  blinkOn?: boolean;
+};
+
 export type CarRig = {
   frontWheels: THREE_NS.Group[];
   rearWheels: THREE_NS.Group[];
   wheelRadius: number;
-  setLights: (on: boolean, brake?: boolean, night?: boolean) => void;
+  setLights: (on: boolean, brake?: boolean, night?: boolean, ext?: VehicleLightExt) => void;
 };
 
 export type MotoRig = {
@@ -41,7 +49,8 @@ export type MotoRig = {
   rearWheel: THREE_NS.Group;
   wheelRadius: number;
   kickstand: THREE_NS.Object3D | null;
-  setLights: (on: boolean, night?: boolean) => void;
+  basketHelmet?: THREE_NS.Object3D | null;
+  setLights: (on: boolean, night?: boolean, ext?: VehicleLightExt) => void;
 };
 
 export type PooledCustomerCar = {
@@ -49,6 +58,7 @@ export type PooledCustomerCar = {
   group: THREE_NS.Group;
   style: string;
   color: string;
+  plate?: string;
 };
 
 export type PooledCustomerMoto = {
@@ -57,6 +67,17 @@ export type PooledCustomerMoto = {
   riderGroup: THREE_NS.Group;
   presetIndex: number;
   color: string;
+};
+
+export type VehicleFollowInfo = {
+  visible: boolean;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  label: string;
+  state: VehicleLifecycleState;
+  ownerCustomerId: number | null;
 };
 
 export type PooledRoadVehicle = {
@@ -191,9 +212,9 @@ function spinCarWheels(group: THREE_NS.Group, distSigned: number, steerAngle: nu
   }
 }
 
-function setCarLights(group: THREE_NS.Group, on: boolean, brake: boolean, night: boolean) {
+function setCarLights(group: THREE_NS.Group, on: boolean, brake: boolean, night: boolean, ext?: VehicleLightExt) {
   const rig = group.userData.car as CarRig | undefined;
-  rig?.setLights(on, brake, night);
+  rig?.setLights(on, brake, night, ext);
 }
 
 function updateMotoRig(
@@ -220,9 +241,14 @@ function updateMotoRig(
   }
 }
 
-function setMotoLights(group: THREE_NS.Group, on: boolean, night: boolean) {
+function setMotoLights(group: THREE_NS.Group, on: boolean, night: boolean, ext?: VehicleLightExt) {
   const rig = group.userData.moto as MotoRig | undefined;
-  rig?.setLights(on, night);
+  rig?.setLights(on, night, ext);
+}
+
+function setMotoBasketHelmet(group: THREE_NS.Group, visible: boolean) {
+  const rig = group.userData.moto as MotoRig | undefined;
+  if (rig?.basketHelmet) rig.basketHelmet.visible = visible;
 }
 
 /**
@@ -246,6 +272,9 @@ export class ShopTrafficController {
   private shopClosed = false;
   private isNight = false;
   private ecoMode = false;
+  private raining = false;
+  private crowdMode: CrowdDensityMode = "normal";
+  private elapsed = 0;
   private rngState = 20261202;
 
   constructor(
@@ -343,6 +372,22 @@ export class ShopTrafficController {
     this.ecoMode = eco;
   }
 
+  setRaining(raining: boolean) {
+    this.raining = raining;
+  }
+
+  setCrowdMode(mode: CrowdDensityMode) {
+    this.crowdMode = mode;
+  }
+
+  private get blinkOn(): boolean {
+    return Math.floor(this.elapsed * 2.7) % 2 === 0;
+  }
+
+  private get lightsNightOrRain(): boolean {
+    return this.isNight || this.raining;
+  }
+
   /** Pre-parks one car in a free bay at scene startup so the shop immediately has owners ready to depart. */
   seedParkedCar(bayIndexPreference: number, customerId: number): { vehicleId: number; bay: CarParkingBay } | null {
     const car = this.cars.find((c) => c.state === "available");
@@ -379,9 +424,15 @@ export class ShopTrafficController {
     moto.pool.group.rotation.y = bay.ry;
     moto.pool.group.visible = true;
     moto.pool.riderGroup.visible = false;
+    setMotoBasketHelmet(moto.pool.group, true);
     updateMotoRig(moto.pool.group, 0, 0.2, 0.13, true, 1);
     setMotoLights(moto.pool.group, false, this.isNight);
     return { vehicleId: moto.pool.id, presetIndex: moto.pool.presetIndex, bay };
+  }
+
+  setParkedMotoOwner(vehicleId: number, customerId: number) {
+    const moto = this.motos.find((m) => m.pool.id === vehicleId);
+    if (moto) moto.customerId = customerId;
   }
 
   /** Dispatches an available customer car from the main road into an open front parking bay. */
@@ -435,19 +486,20 @@ export class ShopTrafficController {
     moto.pool.group.rotation.y = PI / 2;
     moto.pool.group.visible = true;
     moto.pool.riderGroup.visible = true;
+    setMotoBasketHelmet(moto.pool.group, false);
     updateMotoRig(moto.pool.group, 0, 0, 0, false, 1);
     setMotoLights(moto.pool.group, true, this.isNight);
     return true;
   }
 
-  /** Called by CustomerCrowdController once a car owner has walked back to their driver door and gotten in. */
+  /** Called by CustomerCrowdController once a car owner (and any partner) has walked back and boarded. */
   notifyCarOwnerBoarded(vehicleId: number) {
     const car = this.cars.find((c) => c.pool.id === vehicleId);
     if (!car || !car.bay) return;
     car.state = "starting_engine";
     car.timer = 0.75;
     car.customerId = null;
-    setCarLights(car.pool.group, true, true, this.isNight);
+    setCarLights(car.pool.group, true, true, this.isNight, { signal: "hazard", blinkOn: this.blinkOn });
   }
 
   /** Called by CustomerCrowdController once a kapcai rider has walked back to their parked bike and hopped on. */
@@ -458,7 +510,40 @@ export class ShopTrafficController {
     moto.timer = 0.65;
     moto.customerId = null;
     moto.pool.riderGroup.visible = true;
+    setMotoBasketHelmet(moto.pool.group, false);
     setMotoLights(moto.pool.group, true, this.isNight);
+  }
+
+  /** Returns live tracking data for Entity Follow Cam (including ownerCustomerId for car/moto → customer handoff). */
+  getVehicleFollowInfo(kind: "car" | "moto", vehicleId: number): VehicleFollowInfo | null {
+    if (kind === "car") {
+      const car = this.cars.find((c) => c.pool.id === vehicleId);
+      if (!car) return null;
+      const g = car.pool.group;
+      return {
+        visible: g.visible && car.state !== "available",
+        x: g.position.x,
+        y: 1.05,
+        z: g.position.z,
+        yaw: g.rotation.y,
+        label: car.pool.plate ? `Car · ${car.pool.plate}` : `Car #${car.pool.id + 1}`,
+        state: car.state,
+        ownerCustomerId: car.customerId,
+      };
+    }
+    const moto = this.motos.find((m) => m.pool.id === vehicleId);
+    if (!moto) return null;
+    const g = moto.pool.group;
+    return {
+      visible: g.visible && moto.state !== "available",
+      x: g.position.x,
+      y: 0.95,
+      z: g.position.z,
+      yaw: g.rotation.y,
+      label: `Kapcai #${moto.pool.id + 1}`,
+      state: moto.state,
+      ownerCustomerId: moto.customerId,
+    };
   }
 
   getActiveParkedCarCount(): number {
@@ -538,6 +623,10 @@ export class ShopTrafficController {
 
   private updateCustomerCar(car: ActiveCar, dt: number) {
     const g = car.pool.group;
+    const blink = this.blinkOn;
+    const beamNight = this.lightsNightOrRain;
+    const rainMul = this.raining ? 0.88 : 1;
+
     switch (car.state) {
       case "available":
       case "parked_owner_shopping":
@@ -552,13 +641,16 @@ export class ShopTrafficController {
         const obstacleGap = this.eastLaneObstacleAhead(g.position.x);
         const yieldCap = obstacleGap !== null ? Math.max(0, (obstacleGap - 5.2) * 1.1) : 99;
         const approachCap = distLeft < 9 ? Math.max(2.2, (distLeft / 9) * 6.0) : 6.8;
-        const targetSpeed = Math.min(car.speed, approachCap, yieldCap);
+        const targetSpeed = Math.min(car.speed * rainMul, approachCap, yieldCap);
         const step = targetSpeed * dt;
         g.position.x += step;
         g.position.z = LANE_CAR_EAST_Z;
         g.rotation.y = PI / 2;
         spinCarWheels(g, step, 0);
-        setCarLights(g, true, targetSpeed < 3.4, this.isNight);
+        setCarLights(g, true, targetSpeed < 3.4, beamNight, {
+          signal: distLeft < 14 ? "left" : "none",
+          blinkOn: blink,
+        });
 
         if (g.position.x >= turnX) {
           // Smooth nose-in cubic Bezier aligned cleanly into the bay mouth!
@@ -587,13 +679,16 @@ export class ShopTrafficController {
         const dist = Math.hypot(pt.x - car.prevX, pt.z - car.prevZ);
         const yaw = Math.atan2(pt.dx, pt.dz);
         const dYaw = normalizeAngle(yaw - car.prevYaw);
-        const targetSteer = car.curveT > 0.85 ? 0 : clamp(dYaw / Math.max(dist, 0.03) * 1.35, -0.42, 0.42);
+        const targetSteer = car.curveT > 0.85 ? 0 : clamp((dYaw / Math.max(dist, 0.03)) * 1.35, -0.42, 0.42);
         car.steer += (targetSteer - car.steer) * Math.min(1, dt * 8);
 
         g.position.set(pt.x, 0, pt.z);
         g.rotation.y = yaw;
         spinCarWheels(g, dist, car.steer);
-        setCarLights(g, true, car.curveT > 0.72, this.isNight);
+        setCarLights(g, true, car.curveT > 0.72, beamNight, {
+          signal: car.curveT < 0.92 ? "left" : "none",
+          blinkOn: blink,
+        });
 
         car.prevX = pt.x;
         car.prevZ = pt.z;
@@ -605,7 +700,7 @@ export class ShopTrafficController {
           spinCarWheels(g, 0, 0);
           car.state = "parked_waiting_exit";
           car.timer = 0.65;
-          setCarLights(g, true, true, this.isNight);
+          setCarLights(g, true, true, beamNight);
         }
         return;
       }
@@ -613,7 +708,7 @@ export class ShopTrafficController {
       case "parked_waiting_exit": {
         car.timer -= dt;
         if (car.timer <= 0 && car.bay) {
-          setCarLights(g, false, false, this.isNight);
+          setCarLights(g, false, false, beamNight);
           const ownerId =
             this.callbacks.onVehicleParked?.({
               kind: "car",
@@ -634,7 +729,7 @@ export class ShopTrafficController {
 
       case "starting_engine": {
         car.timer -= dt;
-        setCarLights(g, true, true, this.isNight);
+        setCarLights(g, true, true, beamNight, { signal: "hazard", reverse: true, blinkOn: blink });
         if (car.timer <= 0 && car.bay) {
           // Polite yield: wait briefly if near lane is occupied right behind us
           const laneBlocked = this.isNearLaneBusy(car.bay.x - 13, car.bay.x + 5, car.pool.id);
@@ -666,13 +761,13 @@ export class ShopTrafficController {
         // Reversing: car nose points OPPOSITE to motion tangent!
         const yaw = Math.atan2(-pt.dx, -pt.dz);
         const dYaw = normalizeAngle(yaw - car.prevYaw);
-        const targetSteer = clamp(-dYaw / Math.max(dist, 0.03) * 1.4, -0.44, 0.44);
+        const targetSteer = clamp((-dYaw / Math.max(dist, 0.03)) * 1.4, -0.44, 0.44);
         car.steer += (targetSteer - car.steer) * Math.min(1, dt * 8);
 
         g.position.set(pt.x, 0, pt.z);
         g.rotation.y = yaw;
         spinCarWheels(g, -dist, car.steer);
-        setCarLights(g, true, car.curveT > 0.85, this.isNight);
+        setCarLights(g, true, car.curveT > 0.85, beamNight, { signal: "hazard", reverse: true, blinkOn: blink });
 
         car.prevX = pt.x;
         car.prevZ = pt.z;
@@ -683,7 +778,7 @@ export class ShopTrafficController {
           car.state = "shift_pause";
           car.timer = 0.6;
           car.speed = 0;
-          setCarLights(g, true, true, this.isNight);
+          setCarLights(g, true, true, beamNight);
         }
         return;
       }
@@ -692,7 +787,7 @@ export class ShopTrafficController {
         car.timer -= dt;
         car.steer += (0 - car.steer) * Math.min(1, dt * 10);
         spinCarWheels(g, 0, car.steer);
-        setCarLights(g, true, true, this.isNight);
+        setCarLights(g, true, true, beamNight);
         if (car.timer <= 0) {
           // Release bay as soon as car pulls forward off the bay zone
           if (car.bay) {
@@ -701,7 +796,7 @@ export class ShopTrafficController {
           }
           car.state = "driving_out";
           car.speed = 0.6;
-          setCarLights(g, true, false, this.isNight);
+          setCarLights(g, true, false, beamNight);
         }
         return;
       }
@@ -709,14 +804,14 @@ export class ShopTrafficController {
       case "driving_out": {
         const obstacleGap = this.eastLaneObstacleAhead(g.position.x);
         const yieldCap = obstacleGap !== null ? Math.max(0, (obstacleGap - 5.2) * 1.1) : 99;
-        const target = Math.min(7.2, yieldCap);
+        const target = Math.min(7.2 * rainMul, yieldCap);
         car.speed += (target - car.speed) * Math.min(1, dt * 2.2);
         const step = car.speed * dt;
         g.position.x += step;
         g.position.z = LANE_CAR_EAST_Z;
         g.rotation.y = PI / 2;
         spinCarWheels(g, step, 0);
-        setCarLights(g, true, car.speed < 1.2, this.isNight);
+        setCarLights(g, true, car.speed < 1.2, beamNight);
 
         if (g.position.x >= ROAD_MAX_X) {
           g.visible = false;
@@ -730,6 +825,10 @@ export class ShopTrafficController {
 
   private updateCustomerMoto(moto: ActiveMoto, dt: number) {
     const g = moto.pool.group;
+    const blink = this.blinkOn;
+    const beamNight = this.lightsNightOrRain;
+    const rainMul = this.raining ? 0.88 : 1;
+
     switch (moto.state) {
       case "available":
       case "parked_owner_shopping":
@@ -743,14 +842,14 @@ export class ShopTrafficController {
         const obstacleGap = this.eastLaneObstacleAhead(g.position.x);
         const yieldCap = obstacleGap !== null ? Math.max(0, (obstacleGap - 4.2) * 1.2) : 99;
         const approachCap = distLeft < 8 ? Math.max(2.0, (distLeft / 8) * 6.2) : 7.0;
-        const targetSpeed = Math.min(moto.speed, approachCap, yieldCap);
+        const targetSpeed = Math.min(moto.speed * rainMul, approachCap, yieldCap);
         const step = targetSpeed * dt;
 
         g.position.x += step;
         g.position.z = LANE_MOTO_EAST_Z;
         g.rotation.y = PI / 2;
         updateMotoRig(g, step, 0, 0, false, dt);
-        setMotoLights(g, true, this.isNight);
+        setMotoLights(g, true, beamNight, { signal: distLeft < 12 ? "left" : "none", blinkOn: blink });
 
         if (g.position.x >= turnX) {
           // Crisp kerbside left-turn staying clear of Car Bay 9 (x <= 4.3) before entering the open east apron gap
@@ -778,13 +877,13 @@ export class ShopTrafficController {
         const dist = Math.hypot(pt.x - moto.prevX, pt.z - moto.prevZ);
         const yaw = Math.atan2(pt.dx, pt.dz);
         const dYaw = normalizeAngle(yaw - moto.prevYaw);
-        const steer = clamp(dYaw / Math.max(dist, 0.03) * 0.9, -0.45, 0.45);
+        const steer = clamp((dYaw / Math.max(dist, 0.03)) * 0.9, -0.45, 0.45);
         const lean = moto.curveT > 0.8 ? 0.13 : clamp(-dYaw * 2.2, -0.16, 0.16);
 
         g.position.set(pt.x, 0.015, pt.z);
         g.rotation.y = yaw;
         updateMotoRig(g, dist, steer, lean, moto.curveT > 0.85, dt);
-        setMotoLights(g, true, this.isNight);
+        setMotoLights(g, true, beamNight, { signal: moto.curveT < 0.88 ? "left" : "none", blinkOn: blink });
 
         moto.prevX = pt.x;
         moto.prevZ = pt.z;
@@ -804,7 +903,7 @@ export class ShopTrafficController {
         moto.timer -= dt;
         updateMotoRig(g, 0, 0.2, 0.13, true, dt);
         if (moto.timer <= 0 && moto.bay) {
-          setMotoLights(g, false, this.isNight);
+          setMotoLights(g, false, beamNight);
           moto.pool.riderGroup.visible = false;
           const ownerId =
             this.callbacks.onVehicleParked?.({
@@ -815,9 +914,11 @@ export class ShopTrafficController {
             }) ?? null;
           moto.customerId = ownerId;
           if (ownerId !== null) {
+            setMotoBasketHelmet(g, true);
             moto.state = "parked_owner_shopping";
           } else {
             moto.pool.riderGroup.visible = true;
+            setMotoBasketHelmet(g, false);
             moto.state = "starting_engine";
             moto.timer = 3.0;
           }
@@ -828,9 +929,10 @@ export class ShopTrafficController {
       case "starting_engine": {
         moto.timer -= dt;
         moto.pool.riderGroup.visible = true;
+        setMotoBasketHelmet(g, false);
         // Bike stands upright off kickstand as rider mounts and starts engine
         updateMotoRig(g, 0, 0, 0, false, dt);
-        setMotoLights(g, true, this.isNight);
+        setMotoLights(g, true, beamNight, { signal: "left", blinkOn: blink });
         if (moto.timer <= 0 && moto.bay) {
           const laneBlocked = this.isNearLaneBusy(moto.bay.x - 10, moto.bay.x + 5, undefined, moto.pool.id);
           if (laneBlocked && moto.timer > -4.0) return;
@@ -862,7 +964,7 @@ export class ShopTrafficController {
         g.position.set(moto.bay.x, 0.015, z);
         g.rotation.y = yaw;
         updateMotoRig(g, -distBack, steer, 0, false, dt);
-        setMotoLights(g, true, this.isNight);
+        setMotoLights(g, true, beamNight, { signal: "left", blinkOn: blink });
 
         moto.prevX = moto.bay.x;
         moto.prevZ = z;
@@ -897,7 +999,7 @@ export class ShopTrafficController {
         g.position.set(pt.x, 0.015, pt.z);
         g.rotation.y = yaw;
         updateMotoRig(g, dist, steer, lean, false, dt);
-        setMotoLights(g, true, this.isNight);
+        setMotoLights(g, true, beamNight, { signal: moto.curveT < 0.75 ? "left" : "none", blinkOn: blink });
 
         moto.prevX = pt.x;
         moto.prevZ = pt.z;
@@ -918,14 +1020,14 @@ export class ShopTrafficController {
       case "driving_out": {
         const obstacleGap = this.eastLaneObstacleAhead(g.position.x);
         const yieldCap = obstacleGap !== null ? Math.max(0, (obstacleGap - 4.0) * 1.2) : 99;
-        const target = Math.min(8.4, yieldCap);
+        const target = Math.min(8.4 * rainMul, yieldCap);
         moto.speed += (target - moto.speed) * Math.min(1, dt * 2.5);
         const step = moto.speed * dt;
         g.position.x += step;
         g.position.z = LANE_MOTO_EAST_Z;
         g.rotation.y = PI / 2;
         updateMotoRig(g, step, 0, 0, false, dt);
-        setMotoLights(g, true, this.isNight);
+        setMotoLights(g, true, beamNight);
 
         if (g.position.x >= ROAD_MAX_X) {
           g.visible = false;
@@ -941,8 +1043,12 @@ export class ShopTrafficController {
   private updateRoadTraffic(dt: number) {
     let activeRoadCars = 0;
     let activeRoadMotos = 0;
-    const maxRoadCars = this.ecoMode ? 1 : this.isNight ? 2 : 3;
-    const maxRoadMotos = this.ecoMode ? 1 : 2;
+    const beamNight = this.lightsNightOrRain;
+    const rainMul = this.raining ? 0.88 : 1;
+
+    const maxRoadCars = this.ecoMode ? 1 : this.crowdMode === "quiet" ? 1 : this.crowdMode === "busy" ? 3 : this.isNight ? 2 : 3;
+    const maxRoadMotos = this.ecoMode ? 1 : this.crowdMode === "quiet" ? 1 : 2;
+    const respawnBase = this.crowdMode === "busy" ? 0.9 : this.crowdMode === "quiet" ? 5.5 : 2.0;
 
     for (const rv of this.roadVehicles) {
       if (rv.active) {
@@ -963,7 +1069,7 @@ export class ShopTrafficController {
           );
           if (!crowded) {
             rv.x = spawnX;
-            rv.currentSpeed = rv.pool.speed;
+            rv.currentSpeed = rv.pool.speed * rainMul;
             rv.active = true;
             rv.pool.group.position.set(rv.x, rv.pool.kind === "moto" ? 0.015 : 0, rv.z);
             rv.pool.group.rotation.y = rv.pool.lane === "east" ? PI / 2 : -PI / 2;
@@ -976,7 +1082,7 @@ export class ShopTrafficController {
       }
 
       // Compute polite yielding target speed on eastbound near lane
-      let targetSpeed = rv.pool.speed;
+      let targetSpeed = rv.pool.speed * rainMul;
       if (rv.pool.lane === "east") {
         const gap = this.eastLaneObstacleAhead(rv.x, rv.pool.id);
         if (gap !== null) {
@@ -1002,21 +1108,22 @@ export class ShopTrafficController {
 
       if (rv.pool.kind === "car") {
         spinCarWheels(rv.pool.group, step, 0);
-        setCarLights(rv.pool.group, this.isNight || rv.currentSpeed < 2.5, rv.currentSpeed < 2.2, this.isNight);
+        setCarLights(rv.pool.group, beamNight || rv.currentSpeed < 2.5, rv.currentSpeed < 2.2, beamNight);
       } else {
         updateMotoRig(rv.pool.group, step, 0, 0, false, dt);
-        setMotoLights(rv.pool.group, true, this.isNight);
+        setMotoLights(rv.pool.group, true, beamNight);
       }
 
       if ((dir > 0 && rv.x > ROAD_MAX_X) || (dir < 0 && rv.x < ROAD_MIN_X)) {
         rv.active = false;
         rv.pool.group.visible = false;
-        rv.cooldown = 2.0 + this.rand() * 4.5;
+        rv.cooldown = respawnBase + this.rand() * (this.crowdMode === "busy" ? 1.8 : 4.5);
       }
     }
   }
 
   update(dt: number) {
+    this.elapsed += dt;
     for (const car of this.cars) {
       this.updateCustomerCar(car, dt);
     }

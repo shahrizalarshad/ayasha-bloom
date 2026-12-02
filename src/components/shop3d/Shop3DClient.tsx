@@ -18,7 +18,13 @@ import {
 } from "@/lib/shop3d";
 import { createClient as createBrowserSupabase } from "@/lib/supabase/client";
 import type { DirectorSnapshot } from "./engine/director";
-import { ShopEngine, type CameraPresetId, type GraphicsQuality } from "./engine/ShopEngine";
+import {
+  ShopEngine,
+  type CameraPresetId,
+  type CrowdDensityMode,
+  type FollowableEntity,
+  type GraphicsQuality,
+} from "./engine/ShopEngine";
 import { shopSound } from "./engine/sound";
 import { Shop2DFallback } from "./Shop2DFallback";
 import { StationDrawer } from "./StationDrawer";
@@ -26,14 +32,6 @@ import { StationDrawer } from "./StationDrawer";
 type Props = {
   initialState: ShopState;
 };
-
-const CAMERA_KEYS: { id: CameraPresetId; key: string; label: string }[] = [
-  { id: "overview", key: "1", label: "Overview" },
-  { id: "workshop", key: "2", label: "Workshop" },
-  { id: "counter", key: "3", label: "Counter" },
-  { id: "exterior", key: "4", label: "Street & Rider" },
-  { id: "top", key: "5", label: "Top Cutaway" },
-];
 
 const ATMO_MODES: { id: ShopAtmospherePreset | "auto"; label: string }[] = [
   { id: "auto", label: "Auto MY" },
@@ -48,6 +46,19 @@ export function Shop3DClient({ initialState }: Props) {
   const { t } = useT();
   const s = t.shop3d;
 
+  const cameraKeys = useMemo<{ id: CameraPresetId; key: string; label: string }[]>(
+    () => [
+      { id: "overview", key: "1", label: "Overview" },
+      { id: "workshop", key: "2", label: "Workshop" },
+      { id: "counter", key: "3", label: "Counter" },
+      { id: "exterior", key: "4", label: "Street" },
+      { id: "top", key: "5", label: "Top" },
+      { id: "parking", key: "6", label: s.camParking },
+      { id: "lounge", key: "7", label: s.camLounge },
+    ],
+    [s.camParking, s.camLounge],
+  );
+
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<ShopEngine | null>(null);
@@ -60,10 +71,15 @@ export function Shop3DClient({ initialState }: Props) {
 
   const [activePreset, setActivePreset] = useState<CameraPresetId>("overview");
   const [followActive, setFollowActive] = useState(false);
+  const [followedEntity, setFollowedEntity] = useState<{ entity: FollowableEntity; label: string } | null>(null);
+  const [walkMode, setWalkMode] = useState(false);
   const [shopTv, setShopTv] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [quality, setQuality] = useState<GraphicsQuality>("high");
   const [atmoMode, setAtmoMode] = useState<ShopAtmospherePreset | "auto">("auto");
+  const [raining, setRaining] = useState(false);
+  const [crowdMode, setCrowdMode] = useState<CrowdDensityMode>("normal");
+  const [emotesOn, setEmotesOn] = useState(true);
   const [soundOn, setSoundOn] = useState(false);
   const [fps, setFps] = useState<number | null>(null);
   const [realtimeLive, setRealtimeLive] = useState(false);
@@ -71,6 +87,7 @@ export function Shop3DClient({ initialState }: Props) {
 
   const [selectedTarget, setSelectedTarget] = useState<ShopStationId | "shah" | "aisyah" | null>(null);
   const [hoveredTarget, setHoveredTarget] = useState<ShopStationId | "shah" | "aisyah" | null>(null);
+  const [hoveredEntityLabel, setHoveredEntityLabel] = useState<string | null>(null);
   const [directorSnap, setDirectorSnap] = useState<DirectorSnapshot | null>(null);
   const [showDemoMenu, setShowDemoMenu] = useState(false);
 
@@ -125,6 +142,12 @@ export function Shop3DClient({ initialState }: Props) {
         setActionFeedback(null);
       },
       onHoverChange: (target) => setHoveredTarget(target),
+      onHoverEntityChange: (label) => setHoveredEntityLabel(label),
+      onFollowEntityChange: (info) => {
+        setFollowedEntity(info);
+        if (info) setFollowActive(false);
+      },
+      onWalkModeChange: (enabled) => setWalkMode(enabled),
       onDirectorUpdate: (snap) => setDirectorSnap(snap),
       onFps: (v) => setFps(v),
       onPresetChange: (preset) => setActivePreset(preset),
@@ -193,6 +216,8 @@ export function Shop3DClient({ initialState }: Props) {
   const handleSelectPreset = useCallback((id: CameraPresetId) => {
     setActivePreset(id);
     setFollowActive(false);
+    setFollowedEntity(null);
+    setWalkMode(false);
     setShopTv(false);
     engineRef.current?.setShopTvMode(false);
     engineRef.current?.flyToPreset(id);
@@ -203,6 +228,8 @@ export function Shop3DClient({ initialState }: Props) {
       const next = !prev;
       if (next) {
         setShopTv(false);
+        setFollowedEntity(null);
+        setWalkMode(false);
         engineRef.current?.setShopTvMode(false);
       }
       engineRef.current?.setFollowActive(next);
@@ -210,10 +237,30 @@ export function Shop3DClient({ initialState }: Props) {
     });
   }, []);
 
+  const handleToggleWalk = useCallback(() => {
+    setWalkMode((prev) => {
+      const next = !prev;
+      if (next) {
+        setShopTv(false);
+        setFollowActive(false);
+        setFollowedEntity(null);
+      }
+      engineRef.current?.setWalkMode(next);
+      return next;
+    });
+  }, []);
+
+  const handleStopEntityFollow = useCallback(() => {
+    setFollowedEntity(null);
+    engineRef.current?.clearFollowEntity();
+  }, []);
+
   const handleToggleShopTv = useCallback(async () => {
     const next = !shopTv;
     setShopTv(next);
     setFollowActive(false);
+    setFollowedEntity(null);
+    setWalkMode(false);
     if (next) setSelectedTarget(null);
     engineRef.current?.setShopTvMode(next);
     if (next && wrapperRef.current && !document.fullscreenElement) {
@@ -271,7 +318,7 @@ export function Shop3DClient({ initialState }: Props) {
     [shopState.orders],
   );
 
-  // Laptop keyboard shortcuts (1-5 camera presets, F follow, T Shop TV, R replay, Esc close)
+  // Laptop keyboard shortcuts (1-7 camera presets, F follow, T Shop TV, R replay, Esc close/stop)
   useEffect(() => {
     if (view2D) return;
     const onKey = (e: KeyboardEvent) => {
@@ -282,12 +329,19 @@ export function Shop3DClient({ initialState }: Props) {
       else if (e.key === "3") handleSelectPreset("counter");
       else if (e.key === "4") handleSelectPreset("exterior");
       else if (e.key === "5") handleSelectPreset("top");
+      else if (e.key === "6") handleSelectPreset("parking");
+      else if (e.key === "7") handleSelectPreset("lounge");
       else if (e.key === "f" || e.key === "F") handleToggleFollow();
       else if (e.key === "t" || e.key === "T") void handleToggleShopTv();
       else if (e.key === "r" || e.key === "R") handleReplayToday();
       else if (e.key === "Escape") {
         setSelectedTarget(null);
         setShowDemoMenu(false);
+        handleStopEntityFollow();
+        if (walkMode) {
+          setWalkMode(false);
+          engineRef.current?.setWalkMode(false);
+        }
         if (shopTv) {
           setShopTv(false);
           engineRef.current?.setShopTvMode(false);
@@ -296,7 +350,7 @@ export function Shop3DClient({ initialState }: Props) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view2D, handleSelectPreset, handleToggleFollow, handleToggleShopTv, handleReplayToday, shopTv]);
+  }, [view2D, handleSelectPreset, handleToggleFollow, handleToggleShopTv, handleReplayToday, handleStopEntityFollow, walkMode, shopTv]);
 
   // Fasa 3: Advance real order status from inside the 3D station inspector!
   const handleAdvanceOrder = useCallback(
@@ -337,6 +391,23 @@ export function Shop3DClient({ initialState }: Props) {
   const handleAtmoChange = (mode: ShopAtmospherePreset | "auto") => {
     setAtmoMode(mode);
     engineRef.current?.setAtmosphereMode(mode);
+  };
+
+  const handleToggleRain = () => {
+    const next = !raining;
+    setRaining(next);
+    engineRef.current?.setRaining(next);
+  };
+
+  const handleCrowdChange = (mode: CrowdDensityMode) => {
+    setCrowdMode(mode);
+    engineRef.current?.setCrowdMode(mode);
+  };
+
+  const handleToggleEmotes = () => {
+    const next = !emotesOn;
+    setEmotesOn(next);
+    engineRef.current?.setEmotesEnabled(next);
   };
 
   const handleToggleSound = () => {
@@ -448,10 +519,22 @@ export function Shop3DClient({ initialState }: Props) {
               {shopState.isClosedToday && (
                 <span className="rounded-xl bg-ink px-2.5 py-1 text-white">{s.closedToday}</span>
               )}
+              {directorSnap?.crowdStats && (
+                <span
+                  className="hidden items-center gap-1.5 rounded-xl bg-canvas/90 px-2.5 py-1 text-[10px] font-semibold text-muted md:inline-flex"
+                  title={s.crowdLabel}
+                >
+                  <span>{directorSnap.crowdStats.inside} 👥</span>
+                  <span>·</span>
+                  <span>{directorSnap.crowdStats.parkedCars} 🚗</span>
+                  <span>·</span>
+                  <span>{directorSnap.crowdStats.parkedMotos} 🏍</span>
+                </span>
+              )}
             </div>
           </div>
 
-          {/* Top-Right: Atmosphere, Quality, Sound, Fullscreen / Shop TV */}
+          {/* Top-Right: Atmosphere, Rain, Crowd, Emotes, Quality, Sound, Fullscreen / Shop TV */}
           {!shopTv ? (
             <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/45 bg-[#fbf8f4]/88 p-1.5 shadow-lg backdrop-blur-md">
               {/* Time of Day */}
@@ -471,6 +554,43 @@ export function Shop3DClient({ initialState }: Props) {
                   </button>
                 ))}
               </div>
+
+              {/* Tropical Rain Toggle */}
+              <button
+                type="button"
+                onClick={handleToggleRain}
+                className={`cursor-pointer rounded-xl px-2.5 py-1 text-[11px] font-medium transition ${
+                  raining
+                    ? "bg-[#2c5e8a] text-white shadow-xs"
+                    : "text-muted hover:bg-canvas hover:text-ink"
+                }`}
+              >
+                🌧 {s.rain}
+              </button>
+
+              {/* Crowd Density (Quiet / Normal / Rush Hour) */}
+              <select
+                aria-label={s.crowdLabel}
+                value={crowdMode}
+                onChange={(e) => handleCrowdChange(e.target.value as CrowdDensityMode)}
+                className="cursor-pointer rounded-xl border border-line bg-surface px-2 py-1 text-[11px] font-medium text-ink"
+              >
+                <option value="quiet">{s.crowdQuiet}</option>
+                <option value="normal">{s.crowdNormal}</option>
+                <option value="busy">{s.crowdBusy}</option>
+              </select>
+
+              {/* Emotes toggle */}
+              <button
+                type="button"
+                onClick={handleToggleEmotes}
+                title={s.emotes}
+                className={`cursor-pointer rounded-xl px-2 py-1 text-[11px] font-medium transition ${
+                  emotesOn ? "bg-brand-soft text-brand" : "text-muted hover:bg-canvas hover:text-ink"
+                }`}
+              >
+                ✦ {s.emotes}
+              </button>
 
               {/* Quality */}
               <select
@@ -561,6 +681,35 @@ export function Shop3DClient({ initialState }: Props) {
           </div>
         )}
 
+        {/* CENTER-TOP ENTITY FOLLOW CAM OR WALK MODE BANNER */}
+        {!shopTv && followedEntity && (
+          <div className="pointer-events-auto mx-auto mt-2 flex items-center gap-2 rounded-full border border-white/35 bg-[#1f1419]/86 px-4 py-1.5 text-xs text-white shadow-xl backdrop-blur-md">
+            <span className="inline-block size-2 animate-pulse rounded-full bg-emerald-400" />
+            <span className="text-white/75">{s.following}:</span>
+            <span className="font-semibold text-[#f3d179]">{followedEntity.label}</span>
+            <button
+              type="button"
+              onClick={handleStopEntityFollow}
+              className="ml-1 cursor-pointer rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-semibold text-white hover:bg-white/25"
+            >
+              {s.stop} (Esc)
+            </button>
+          </div>
+        )}
+        {!shopTv && walkMode && !followedEntity && (
+          <div className="pointer-events-auto mx-auto mt-2 flex items-center gap-2 rounded-full border border-white/35 bg-[#1f1419]/84 px-4 py-1.5 text-[11px] font-medium text-[#fbf5ee] shadow-xl backdrop-blur-md">
+            <span>🚶</span>
+            <span>{s.walkHint}</span>
+            <button
+              type="button"
+              onClick={handleToggleWalk}
+              className="ml-1 cursor-pointer rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-white/25"
+            >
+              Esc
+            </button>
+          </div>
+        )}
+
         {/* MIDDLE RIGHT: Interactive Station Inspector Drawer */}
         <div className="flex flex-1 items-center justify-end py-3">
           {!shopTv && (
@@ -576,9 +725,17 @@ export function Shop3DClient({ initialState }: Props) {
         </div>
 
         {/* HOVER HINT PILL */}
-        {hoveredTarget && !selectedTarget && !shopTv && (
+        {!selectedTarget && !shopTv && (hoveredEntityLabel || hoveredTarget) && (
           <div className="mx-auto mb-1 rounded-full bg-[#1f1419]/80 px-3.5 py-1 text-[11px] font-medium text-[#fbf5ee] backdrop-blur-md">
-            {s.clickToInspect} <span className="font-bold text-[#e5b74b] uppercase">{hoveredTarget}</span>
+            {hoveredEntityLabel ? (
+              <>
+                {s.clickToFollow} <span className="font-bold text-[#e5b74b]">{hoveredEntityLabel}</span>
+              </>
+            ) : (
+              <>
+                {s.clickToInspect} <span className="font-bold text-[#e5b74b] uppercase">{hoveredTarget}</span>
+              </>
+            )}
           </div>
         )}
 
@@ -587,31 +744,34 @@ export function Shop3DClient({ initialState }: Props) {
           <div className="flex flex-wrap items-end justify-between gap-3">
             {/* Camera Preset Dock */}
             <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-2xl border border-white/45 bg-[#fbf8f4]/90 p-1.5 shadow-xl backdrop-blur-md">
-              {CAMERA_KEYS.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => handleSelectPreset(c.id)}
-                  className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
-                    activePreset === c.id && !followActive
-                      ? "bg-brand text-white shadow-xs"
-                      : "text-ink/80 hover:bg-canvas hover:text-brand"
-                  }`}
-                >
-                  <span
-                    className={`grid size-4 place-items-center rounded text-[10px] font-bold ${
-                      activePreset === c.id && !followActive ? "bg-white/20 text-white" : "bg-line-soft text-muted"
+              {cameraKeys.map((c) => {
+                const isActive = activePreset === c.id && !followActive && !followedEntity && !walkMode;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => handleSelectPreset(c.id)}
+                    className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition ${
+                      isActive
+                        ? "bg-brand text-white shadow-xs"
+                        : "text-ink/80 hover:bg-canvas hover:text-brand"
                     }`}
                   >
-                    {c.key}
-                  </span>
-                  {c.label}
-                </button>
-              ))}
+                    <span
+                      className={`grid size-4 place-items-center rounded text-[10px] font-bold ${
+                        isActive ? "bg-white/20 text-white" : "bg-line-soft text-muted"
+                      }`}
+                    >
+                      {c.key}
+                    </span>
+                    {c.label}
+                  </button>
+                );
+              })}
               <button
                 type="button"
                 onClick={handleToggleFollow}
-                className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition ${
+                className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition ${
                   followActive ? "bg-[#2b5944] text-white shadow-xs" : "text-ink/80 hover:bg-canvas hover:text-brand"
                 }`}
               >
@@ -623,6 +783,23 @@ export function Shop3DClient({ initialState }: Props) {
                   F
                 </span>
                 {s.follow}
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleWalk}
+                title={s.walkHint}
+                className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition ${
+                  walkMode ? "bg-[#5a3b6e] text-white shadow-xs" : "text-ink/80 hover:bg-canvas hover:text-brand"
+                }`}
+              >
+                <span
+                  className={`rounded px-1 text-[9px] font-bold ${
+                    walkMode ? "bg-white/20 text-white" : "bg-line-soft text-muted"
+                  }`}
+                >
+                  WASD
+                </span>
+                {s.walkMode}
               </button>
             </div>
 

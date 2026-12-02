@@ -532,7 +532,9 @@ function addLight(g, o, lamp, spot, defI) { const L = spot ? new THREE.SpotLight
   L.position.set(lamp[0], lamp[1] - .1, lamp[2]); L.castShadow = false; g.add(L); if (spot) { L.target.position.set(lamp[0], 0, lamp[2]); g.add(L.target); } g.userData.light = L; }
 
 /** Lamp post. style: 'street' (9 m galvanised column, arm toward +z) | 'park' (4 m post-top lantern) | 'heritage' (3.6 m cast-iron lantern). on = emissive, light: true = also one real light (no shadows). */
-export function lampPost(o = {}) { const { style = 'street', on = false, light = false, color } = o, g = root(o), lit = on || light, glass = lit ? M.glassLit : M.glassOff; let h, lamp, wd = .5;
+export function lampPost(o = {}) { const { style = 'street', on = false, light = false, color, dynamic = false } = o, g = root(o), lit = on || light;
+  const glass = dynamic ? new THREE.MeshStandardMaterial({ color: '#e9ecee', roughness: .18, metalness: .1, emissive: '#ffd996', emissiveIntensity: lit ? 3.2 : 0 }) : (lit ? M.glassLit : M.glassOff);
+  let h, lamp, wd = .5;
   if (style === 'park') { h = o.h || 4; const m = paintM(color || '#2b2f31');
     mesh(tubes([[tp(0, 0, 0, .1), tp(0, .3, 0, .09), tp(0, .36, 0, .055), tp(0, h - .42, 0, .045), tp(0, h - .38, 0, .07)]], 12), m, 0, 0, 0, g);
     cyl(.19, .08, .1, m, 0, h - .34, 0, g, 16); noShadow(cyl(.24, .18, .26, glass, 0, h - .16, 0, g, 16)); mesh(lathe([[0, -.02], [.31, -.02], [.3, 0], [.1, .1], [0, .12]], 20), m, 0, h - .01, 0, g); sph(.03, m, 0, h + .12, 0, g, 8);
@@ -548,6 +550,28 @@ export function lampPost(o = {}) { const { style = 'street', on = false, light =
     mesh(tubes([[tp(0, .1, 0, .105), tp(0, 1.3, 0, .1), tp(0, 1.36, 0, .08), tp(0, h - .9, 0, .055), tp(0, h - .35, .06, .05), tp(0, h - .05, .35, .045), tp(0, h + .05, arm * .6, .042), tp(0, h + .06, arm, .04)]], 10), m, 0, 0, 0, g);
     box(.09, .3, .012, M.dark, 0, .75, .1, g); box(.3, .1, .75, m, 0, h + .05, arm + .3, g, .04); noShadow(box(.22, .02, .5, glass, 0, h - .005, arm + .34, g)); lamp = [0, h - .02, arm + .34]; wd = .5; }
   if (light) addLight(g, o, lamp, style === 'street', style === 'street' ? 320 : 45);
+  if (dynamic) {
+    const poolTex = once('lampPoolTex', () => canvasTex(128, 128, (c, w, hh) => {
+      c.clearRect(0, 0, w, hh);
+      const gr = c.createRadialGradient(w / 2, hh / 2, 2, w / 2, hh / 2, w / 2);
+      gr.addColorStop(0, 'rgba(255, 218, 150, 0.36)');
+      gr.addColorStop(0.5, 'rgba(255, 198, 120, 0.14)');
+      gr.addColorStop(1, 'rgba(255, 190, 110, 0)');
+      c.fillStyle = gr; c.fillRect(0, 0, w, hh);
+    }));
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 11.5), new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    pool.rotation.x = -PI / 2; pool.position.set(lamp[0], 0.05, lamp[2]); pool.visible = lit; g.add(pool);
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(.42, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffdf9e', transparent: true, opacity: .38, depthWrite: false, blending: THREE.AdditiveBlending }));
+    halo.position.set(lamp[0], lamp[1] - .06, lamp[2]); halo.visible = lit; g.add(halo);
+    g.userData.lamp = {
+      setNight(isNight) {
+        glass.emissiveIntensity = isNight ? 3.8 : 0;
+        pool.visible = isNight;
+        halo.visible = isNight;
+        if (g.userData.light) g.userData.light.intensity = isNight ? (style === 'street' ? 240 : 38) : 0;
+      },
+    };
+  }
   return done(g, wd, h + .15, style === 'street' ? (o.arm ?? 1.8) + .9 : wd, { lamp }); }
 
 const wireSlots = (h, arms) => { const s = [[0, h - .13, -.75], [0, h - .13, -.28], [0, h - .13, .28], [0, h - .13, .75]]; if (arms > 1) s.push([0, h - 1.23, -.5], [0, h - 1.23, .5]); return s; };

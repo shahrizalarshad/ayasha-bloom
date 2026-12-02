@@ -1,8 +1,10 @@
 import type * as THREE_NS from "three";
 import { people } from "./lib/index.js";
-import type { CarParkingBay, MotoParkingBay, ShopTrafficController, VehicleArrivalNotice } from "./traffic";
+import type { CarParkingBay, CrowdDensityMode, MotoParkingBay, ShopTrafficController, VehicleArrivalNotice } from "./traffic";
 
 const PI = Math.PI;
+
+export type CustomerEmoteKind = "heart" | "camera" | "chat" | "bag";
 
 export type LoungeSeatAnchor = {
   id: string;
@@ -21,6 +23,22 @@ export type PooledCustomer = {
   group: THREE_NS.Group;
   bag: THREE_NS.Group;
   canSit: boolean;
+  label?: string;
+  umbrella?: THREE_NS.Group;
+  emote?: {
+    sprite: THREE_NS.Sprite;
+    setKind: (kind: CustomerEmoteKind) => void;
+  };
+};
+
+export type CustomerFollowInfo = {
+  visible: boolean;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  label: string;
+  boardedVehicle: { kind: "car" | "moto"; vehicleId: number } | null;
 };
 
 export type PublicNodeId =
@@ -167,7 +185,7 @@ export function findPublicPath(fromX: number, fromZ: number, targetNode: PublicN
   return ids.slice(1).map((id) => PUBLIC_NODES[id]);
 }
 
-type ActivitySpotKind = "browse" | "photo" | "counter" | "window";
+type ActivitySpotKind = "browse" | "photo" | "counter" | "window" | "pair_pose" | "pair_cam";
 
 type ActivitySpot = {
   id: string;
@@ -182,6 +200,8 @@ type ActivitySpot = {
 
 const ACTIVITY_SPOTS: ActivitySpot[] = [
   { id: "spot_flower_wall", kind: "photo", x: -4.7, z: -2.45, face: -PI / 2, gateway: "aisle_disp_west", minDur: 4.5, maxDur: 8.0 },
+  { id: "spot_flower_pose", kind: "pair_pose", x: -5.18, z: -2.45, face: PI / 2, gateway: "aisle_disp_west", minDur: 5.5, maxDur: 7.5 },
+  { id: "spot_flower_cam", kind: "pair_cam", x: -3.55, z: -2.45, face: -PI / 2, gateway: "aisle_disp_mid", minDur: 5.5, maxDur: 7.5 },
   { id: "spot_plinth3", kind: "browse", x: -1.9, z: -2.55, face: -PI * 0.65, gateway: "aisle_disp_mid", minDur: 4.0, maxDur: 7.5 },
   { id: "spot_round_table_l", kind: "browse", x: -4.45, z: -3.75, face: 0.45, gateway: "aisle_disp_west", minDur: 4.0, maxDur: 7.0 },
   { id: "spot_round_table_r", kind: "browse", x: -2.95, z: -5.3, face: -1.15, gateway: "aisle_disp_back", minDur: 4.0, maxDur: 7.5 },
@@ -195,16 +215,16 @@ const ACTIVITY_SPOTS: ActivitySpot[] = [
   { id: "spot_side_window", kind: "window", x: 7.35, z: -4.0, face: -PI / 2, gateway: "street_side_mid", minDur: 2.5, maxDur: 4.5 },
 ];
 
-type CustomerAnimMode = "idle" | "walk" | "browse" | "photo" | "sit" | "sit_phone" | "wave";
+type CustomerAnimMode = "idle" | "walk" | "browse" | "photo" | "pose" | "sit" | "sit_phone" | "wave";
 
 type TransportLink =
   | { kind: "foot"; exitNode: PublicNodeId }
-  | { kind: "car"; vehicleId: number; bay: CarParkingBay }
+  | { kind: "car"; vehicleId: number; bay: CarParkingBay; side: "driver" | "passenger" }
   | { kind: "moto"; vehicleId: number; bay: MotoParkingBay };
 
 type ItineraryStep =
-  | { kind: "spot"; spotId: string; anim: CustomerAnimMode; duration: number; receiveBag?: boolean }
-  | { kind: "seat"; seatId: string; anim: "sit" | "sit_phone"; duration: number };
+  | { kind: "spot"; spotId: string; anim: CustomerAnimMode; duration: number; receiveBag?: boolean; emote?: CustomerEmoteKind }
+  | { kind: "seat"; seatId: string; anim: "sit" | "sit_phone"; duration: number; emote?: CustomerEmoteKind };
 
 type CustomerAgentState = "offstage" | "walking_to_step" | "at_step" | "sitting" | "standing_up" | "exiting" | "boarding";
 
@@ -212,6 +232,7 @@ type ActiveCustomer = {
   pool: PooledCustomer;
   state: CustomerAgentState;
   transport: TransportLink;
+  partnerId: number | null;
   itinerary: ItineraryStep[];
   currentStep: ItineraryStep | null;
   reservedSlotId: string | null;
@@ -222,6 +243,10 @@ type ActiveCustomer = {
   timer: number;
   hasBag: boolean;
   isInsideShop: boolean;
+  holdingUmbrella: boolean;
+  emoteTimer: number;
+  emoteMaxDur: number;
+  lastBoardedVehicle: { kind: "car" | "moto"; vehicleId: number } | null;
   baseSpeed: number;
   phaseOffset: number;
 };
@@ -241,8 +266,8 @@ export type CrowdCallbacks = {
 /**
  * Orchestrates living ambient customers inside and outside Ayasha Blooms:
  * - Pre-allocated customer pool (zero runtime allocations / leaks)
- * - Coupled lifecycle with ShopTrafficController (cars & kapcai motorcycles!)
- * - Street passersby, walk-in browsers, Flower Wall photo-takers, lounge sitters, and counter shoppers with gift bags
+ * - Coupled lifecycle with ShopTrafficController (cars, couples & kapcai motorcycles!)
+ * - Street passersby, walk-in browsers, paired Flower Wall photo shoots, lounge sitters, emotes & rain umbrellas
  * - Exclusive slot reservation, soft personal-space steering, pickup_handover yield, and closed-shop respect
  */
 export class CustomerCrowdController {
@@ -252,9 +277,13 @@ export class CustomerCrowdController {
   private callbacks: CrowdCallbacks;
 
   private reservedSlots = new Set<string>();
+  private carPassengersRemaining = new Map<number, number>();
   private shopClosed = false;
   private isNight = false;
   private ecoMode = false;
+  private raining = false;
+  private emotesEnabled = true;
+  private crowdMode: CrowdDensityMode = "normal";
   private pickupCounterBusy = false;
 
   private spawnTimer = 2.0;
@@ -278,10 +307,13 @@ export class CustomerCrowdController {
     this.agents = opts.customers.map((pool, i) => {
       pool.group.visible = false;
       pool.bag.visible = false;
+      if (pool.umbrella) pool.umbrella.visible = false;
+      if (pool.emote) pool.emote.sprite.visible = false;
       return {
         pool,
         state: "offstage",
         transport: { kind: "foot", exitNode: "street_left" },
+        partnerId: null,
         itinerary: [],
         currentStep: null,
         reservedSlotId: null,
@@ -292,6 +324,10 @@ export class CustomerCrowdController {
         timer: 0,
         hasBag: false,
         isInsideShop: false,
+        holdingUmbrella: false,
+        emoteTimer: 0,
+        emoteMaxDur: 2.6,
+        lastBoardedVehicle: null,
         baseSpeed: 1.08 + ((i * 37) % 10) * 0.036,
         phaseOffset: i * 1.17,
       };
@@ -337,9 +373,10 @@ export class CustomerCrowdController {
     if (sitter && sofaSeat) {
       const seeded = this.traffic.seedParkedCar(7, sitter.pool.id);
       if (seeded) {
+        this.carPassengersRemaining.set(seeded.vehicleId, 1);
         this.reservedSlots.add(sofaSeat.id);
         sitter.reservedSlotId = sofaSeat.id;
-        sitter.transport = { kind: "car", vehicleId: seeded.vehicleId, bay: seeded.bay };
+        sitter.transport = { kind: "car", vehicleId: seeded.vehicleId, bay: seeded.bay, side: "driver" };
         sitter.state = "sitting";
         sitter.isInsideShop = true;
         sitter.hasBag = false;
@@ -352,7 +389,7 @@ export class CustomerCrowdController {
         sitter.animMode = "sit_phone";
         sitter.currentStep = { kind: "seat", seatId: sofaSeat.id, anim: "sit_phone", duration: 9.5 };
         sitter.timer = 9.5;
-        sitter.itinerary = [{ kind: "spot", spotId: "spot_counter_2", anim: "idle", duration: 4.5, receiveBag: true }];
+        sitter.itinerary = [{ kind: "spot", spotId: "spot_counter_2", anim: "idle", duration: 4.5, receiveBag: true, emote: "bag" }];
       }
     }
 
@@ -362,9 +399,10 @@ export class CustomerCrowdController {
     if (buyer && counterSpot) {
       const seeded = this.traffic.seedParkedCar(8, buyer.pool.id);
       if (seeded) {
+        this.carPassengersRemaining.set(seeded.vehicleId, 1);
         this.reservedSlots.add(counterSpot.id);
         buyer.reservedSlotId = counterSpot.id;
-        buyer.transport = { kind: "car", vehicleId: seeded.vehicleId, bay: seeded.bay };
+        buyer.transport = { kind: "car", vehicleId: seeded.vehicleId, bay: seeded.bay, side: "driver" };
         buyer.state = "at_step";
         buyer.isInsideShop = true;
         buyer.hasBag = false;
@@ -374,7 +412,7 @@ export class CustomerCrowdController {
         buyer.pool.group.visible = true;
         buyer.targetFace = counterSpot.face;
         buyer.animMode = "idle";
-        buyer.currentStep = { kind: "spot", spotId: counterSpot.id, anim: "idle", duration: 5.5, receiveBag: true };
+        buyer.currentStep = { kind: "spot", spotId: counterSpot.id, anim: "idle", duration: 5.5, receiveBag: true, emote: "bag" };
         buyer.timer = 5.5;
         buyer.itinerary = [];
       }
@@ -388,6 +426,7 @@ export class CustomerCrowdController {
       : null;
     const displaySpot = ACTIVITY_SPOTS.find((s) => s.id === "spot_plinth3");
     if (motoSeed && motoShopper && displaySpot) {
+      this.traffic.setParkedMotoOwner(motoSeed.vehicleId, motoShopper.pool.id);
       this.reservedSlots.add(displaySpot.id);
       motoShopper.reservedSlotId = displaySpot.id;
       motoShopper.transport = { kind: "moto", vehicleId: motoSeed.vehicleId, bay: motoSeed.bay };
@@ -398,9 +437,9 @@ export class CustomerCrowdController {
       motoShopper.pool.group.visible = true;
       motoShopper.targetFace = displaySpot.face;
       motoShopper.animMode = "browse";
-      motoShopper.currentStep = { kind: "spot", spotId: displaySpot.id, anim: "browse", duration: 5.0 };
+      motoShopper.currentStep = { kind: "spot", spotId: displaySpot.id, anim: "browse", duration: 5.0, emote: "heart" };
       motoShopper.timer = 5.0;
-      motoShopper.itinerary = [{ kind: "spot", spotId: "spot_flower_wall", anim: "photo", duration: 5.5 }];
+      motoShopper.itinerary = [{ kind: "spot", spotId: "spot_flower_wall", anim: "photo", duration: 5.5, emote: "camera" }];
     }
 
     // 4. One walk-in customer already entering through the front walkway!
@@ -432,6 +471,7 @@ export class CustomerCrowdController {
         spotId: first.id,
         anim,
         duration: first.minDur + this.rand() * (first.maxDur - first.minDur),
+        emote: anim === "photo" ? "camera" : this.rand() < 0.55 ? "heart" : undefined,
       });
     }
 
@@ -457,6 +497,7 @@ export class CustomerCrowdController {
           spotId: second.id,
           anim,
           duration: second.minDur + this.rand() * (second.maxDur - second.minDur),
+          emote: anim === "photo" ? "camera" : this.rand() < 0.5 ? "heart" : undefined,
         });
       }
     }
@@ -472,11 +513,94 @@ export class CustomerCrowdController {
           anim: "idle",
           duration: counter.minDur + this.rand() * (counter.maxDur - counter.minDur),
           receiveBag: true,
+          emote: "bag",
         });
       }
     }
 
     return steps;
+  }
+
+  /** Builds coordinated paired activities for couples / friends visiting together. */
+  private buildPairItineraries(
+    lead: ActiveCustomer,
+    companion: ActiveCustomer,
+  ): { leadSteps: ItineraryStep[]; compSteps: ItineraryStep[] } {
+    const leadSteps: ItineraryStep[] = [];
+    const compSteps: ItineraryStep[] = [];
+    const used = new Set<string>();
+
+    // Stop 1: Paired Flower Wall photo shoot (companion poses at wall, lead snaps photo!) or twin display browsing
+    const canPhotoShoot =
+      !this.reservedSlots.has("spot_flower_pose") &&
+      !this.reservedSlots.has("spot_flower_cam") &&
+      !this.reservedSlots.has("spot_flower_wall") &&
+      this.rand() < 0.68;
+
+    if (canPhotoShoot) {
+      const dur = 6.2 + this.rand() * 2.2;
+      leadSteps.push({ kind: "spot", spotId: "spot_flower_cam", anim: "photo", duration: dur, emote: "camera" });
+      compSteps.push({ kind: "spot", spotId: "spot_flower_pose", anim: "pose", duration: dur, emote: "heart" });
+      used.add("spot_flower_cam");
+      used.add("spot_flower_pose");
+    } else {
+      const s1 = this.pickFreeSpot(["browse"], used);
+      if (s1) {
+        used.add(s1.id);
+        leadSteps.push({ kind: "spot", spotId: s1.id, anim: "browse", duration: 5.5, emote: "heart" });
+      }
+      const s2 = this.pickFreeSpot(["browse"], used);
+      if (s2) {
+        used.add(s2.id);
+        compSteps.push({ kind: "spot", spotId: s2.id, anim: "browse", duration: 5.5, emote: "chat" });
+      }
+    }
+
+    // Stop 2: Sit side-by-side on the sofa chatting (if both wear pants & two sofa seats are free!)
+    const sofa0 = this.seats.find((s) => s.id === "sofa_0" && !this.reservedSlots.has(s.id));
+    const sofa1 = this.seats.find((s) => s.id === "sofa_1" && !this.reservedSlots.has(s.id));
+    if (lead.pool.canSit && companion.pool.canSit && sofa0 && sofa1 && this.rand() < 0.55) {
+      const sitDur = 8.5 + this.rand() * 5.0;
+      leadSteps.push({ kind: "seat", seatId: sofa0.id, anim: "sit", duration: sitDur, emote: "chat" });
+      compSteps.push({ kind: "seat", seatId: sofa1.id, anim: "sit", duration: sitDur, emote: "chat" });
+    }
+
+    // Stop 3: Visit counter together — lead receives the Ayasha Blooms gift bag while partner waits beside!
+    const cLead = this.pickFreeSpot(["counter"], used);
+    if (cLead) {
+      used.add(cLead.id);
+      const dur = 5.0 + this.rand() * 2.2;
+      leadSteps.push({ kind: "spot", spotId: cLead.id, anim: "idle", duration: dur, receiveBag: true, emote: "bag" });
+      const cPartner = this.pickFreeSpot(["counter"], used) ?? this.pickFreeSpot(["browse"], used);
+      if (cPartner) {
+        used.add(cPartner.id);
+        compSteps.push({ kind: "spot", spotId: cPartner.id, anim: "idle", duration: dur, emote: "chat" });
+      }
+    }
+
+    return { leadSteps, compSteps };
+  }
+
+  private resetAgentForTrip(agent: ActiveCustomer) {
+    agent.hasBag = false;
+    agent.pool.bag.visible = false;
+    agent.isInsideShop = false;
+    agent.holdingUmbrella = false;
+    if (agent.pool.umbrella) agent.pool.umbrella.visible = false;
+    if (agent.pool.emote) agent.pool.emote.sprite.visible = false;
+    agent.emoteTimer = 0;
+    agent.currentStep = null;
+    agent.partnerId = null;
+    agent.lastBoardedVehicle = null;
+    this.releaseSlot(agent);
+  }
+
+  private triggerEmote(agent: ActiveCustomer, kind: CustomerEmoteKind, duration = 2.6) {
+    if (!this.emotesEnabled || !agent.pool.emote) return;
+    agent.pool.emote.setKind(kind);
+    agent.pool.emote.sprite.visible = true;
+    agent.emoteTimer = duration;
+    agent.emoteMaxDur = duration;
   }
 
   /** Called by ShopTrafficController when a customer car or kapcai finishes parking! */
@@ -494,21 +618,48 @@ export class CustomerCrowdController {
     }
     if (!agent) return null;
 
-    agent.hasBag = false;
-    agent.pool.bag.visible = false;
-    agent.isInsideShop = false;
-    agent.currentStep = null;
-    this.releaseSlot(agent);
+    this.resetAgentForTrip(agent);
 
     if (notice.kind === "car") {
-      agent.transport = { kind: "car", vehicleId: notice.vehicleId, bay: notice.bay };
+      // ~40% of arriving cars bring a paired couple (driver + passenger)!
+      const companion =
+        !this.ecoMode && this.rand() < 0.42
+          ? this.agents.find((a) => a.state === "offstage" && a.pool.id !== agent.pool.id)
+          : undefined;
+
+      agent.transport = { kind: "car", vehicleId: notice.vehicleId, bay: notice.bay, side: "driver" };
       agent.pool.group.position.set(notice.bay.doorX, 0, notice.bay.doorZ);
       agent.pool.group.rotation.y = PI;
-    } else {
-      agent.transport = { kind: "moto", vehicleId: notice.vehicleId, bay: notice.bay };
-      agent.pool.group.position.set(notice.bay.dismountX, 0, notice.bay.dismountZ);
-      agent.pool.group.rotation.y = PI;
+      agent.pool.group.visible = true;
+
+      if (companion) {
+        this.resetAgentForTrip(companion);
+        agent.partnerId = companion.pool.id;
+        companion.partnerId = agent.pool.id;
+        this.carPassengersRemaining.set(notice.vehicleId, 2);
+
+        companion.transport = { kind: "car", vehicleId: notice.vehicleId, bay: notice.bay, side: "passenger" };
+        // Passenger exits opposite side of the parked car (car faces -Z so left/passenger door is bay.x - 1.18)
+        companion.pool.group.position.set(notice.bay.x - 1.18, 0, notice.bay.doorZ + 0.15);
+        companion.pool.group.rotation.y = PI;
+        companion.pool.group.visible = true;
+
+        const { leadSteps, compSteps } = this.buildPairItineraries(agent, companion);
+        agent.itinerary = leadSteps;
+        companion.itinerary = compSteps;
+        this.advanceAgentToNextStep(agent, true);
+        this.advanceAgentToNextStep(companion, true);
+      } else {
+        this.carPassengersRemaining.set(notice.vehicleId, 1);
+        agent.itinerary = this.buildShopItinerary(agent);
+        this.advanceAgentToNextStep(agent, true);
+      }
+      return agent.pool.id;
     }
+
+    agent.transport = { kind: "moto", vehicleId: notice.vehicleId, bay: notice.bay };
+    agent.pool.group.position.set(notice.bay.dismountX, 0, notice.bay.dismountZ);
+    agent.pool.group.rotation.y = PI;
     agent.pool.group.visible = true;
     agent.itinerary = this.buildShopItinerary(agent);
     this.advanceAgentToNextStep(agent, true);
@@ -516,11 +667,7 @@ export class CustomerCrowdController {
   }
 
   private startWalkInCustomer(agent: ActiveCustomer, startPos: { x: number; z: number }, exitNode: PublicNodeId) {
-    agent.hasBag = false;
-    agent.pool.bag.visible = false;
-    agent.isInsideShop = false;
-    agent.currentStep = null;
-    this.releaseSlot(agent);
+    this.resetAgentForTrip(agent);
     agent.transport = { kind: "foot", exitNode };
     agent.pool.group.position.set(startPos.x, 0, startPos.z);
     agent.pool.group.rotation.y = startPos.x < 0 ? PI / 2 : -PI / 2;
@@ -529,12 +676,36 @@ export class CustomerCrowdController {
     this.advanceAgentToNextStep(agent, false);
   }
 
+  private startWalkInPair(
+    lead: ActiveCustomer,
+    companion: ActiveCustomer,
+    startPos: { x: number; z: number },
+    exitNode: PublicNodeId,
+  ) {
+    this.resetAgentForTrip(lead);
+    this.resetAgentForTrip(companion);
+    lead.partnerId = companion.pool.id;
+    companion.partnerId = lead.pool.id;
+
+    lead.transport = { kind: "foot", exitNode };
+    companion.transport = { kind: "foot", exitNode };
+    lead.pool.group.position.set(startPos.x, 0, startPos.z);
+    companion.pool.group.position.set(startPos.x + (startPos.x < 0 ? -0.65 : 0.65), 0, startPos.z + 0.35);
+    const yaw = startPos.x < 0 ? PI / 2 : -PI / 2;
+    lead.pool.group.rotation.y = yaw;
+    companion.pool.group.rotation.y = yaw;
+    lead.pool.group.visible = true;
+    companion.pool.group.visible = true;
+
+    const { leadSteps, compSteps } = this.buildPairItineraries(lead, companion);
+    lead.itinerary = leadSteps;
+    companion.itinerary = compSteps;
+    this.advanceAgentToNextStep(lead, false);
+    this.advanceAgentToNextStep(companion, false);
+  }
+
   private startPasserby(agent: ActiveCustomer, fromLeft: boolean) {
-    agent.hasBag = false;
-    agent.pool.bag.visible = false;
-    agent.isInsideShop = false;
-    agent.currentStep = null;
-    this.releaseSlot(agent);
+    this.resetAgentForTrip(agent);
 
     const startNode: PublicNodeId = fromLeft ? "street_left" : "street_side_far";
     const exitNode: PublicNodeId = fromLeft ? "street_side_far" : "street_left";
@@ -544,9 +715,9 @@ export class CustomerCrowdController {
     agent.pool.group.rotation.y = fromLeft ? PI / 2 : 0;
     agent.pool.group.visible = true;
 
-    // 55% chance to pause briefly at an exterior window / A-frame sign while strolling past
+    // 55% chance to pause briefly at an exterior window / A-frame sign while strolling past (less likely in rain)
     const used = new Set<string>();
-    const glance = this.rand() < 0.55 ? this.pickFreeSpot(["window"], used) : null;
+    const glance = this.rand() < (this.raining ? 0.25 : 0.55) ? this.pickFreeSpot(["window"], used) : null;
     agent.itinerary = glance
       ? [
           {
@@ -554,6 +725,7 @@ export class CustomerCrowdController {
             spotId: glance.id,
             anim: "browse",
             duration: glance.minDur + this.rand() * (glance.maxDur - glance.minDur),
+            emote: "heart",
           },
         ]
       : [];
@@ -584,7 +756,8 @@ export class CustomerCrowdController {
 
         const path: PublicWaypoint[] = [];
         if (fromVehicleBay && agent.transport.kind === "car") {
-          path.push({ x: agent.transport.bay.walkwayX, z: agent.transport.bay.walkwayZ });
+          const walkX = agent.transport.side === "passenger" ? agent.transport.bay.x - 1.18 : agent.transport.bay.walkwayX;
+          path.push({ x: walkX, z: agent.transport.bay.walkwayZ });
         } else if (fromVehicleBay && agent.transport.kind === "moto") {
           path.push({ x: agent.transport.bay.walkwayX, z: agent.transport.bay.walkwayZ });
         }
@@ -628,12 +801,15 @@ export class CustomerCrowdController {
 
     if (agent.transport.kind === "car") {
       const bay = agent.transport.bay;
+      const isPassenger = agent.transport.side === "passenger";
+      const targetDoorX = isPassenger ? bay.x - 1.18 : bay.doorX;
+      const targetFace = isPassenger ? PI / 2 : -PI / 2;
       const gateway: PublicNodeId = bay.x < 0 ? "paving_mid_l" : "paving_mid_r";
       const path = findPublicPath(gx, gz, gateway);
-      path.push({ x: bay.walkwayX, z: bay.walkwayZ });
-      path.push({ x: bay.doorX, z: bay.doorZ, face: -PI / 2 });
+      path.push({ x: targetDoorX, z: bay.walkwayZ });
+      path.push({ x: targetDoorX, z: bay.doorZ, face: targetFace });
       agent.path = path;
-      agent.targetFace = -PI / 2;
+      agent.targetFace = targetFace;
       agent.state = "exiting";
       return;
     }
@@ -663,6 +839,12 @@ export class CustomerCrowdController {
 
   private isInsideShopBounds(x: number, z: number): boolean {
     return z < 0.1 && Math.abs(x) < 6.0;
+  }
+
+  private isExposedToRain(x: number, z: number): boolean {
+    if (!this.raining) return false;
+    // Sheltered indoors and under the covered five-foot way veranda (z <= 2.45 && |x| <= 6.3)
+    return z > 2.45 || Math.abs(x) > 6.3;
   }
 
   setShopClosed(closed: boolean) {
@@ -696,6 +878,38 @@ export class CustomerCrowdController {
     this.traffic.setEcoMode(eco);
   }
 
+  setRaining(raining: boolean) {
+    this.raining = raining;
+    this.traffic.setRaining(raining);
+    if (!raining) {
+      for (const a of this.agents) {
+        a.holdingUmbrella = false;
+        if (a.pool.umbrella) a.pool.umbrella.visible = false;
+      }
+    }
+  }
+
+  setEmotesEnabled(enabled: boolean) {
+    this.emotesEnabled = enabled;
+    if (!enabled) {
+      for (const a of this.agents) {
+        a.emoteTimer = 0;
+        if (a.pool.emote) a.pool.emote.sprite.visible = false;
+      }
+    }
+  }
+
+  setCrowdMode(mode: CrowdDensityMode) {
+    this.crowdMode = mode;
+    this.traffic.setCrowdMode(mode);
+    // Nudge spawn timers immediately when switching to Busy so the rush kicks in briskly
+    if (mode === "busy") {
+      this.carDispatchTimer = Math.min(this.carDispatchTimer, 1.5);
+      this.motoDispatchTimer = Math.min(this.motoDispatchTimer, 2.5);
+      this.spawnTimer = Math.min(this.spawnTimer, 1.2);
+    }
+  }
+
   /** Reserves primary counter spot for real Supabase pickup_handover events; politely moves ambient shopper aside. */
   setPickupCounterBusy(busy: boolean) {
     this.pickupCounterBusy = busy;
@@ -705,6 +919,7 @@ export class CustomerCrowdController {
         if (a.state === "at_step") {
           a.hasBag = true;
           a.pool.bag.visible = true;
+          this.triggerEmote(a, "bag", 2.4);
           a.timer = 0.2;
         } else if (a.state === "walking_to_step") {
           this.advanceAgentToNextStep(a, false);
@@ -713,15 +928,44 @@ export class CustomerCrowdController {
     }
   }
 
-  getActiveCounts(): { inside: number; outside: number; reserved: number } {
+  getActiveCounts(): { inside: number; outside: number; reserved: number; pairs: number } {
     let inside = 0;
     let outside = 0;
+    let pairedAgents = 0;
     for (const a of this.agents) {
       if (a.state === "offstage") continue;
       if (this.isInsideShopBounds(a.pool.group.position.x, a.pool.group.position.z)) inside += 1;
       else outside += 1;
+      if (a.partnerId !== null) pairedAgents += 1;
     }
-    return { inside, outside, reserved: this.reservedSlots.size };
+    return { inside, outside, reserved: this.reservedSlots.size, pairs: Math.floor(pairedAgents / 2) };
+  }
+
+  /** Minimum horizontal distance from any visible active customer to the front glass doorway (0, 0.2). */
+  getClosestDoorDistance(): number {
+    let best = Infinity;
+    for (const a of this.agents) {
+      if (a.state === "offstage" || !a.pool.group.visible) continue;
+      const d = Math.hypot(a.pool.group.position.x - 0, a.pool.group.position.z - 0.2);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+
+  /** Returns live tracking data for Entity Follow Cam (including boarded vehicle for automatic handoff). */
+  getCustomerFollowInfo(customerId: number): CustomerFollowInfo | null {
+    const a = this.agents.find((x) => x.pool.id === customerId);
+    if (!a) return null;
+    const g = a.pool.group;
+    return {
+      visible: a.state !== "offstage" && g.visible,
+      x: g.position.x,
+      y: a.state === "sitting" ? 1.0 : 1.32,
+      z: g.position.z,
+      yaw: g.rotation.y,
+      label: a.pool.label ?? `Customer #${a.pool.id + 1}`,
+      boardedVehicle: a.lastBoardedVehicle,
+    };
   }
 
   /** Returns active customer world positions for soft personal-space steering. */
@@ -739,10 +983,12 @@ export class CustomerCrowdController {
       const dx = other.pool.group.position.x - sx;
       const dz = other.pool.group.position.z - sz;
       const d = Math.hypot(dx, dz);
-      if (d > 0.01 && d < 0.82) {
+      // Partners comfortably walk slightly closer together than strangers
+      const radius = other.pool.id === self.partnerId ? 0.56 : 0.82;
+      if (d > 0.01 && d < radius) {
         const ahead = (dx * moveDx + dz * moveDz) / (d * len);
         if (ahead > -0.15) {
-          const push = ((0.82 - d) / 0.82) * 0.42;
+          const push = ((radius - d) / radius) * 0.42;
           // Gently steer to the right (natural shoulder-pass)
           ox += rx * push;
           oz += rz * push;
@@ -750,6 +996,56 @@ export class CustomerCrowdController {
       }
     }
     return { ox, oz };
+  }
+
+  private updateEmote(agent: ActiveCustomer, dt: number) {
+    const emote = agent.pool.emote;
+    if (!emote) return;
+    if (!this.emotesEnabled || agent.emoteTimer <= 0 || agent.state === "offstage") {
+      emote.sprite.visible = false;
+      agent.emoteTimer = 0;
+      return;
+    }
+    agent.emoteTimer -= dt;
+    if (agent.emoteTimer <= 0) {
+      emote.sprite.visible = false;
+      return;
+    }
+    const age = agent.emoteMaxDur - agent.emoteTimer;
+    const p = age / agent.emoteMaxDur;
+    const pop = p < 0.14 ? p / 0.14 : p > 0.78 ? (1 - p) / 0.22 : 1;
+    const baseY = agent.state === "sitting" ? 1.56 : 1.98;
+    emote.sprite.position.y = baseY + Math.sin(this.elapsed * 4.5 + agent.phaseOffset) * 0.045 + p * 0.08;
+    const s = 0.34 * Math.max(0.01, pop);
+    emote.sprite.scale.set(s, s, 1);
+    emote.sprite.visible = true;
+  }
+
+  private updateUmbrella(agent: ActiveCustomer, dt: number) {
+    const g = agent.pool.group;
+    const wantUmbrella =
+      agent.state !== "offstage" &&
+      agent.state !== "sitting" &&
+      agent.state !== "boarding" &&
+      this.isExposedToRain(g.position.x, g.position.z);
+
+    agent.holdingUmbrella = wantUmbrella;
+    const umb = agent.pool.umbrella;
+    if (!umb) return;
+
+    if (wantUmbrella) {
+      umb.visible = true;
+      const cur = umb.scale.x;
+      const next = cur + (1 - cur) * Math.min(1, dt * 10);
+      umb.scale.setScalar(next);
+    } else if (umb.visible) {
+      const next = umb.scale.x + (0.05 - umb.scale.x) * Math.min(1, dt * 12);
+      umb.scale.setScalar(next);
+      if (next <= 0.12) {
+        umb.visible = false;
+        umb.scale.setScalar(0.1);
+      }
+    }
   }
 
   private updateAgent(agent: ActiveCustomer, dt: number) {
@@ -767,7 +1063,8 @@ export class CustomerCrowdController {
           const dx = target.x - g.position.x;
           const dz = target.z - g.position.z;
           const dist = Math.hypot(dx, dz);
-          const step = agent.baseSpeed * dt;
+          const rainHurry = agent.holdingUmbrella ? 1.18 : 1;
+          const step = agent.baseSpeed * rainHurry * dt;
 
           if (dist <= step + 0.04) {
             g.position.x = target.x;
@@ -798,10 +1095,14 @@ export class CustomerCrowdController {
             agent.state = "sitting";
             agent.animMode = agent.currentStep.anim;
             agent.timer = agent.currentStep.duration;
+            if (agent.currentStep.emote) this.triggerEmote(agent, agent.currentStep.emote, 3.0);
           } else {
             agent.state = "at_step";
             agent.animMode = agent.currentStep.anim;
             agent.timer = agent.currentStep.duration;
+            if (agent.currentStep.emote && !agent.currentStep.receiveBag) {
+              this.triggerEmote(agent, agent.currentStep.emote, 2.8);
+            }
           }
         } else if (agent.state === "exiting") {
           if (agent.transport.kind === "car" || agent.transport.kind === "moto") {
@@ -812,7 +1113,11 @@ export class CustomerCrowdController {
             // Foot customer reached off-stage street edge
             g.visible = false;
             agent.pool.bag.visible = false;
+            if (agent.pool.umbrella) agent.pool.umbrella.visible = false;
+            if (agent.pool.emote) agent.pool.emote.sprite.visible = false;
             agent.hasBag = false;
+            agent.holdingUmbrella = false;
+            agent.partnerId = null;
             agent.state = "offstage";
             return;
           }
@@ -829,6 +1134,7 @@ export class CustomerCrowdController {
           if (agent.currentStep?.kind === "spot" && agent.currentStep.receiveBag) {
             agent.hasBag = true;
             agent.pool.bag.visible = true;
+            this.triggerEmote(agent, "bag", 2.8);
             this.callbacks.onCustomerLeftCounter?.();
           }
           this.advanceAgentToNextStep(agent, false);
@@ -874,11 +1180,23 @@ export class CustomerCrowdController {
           const tr = agent.transport;
           g.visible = false;
           agent.pool.bag.visible = false;
+          if (agent.pool.umbrella) agent.pool.umbrella.visible = false;
+          if (agent.pool.emote) agent.pool.emote.sprite.visible = false;
           agent.hasBag = false;
+          agent.holdingUmbrella = false;
+          agent.partnerId = null;
           agent.state = "offstage";
           if (tr.kind === "car") {
-            this.traffic.notifyCarOwnerBoarded(tr.vehicleId);
+            agent.lastBoardedVehicle = { kind: "car", vehicleId: tr.vehicleId };
+            const left = (this.carPassengersRemaining.get(tr.vehicleId) ?? 1) - 1;
+            if (left <= 0) {
+              this.carPassengersRemaining.delete(tr.vehicleId);
+              this.traffic.notifyCarOwnerBoarded(tr.vehicleId);
+            } else {
+              this.carPassengersRemaining.set(tr.vehicleId, left);
+            }
           } else if (tr.kind === "moto") {
+            agent.lastBoardedVehicle = { kind: "moto", vehicleId: tr.vehicleId };
             this.traffic.notifyMotoOwnerBoarded(tr.vehicleId);
           }
           return;
@@ -887,25 +1205,44 @@ export class CustomerCrowdController {
       }
     }
 
+    this.updateUmbrella(agent, dt);
+    this.updateEmote(agent, dt);
+
     people.animatePerson(g, agent.animMode, this.elapsed, dt, {
       carrying: agent.hasBag ? "bag" : "none",
+      umbrella: agent.holdingUmbrella,
       phaseOffset: agent.phaseOffset,
       seatH: agent.activeSeatH,
-      speedScale: agent.baseSpeed / 1.32,
+      speedScale: (agent.baseSpeed * (agent.holdingUmbrella ? 1.18 : 1)) / 1.32,
     });
   }
 
   private manageSpawning(dt: number) {
     const counts = this.getActiveCounts();
-    const maxInside = this.shopClosed ? 0 : this.ecoMode ? 3 : this.isNight ? 3 : 5;
-    const maxTotalActive = this.ecoMode ? 5 : this.isNight ? 5 : 8;
+    const crowdInsideCap = this.crowdMode === "quiet" ? 3 : this.crowdMode === "busy" ? 8 : 5;
+    const crowdTotalCap = this.crowdMode === "quiet" ? 4 : this.crowdMode === "busy" ? 9 : 8;
+    const maxInside = this.shopClosed ? 0 : this.ecoMode ? Math.min(3, crowdInsideCap) : this.isNight ? Math.min(4, crowdInsideCap) : crowdInsideCap;
+    const maxTotalActive = this.ecoMode ? Math.min(5, crowdTotalCap) : this.isNight ? Math.min(6, crowdTotalCap) : crowdTotalCap;
     const totalActive = counts.inside + counts.outside;
+
+    const paceMul = this.crowdMode === "busy" ? 0.48 : this.crowdMode === "quiet" ? 1.85 : 1.0;
 
     // 1. Dispatch customer cars into open parking bays
     this.carDispatchTimer -= dt;
     if (this.carDispatchTimer <= 0) {
-      this.carDispatchTimer = this.isNight ? 18 + this.rand() * 10 : 10 + this.rand() * 8;
-      const targetCars = this.shopClosed ? 0 : this.ecoMode ? 2 : this.isNight ? 2 : 3;
+      const baseCarCd = this.isNight ? 18 + this.rand() * 10 : 10 + this.rand() * 8;
+      this.carDispatchTimer = baseCarCd * paceMul;
+      const targetCars = this.shopClosed
+        ? 0
+        : this.ecoMode
+          ? 2
+          : this.crowdMode === "quiet"
+            ? 1
+            : this.crowdMode === "busy"
+              ? 4
+              : this.isNight
+                ? 2
+                : 3;
       if (
         !this.shopClosed &&
         counts.inside < maxInside &&
@@ -919,8 +1256,17 @@ export class CustomerCrowdController {
     // 2. Dispatch customer kapcai motorcycles onto front-right apron
     this.motoDispatchTimer -= dt;
     if (this.motoDispatchTimer <= 0) {
-      this.motoDispatchTimer = this.isNight ? 20 + this.rand() * 10 : 12 + this.rand() * 9;
-      const targetMotos = this.shopClosed ? 0 : this.ecoMode ? 1 : 2;
+      const baseMotoCd = this.isNight ? 20 + this.rand() * 10 : 12 + this.rand() * 9;
+      this.motoDispatchTimer = baseMotoCd * paceMul;
+      const targetMotos = this.shopClosed
+        ? 0
+        : this.ecoMode
+          ? 1
+          : this.crowdMode === "quiet"
+            ? 1
+            : this.crowdMode === "busy"
+              ? 3
+              : 2;
       if (
         !this.shopClosed &&
         counts.inside < maxInside &&
@@ -931,22 +1277,33 @@ export class CustomerCrowdController {
       }
     }
 
-    // 3. Dispatch foot walk-in shoppers & street passersby
+    // 3. Dispatch foot walk-in shoppers (solo or couples!) & street passersby
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
-      this.spawnTimer = this.isNight ? 9 + this.rand() * 6 : 5.5 + this.rand() * 5;
+      const baseFootCd = this.isNight ? 9 + this.rand() * 6 : 5.5 + this.rand() * 5;
+      this.spawnTimer = baseFootCd * paceMul;
       if (totalActive >= maxTotalActive) return;
-      const freeAgent = this.agents.find((a) => a.state === "offstage");
-      if (!freeAgent) return;
+      const freeAgents = this.agents.filter((a) => a.state === "offstage");
+      if (freeAgents.length === 0) return;
 
       const fromLeft = this.rand() < 0.55;
-      const wantShop = !this.shopClosed && counts.inside < maxInside && this.rand() < 0.58;
+      const wantShop = !this.shopClosed && counts.inside < maxInside && this.rand() < (this.crowdMode === "busy" ? 0.72 : 0.58);
       if (wantShop) {
         const startPt = fromLeft ? PUBLIC_NODES.street_left : PUBLIC_NODES.street_side_far;
         const exitNode: PublicNodeId = this.rand() < 0.5 ? "street_left" : "street_side_far";
-        this.startWalkInCustomer(freeAgent, startPt, exitNode);
+        const makePair =
+          !this.ecoMode &&
+          freeAgents.length >= 2 &&
+          counts.inside + 2 <= maxInside &&
+          totalActive + 2 <= maxTotalActive &&
+          this.rand() < 0.34;
+        if (makePair) {
+          this.startWalkInPair(freeAgents[0], freeAgents[1], startPt, exitNode);
+        } else {
+          this.startWalkInCustomer(freeAgents[0], startPt, exitNode);
+        }
       } else {
-        this.startPasserby(freeAgent, fromLeft);
+        this.startPasserby(freeAgents[0], fromLeft);
       }
     }
   }

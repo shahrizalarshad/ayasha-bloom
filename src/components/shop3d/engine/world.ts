@@ -6,7 +6,7 @@ import type {
   ShopProductPoster,
   ShopStationId,
 } from "@/lib/shop3d";
-import type { LoungeSeatAnchor, PooledCustomer } from "./customers";
+import type { CustomerEmoteKind, LoungeSeatAnchor, PooledCustomer } from "./customers";
 import type { CarParkingBay, MotoParkingBay, PooledCustomerCar, PooledCustomerMoto, PooledRoadVehicle } from "./traffic";
 import {
   THREE,
@@ -37,6 +37,11 @@ import {
 const PI = Math.PI;
 const RH = 3.8;
 const CY = RH - 0.06;
+
+export type FollowableEntity = {
+  kind: "customer" | "car" | "moto";
+  id: number;
+};
 
 export type StationAnchor = {
   id: ShopStationId;
@@ -130,6 +135,7 @@ export type BuiltShopWorld = {
   exteriorSigns: THREE_NS.Group;
   ceiling: THREE_NS.Object3D | null;
   hitMeshes: THREE_NS.Mesh[];
+  entityHitMeshes: THREE_NS.Mesh[];
   hoverRing: THREE_NS.Mesh;
   sparklePoints: THREE_NS.Points;
   coveMat: THREE_NS.MeshStandardMaterial;
@@ -138,6 +144,7 @@ export type BuiltShopWorld = {
   toastGroup: THREE_NS.Group;
   setCutaway: (enabled: boolean) => void;
   setAtmosphere: (preset: ShopAtmospherePreset) => void;
+  setDoorOpen: (open: number) => void;
   syncOrders: (orders: ShopOrderCard[], clockLabel: string) => void;
   syncOpenStatus: (isClosed: boolean, reason: string | null) => void;
   syncPosters: (products: ShopProductPoster[]) => void;
@@ -178,6 +185,165 @@ function attachStationHitbox(
   parent.add(m);
   hitMeshes.push(m);
   return m;
+}
+
+function attachEntityHitbox(
+  parent: THREE_NS.Object3D,
+  entity: FollowableEntity,
+  w: number,
+  h: number,
+  d: number,
+  x: number,
+  y: number,
+  z: number,
+  entityHitMeshes: THREE_NS.Mesh[],
+) {
+  const m = new THREE.Mesh(
+    new THREE.BoxGeometry(w, h, d),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  m.position.set(x, y, z);
+  m.userData.pickEntity = entity;
+  parent.add(m);
+  entityHitMeshes.push(m);
+  return m;
+}
+
+function buildBoutiqueUmbrella(color: string): THREE_NS.Group {
+  const u = new THREE.Group();
+  // Aligned so when attached to joints.wristL (arm raised forward in rain), shaft points straight up
+  u.rotation.x = PI / 2;
+  const poleMat = mat("#2a2a2e", { roughness: 0.4, metalness: 0.7 });
+  const handleMat = mat("#5e3e28", { roughness: 0.65 });
+  const canopyMat = mat(color, { roughness: 0.55, side: THREE.DoubleSide });
+
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.13, 8), handleMat);
+  handle.position.y = 0.02;
+  u.add(handle);
+
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.82, 8), poleMat);
+  shaft.position.y = 0.44;
+  u.add(shaft);
+
+  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.49, 10, 6, 0, PI * 2, 0, PI * 0.44), canopyMat);
+  canopy.position.y = 0.39;
+  canopy.castShadow = true;
+  u.add(canopy);
+
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.06, 6), poleMat);
+  tip.position.y = 0.9;
+  u.add(tip);
+
+  u.scale.setScalar(0.1);
+  u.visible = false;
+  return u;
+}
+
+function createEmoteTextures(): Record<CustomerEmoteKind, THREE_NS.CanvasTexture> {
+  const makeBadge = (accent: string, drawIcon: (c: CanvasRenderingContext2D) => void) =>
+    canvasTex(128, 128, (c, w, h) => {
+      c.clearRect(0, 0, w, h);
+      c.save();
+      c.shadowColor = "rgba(42, 16, 30, 0.25)";
+      c.shadowBlur = 10;
+      c.shadowOffsetY = 4;
+      c.fillStyle = "rgba(253, 248, 245, 0.96)";
+      c.beginPath();
+      c.arc(w / 2, h / 2 - 4, 44, 0, PI * 2);
+      c.fill();
+      c.restore();
+
+      c.fillStyle = "rgba(253, 248, 245, 0.96)";
+      c.beginPath();
+      c.moveTo(w / 2 - 11, h / 2 + 34);
+      c.lineTo(w / 2 + 11, h / 2 + 34);
+      c.lineTo(w / 2, h / 2 + 52);
+      c.closePath();
+      c.fill();
+
+      c.strokeStyle = accent;
+      c.lineWidth = 4;
+      c.beginPath();
+      c.arc(w / 2, h / 2 - 4, 42, 0, PI * 2);
+      c.stroke();
+
+      c.save();
+      c.translate(w / 2, h / 2 - 4);
+      drawIcon(c);
+      c.restore();
+    });
+
+  return {
+    heart: makeBadge("#d94c7a", (c) => {
+      c.fillStyle = "#e0487a";
+      c.beginPath();
+      c.moveTo(0, 18);
+      c.bezierCurveTo(-24, 2, -26, -20, -10, -20);
+      c.bezierCurveTo(-2, -20, 0, -11, 0, -8);
+      c.bezierCurveTo(0, -11, 2, -20, 10, -20);
+      c.bezierCurveTo(26, -20, 24, 2, 0, 18);
+      c.fill();
+    }),
+    camera: makeBadge(GOLD, (c) => {
+      c.fillStyle = "#4b2238";
+      c.beginPath();
+      c.roundRect(-22, -12, 44, 28, 6);
+      c.fill();
+      c.fillRect(-10, -19, 16, 8);
+      c.fillStyle = "#f9f3eb";
+      c.beginPath();
+      c.arc(0, 2, 10, 0, PI * 2);
+      c.fill();
+      c.fillStyle = GOLD;
+      c.beginPath();
+      c.arc(0, 2, 5.5, 0, PI * 2);
+      c.fill();
+    }),
+    chat: makeBadge("#5b7fa6", (c) => {
+      c.fillStyle = "#4b2238";
+      for (const x of [-14, 0, 14]) {
+        c.beginPath();
+        c.arc(x, 0, 5.5, 0, PI * 2);
+        c.fill();
+      }
+    }),
+    bag: makeBadge(PLUM, (c) => {
+      c.strokeStyle = GOLD;
+      c.lineWidth = 4;
+      c.beginPath();
+      c.arc(0, -10, 10, PI, 0);
+      c.stroke();
+      c.fillStyle = PLUM;
+      c.beginPath();
+      c.roundRect(-17, -10, 34, 30, 5);
+      c.fill();
+      c.fillStyle = GOLD;
+      c.beginPath();
+      c.arc(0, 4, 5, 0, PI * 2);
+      c.fill();
+    }),
+  };
+}
+
+function createNeonSignTex(isClosed: boolean): THREE_NS.CanvasTexture {
+  return canvasTex(256, 128, (c, w, h) => {
+    c.fillStyle = "#180d14";
+    c.fillRect(0, 0, w, h);
+    const stroke = isClosed ? "#ff4d5a" : "#ff85b8";
+    const glow = isClosed ? "#ff2a3c" : "#ffd27d";
+    c.strokeStyle = stroke;
+    c.lineWidth = 7;
+    c.shadowColor = glow;
+    c.shadowBlur = 16;
+    c.beginPath();
+    c.roundRect(10, 10, w - 20, h - 20, 18);
+    c.stroke();
+    c.fillStyle = isClosed ? "#ffd5d9" : "#fff4e6";
+    c.font = "800 50px ui-sans-serif, system-ui, sans-serif";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText(isClosed ? "CLOSED" : "OPEN", w / 2, h / 2 + 2);
+  });
 }
 
 function disposeGroupChildren(g: THREE_NS.Group) {
@@ -242,7 +408,7 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     ceiling: T.ceiling,
     walls: {
       front: {
-        openings: [{ type: "shopfront", c: 0, w: 11.2, h: 3.2, door: "double", doorOpen: 1, doorW: 2.0, swing: "in" }],
+        openings: [{ type: "shopfront", c: 0, w: 11.2, h: 3.2, door: "double", doorOpen: 0, doorW: 2.0, swing: "in" }],
       },
       right: {
         openings: [
@@ -254,6 +420,30 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     },
   });
   const P = shop.userData.parts;
+  const entityHitMeshes: THREE_NS.Mesh[] = [];
+
+  // Front double glass door leaves (animated automatically as staff/customers approach)
+  const frontDoorLeaves = ((P.front?.userData?.openings?.[0]?.userData?.leaves ?? []) as THREE_NS.Group[]);
+
+  // Hanging boutique glowing OPEN / CLOSED neon sign mounted inside front glass window
+  const neonOpenTex = createNeonSignTex(false);
+  const neonClosedTex = createNeonSignTex(true);
+  const neonMat = new THREE.MeshStandardMaterial({
+    map: neonOpenTex,
+    emissiveMap: neonOpenTex,
+    emissive: new THREE.Color("#ffffff"),
+    emissiveIntensity: initialPreset === "night" || initialPreset === "dusk" ? 1.85 : 0.95,
+    roughness: 0.25,
+  });
+  const neonSignGroup = group(-2.2, 2.04, 0.04, 0, scene!);
+  box(0.56, 0.29, 0.032, mat("#1d161b", { roughness: 0.45, metalness: 0.5 }), 0, 0, -0.01, neonSignGroup);
+  const neonFace = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.26), neonMat);
+  neonFace.position.set(0, 0, 0.012);
+  neonSignGroup.add(neonFace);
+  // Two slim brass hanging cords up to transom bar
+  for (const sx of [-0.2, 0.2]) {
+    box(0.008, 0.36, 0.008, mat(GOLD, { metalness: 0.8, roughness: 0.3 }), sx, 0.32, -0.005, neonSignGroup);
+  }
 
   // Two signature brushed-gold cylindrical columns
   const cols = [-5.33, -10.67].map((z) => {
@@ -383,8 +573,9 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
       plate: spec.plate,
       dynamic: true,
     }) as THREE_NS.Group;
+    attachEntityHitbox(g, { kind: "car", id }, 2.0, 1.7, 4.4, 0, 0.85, 0, entityHitMeshes);
     g.visible = false;
-    return { id, group: g, style: spec.style, color: spec.color };
+    return { id, group: g, style: spec.style, color: spec.color, plate: spec.plate };
   });
 
   // 3 live kapcai parking spots on the open front-right apron (completely unobstructed driveway from main road!)
@@ -407,6 +598,7 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
       ry: PI / 2,
       color: spec.color,
       plate: spec.plate,
+      helmetColor: spec.helmetColor,
       stand: "side",
       dynamic: true,
     }) as THREE_NS.Group;
@@ -427,6 +619,7 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
       headColor: spec.helmetColor,
       bag: "none",
     }) as THREE_NS.Group;
+    attachEntityHitbox(g, { kind: "moto", id }, 1.1, 1.5, 2.2, 0, 0.75, 0, entityHitMeshes);
     g.visible = false;
     riderGroup.visible = false;
     return { id, group: g, riderGroup, presetIndex: spec.presetIndex, color: spec.color };
@@ -511,9 +704,29 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     [-12, 19.6],
     [42, 19.4],
   ].forEach(([x, z], i) => env.tree({ kind: i % 3 === 2 ? "ketapang" : "angsana", x, z, h: 9.5 + (i % 3) }));
-  env.lampPost({ style: "street", x: 17.3, z: 3.5, ry: -PI / 2 });
-  env.lampPost({ style: "street", x: -14, z: 18.3, ry: PI });
-  env.lampPost({ style: "street", x: 17.3, z: -28, ry: -PI / 2 });
+  const isInitialNight = initialPreset === "dusk" || initialPreset === "night";
+  const streetLamps = [
+    env.lampPost({ style: "street", x: 17.3, z: 3.5, ry: -PI / 2, dynamic: true, on: isInitialNight }) as THREE_NS.Group,
+    env.lampPost({ style: "street", x: -14, z: 18.3, ry: PI, dynamic: true, on: isInitialNight }) as THREE_NS.Group,
+    env.lampPost({ style: "street", x: 17.3, z: -28, ry: -PI / 2, dynamic: true, on: isInitialNight }) as THREE_NS.Group,
+    env.lampPost({ style: "street", x: 3.5, z: 18.3, ry: PI, dynamic: true, on: isInitialNight }) as THREE_NS.Group,
+  ];
+  // Warm upper-storey window glow backdrops (subtle cozy office/studio glow at Dusk/Night)
+  const upperWindowGlowMat = new THREE.MeshBasicMaterial({
+    color: "#ffdfaa",
+    transparent: true,
+    opacity: isInitialNight ? 0.46 : 0,
+    depthWrite: false,
+  });
+  for (const wx of [-3.2, 3.2]) {
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 1.5), upperWindowGlowMat);
+    pane.position.set(wx, 5.7, 2.38);
+    upperStorey.add(pane);
+  }
+  const sidePane = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.5), upperWindowGlowMat);
+  sidePane.rotation.y = PI / 2;
+  sidePane.position.set(6.1, 5.7, -3.5);
+  upperStorey.add(sidePane);
   env.powerLines({ points: [[-70, 20.3], [-40, 20.3], [-10, 20.3]] });
   vehicles.parkedRow({ x: -14, z: 24.5, n: 9, seed: 4, gaps: 0.3 });
 
@@ -735,6 +948,8 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
   ];
 
   // Pre-allocated pool of 9 living Malaysian customers (presets 1-9; preset 0 stays reserved for live pickupCustomer)
+  const emoteTextures = createEmoteTextures();
+  const umbrellaColors = [PLUM, "#2f4e6d", "#c8a97e", "#3b5d47", "#8f3451", "#3e4652", "#b87a8c", "#4d3c5c", "#7c5244"];
   const pooledCustomers: PooledCustomer[] = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((presetIndex, id) => {
     const g = people.customer(presetIndex, {
       x: -17.5,
@@ -754,9 +969,43 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
       stand: false,
     }) as THREE_NS.Group;
     bag.visible = false;
+
+    const umbParent = (g.userData.joints?.wristL as THREE_NS.Object3D | undefined) ?? g.userData.joints.spine;
+    const umbrella = buildBoutiqueUmbrella(umbrellaColors[id % umbrellaColors.length]);
+    umbrella.position.set(0.01, -0.05, 0.02);
+    umbParent.add(umbrella);
+
+    const emoteMat = new THREE.SpriteMaterial({
+      map: emoteTextures.heart,
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+    });
+    const emoteSprite = new THREE.Sprite(emoteMat);
+    emoteSprite.position.set(0, 1.98, 0);
+    emoteSprite.scale.set(0.34, 0.34, 1);
+    emoteSprite.visible = false;
+    g.add(emoteSprite);
+
+    attachEntityHitbox(g, { kind: "customer", id }, 0.72, 1.8, 0.72, 0, 0.9, 0, entityHitMeshes);
     g.visible = false;
     const canSit = !(g.userData.person?.skirtLike as boolean);
-    return { id, presetIndex, group: g, bag, canSit };
+    return {
+      id,
+      presetIndex,
+      group: g,
+      bag,
+      canSit,
+      label: `Customer #${id + 1}`,
+      umbrella,
+      emote: {
+        sprite: emoteSprite,
+        setKind: (kind: CustomerEmoteKind) => {
+          emoteMat.map = emoteTextures[kind];
+          emoteMat.needsUpdate = true;
+        },
+      },
+    };
   });
 
   // Dynamic pickup customer (enters through front glass door during pickup_handover scenes!)
@@ -856,12 +1105,24 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     if (P.ceiling) P.ceiling.visible = !enabled;
   }
 
+  function setDoorOpen(open: number) {
+    const clamped = Math.max(0, Math.min(1, open));
+    // Left leaf swings inward (+PI/2), right leaf swings inward (-PI/2)
+    if (frontDoorLeaves[0]) frontDoorLeaves[0].rotation.y = clamped * (PI / 2);
+    if (frontDoorLeaves[1]) frontDoorLeaves[1].rotation.y = -clamped * (PI / 2);
+  }
+
   function setAtmosphere(preset: ShopAtmospherePreset) {
     fx.atmosphere(preset, { focus: [0.5, 0, -6], radius: 28 });
     const isNight = preset === "dusk" || preset === "night";
     coveMat.emissiveIntensity = isNight ? 2.4 : preset === "golden" ? 1.8 : 1.45;
     if (frontSignMat) frontSignMat.emissiveIntensity = isNight ? 0.95 : preset === "golden" ? 0.35 : 0.14;
     if (sideSignMat) sideSignMat.emissiveIntensity = isNight ? 0.9 : preset === "golden" ? 0.35 : 0.14;
+    neonMat.emissiveIntensity = isNight ? 2.0 : preset === "golden" ? 1.35 : 0.95;
+    upperWindowGlowMat.opacity = isNight ? 0.46 : preset === "golden" ? 0.16 : 0;
+    for (const lamp of streetLamps) {
+      (lamp.userData.lamp as { setNight?: (on: boolean) => void } | undefined)?.setNight?.(isNight);
+    }
   }
 
   function syncOrders(orders: ShopOrderCard[], clockLabel: string) {
@@ -920,6 +1181,12 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
 
   function syncOpenStatus(isClosed: boolean, reason: string | null) {
     props.updateAFrameSign(aFrame, isClosed, reason);
+    const tex = isClosed ? neonClosedTex : neonOpenTex;
+    if (neonMat.map !== tex) {
+      neonMat.map = tex;
+      neonMat.emissiveMap = tex;
+      neonMat.needsUpdate = true;
+    }
   }
 
   function syncPosters(products: ShopProductPoster[]) {
@@ -1108,6 +1375,7 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     exteriorSigns,
     ceiling: P.ceiling ?? null,
     hitMeshes,
+    entityHitMeshes,
     hoverRing,
     sparklePoints,
     coveMat,
@@ -1116,6 +1384,7 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     toastGroup,
     setCutaway,
     setAtmosphere,
+    setDoorOpen,
     syncOrders,
     syncOpenStatus,
     syncPosters,

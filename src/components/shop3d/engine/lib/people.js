@@ -623,6 +623,16 @@ export function animatePerson(personGroup, mode, t, dt = 0.016, opts = {}) {
     headY = aim * 0.1;
     shRX = -1.22 + aim * 0.04; shRY = 0.22; shRZ = -0.14; elRX = -0.92;
     shLX = -1.16 - aim * 0.03; shLY = -0.18; shLZ = 0.18; elLX = -0.96;
+  } else if (mode === 'pose') {
+    // Playful photo pose at the Flower Wall (gentle lean, smiling tilt, right hand raised in cute greeting/peace pose)
+    const sway = Math.sin(t * 1.3 + (opts.phaseOffset || 0));
+    spineX = -0.02 + breath * 0.01;
+    spineY = 0.14 + sway * 0.04;
+    spineZ = 0.055;
+    headX = -0.04;
+    headY = -0.1 + sway * 0.06;
+    shRX = -1.15 + sway * 0.05; shRY = -0.12; shRZ = -0.32; elRX = -1.22;
+    shLX = -0.18; shLZ = 0.22; elLX = -0.58;
   } else if (mode === 'sit' || mode === 'sit_phone') {
     const pk = meta.k ?? 1;
     const hipY = meta.hipY ?? 0.88 * pk;
@@ -685,6 +695,14 @@ export function animatePerson(personGroup, mode, t, dt = 0.016, opts = {}) {
     spineZ = Math.sin(t * 0.9 + (opts.phaseOffset || 0)) * 0.022;
     shRX = 0.04 + breath * 0.02; elRX = -0.18;
     shLX = 0.04 - breath * 0.02; elLX = -0.18;
+  }
+
+  // Holding rain umbrella upright in left hand while walking/standing outdoors
+  if (opts.umbrella && mode !== 'sit' && mode !== 'sit_phone') {
+    shLX = -0.52;
+    shLY = 0.05;
+    shLZ = 0.12;
+    elLX = -1.12;
   }
 
   if (personGroup.userData.phoneProp) {

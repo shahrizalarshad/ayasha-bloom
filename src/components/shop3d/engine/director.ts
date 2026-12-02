@@ -3,8 +3,8 @@ import type { ShopBouquetVariant, ShopStationId, ShopTimelineEvent } from "@/lib
 import { people, PLUM, GOLD } from "./lib/index.js";
 import { CustomerCrowdController } from "./customers";
 import { shopSound } from "./sound";
-import { ShopTrafficController } from "./traffic";
-import type { BuiltShopWorld } from "./world";
+import { ShopTrafficController, type CrowdDensityMode } from "./traffic";
+import type { BuiltShopWorld, FollowableEntity } from "./world";
 
 const PI = Math.PI;
 
@@ -148,6 +148,20 @@ export type DirectorSnapshot = {
   replayProgress: number;
   activeActorPos: [number, number, number] | null;
   activeStation: ShopStationId | null;
+  crowdStats: {
+    inside: number;
+    parkedCars: number;
+    parkedMotos: number;
+  };
+};
+
+export type ResolvedFollowTarget = {
+  entity: FollowableEntity;
+  pos: [number, number, number];
+  yaw: number;
+  label: string;
+  distance: number;
+  height: number;
 };
 
 export class ShopDirector {
@@ -174,6 +188,8 @@ export class ShopDirector {
   private replayCompleted = 0;
 
   private hasOverdue = false;
+  private shopClosed = false;
+  private doorOpen = 0;
   private ambientTimer = 4.5;
   private ambientCursor = 0;
   private aisyahWaveTimer = 0;
@@ -263,6 +279,7 @@ export class ShopDirector {
   }
 
   setShopClosed(closed: boolean) {
+    this.shopClosed = closed;
     this.crowd.setShopClosed(closed);
   }
 
@@ -272,6 +289,79 @@ export class ShopDirector {
 
   setEcoMode(eco: boolean) {
     this.crowd.setEcoMode(eco);
+  }
+
+  setRaining(raining: boolean) {
+    this.crowd.setRaining(raining);
+  }
+
+  setEmotesEnabled(enabled: boolean) {
+    this.crowd.setEmotesEnabled(enabled);
+  }
+
+  setCrowdMode(mode: CrowdDensityMode) {
+    this.crowd.setCrowdMode(mode);
+  }
+
+  /**
+   * Resolves a followed customer/car/kapcai into a live camera target, with automatic seamless handoff:
+   * - Following an arriving car/kapcai automatically hands off to its customer once parked!
+   * - Following a customer automatically hands off back to their car/kapcai once they board to depart!
+   */
+  resolveFollowEntity(entity: FollowableEntity): ResolvedFollowTarget | null {
+    if (entity.kind === "customer") {
+      const info = this.crowd.getCustomerFollowInfo(entity.id);
+      if (!info) return null;
+      if (info.visible) {
+        return {
+          entity,
+          pos: [info.x, info.y, info.z],
+          yaw: info.yaw,
+          label: info.label,
+          distance: 3.3,
+          height: 1.95,
+        };
+      }
+      if (info.boardedVehicle) {
+        const veh = this.traffic.getVehicleFollowInfo(info.boardedVehicle.kind, info.boardedVehicle.vehicleId);
+        if (veh && veh.visible) {
+          return {
+            entity: { kind: info.boardedVehicle.kind, id: info.boardedVehicle.vehicleId },
+            pos: [veh.x, veh.y, veh.z],
+            yaw: veh.yaw,
+            label: veh.label,
+            distance: info.boardedVehicle.kind === "car" ? 6.8 : 4.8,
+            height: info.boardedVehicle.kind === "car" ? 2.9 : 2.3,
+          };
+        }
+      }
+      return null;
+    }
+
+    const veh = this.traffic.getVehicleFollowInfo(entity.kind, entity.id);
+    if (!veh || !veh.visible) return null;
+    // Once vehicle parks and owner steps out to shop, seamlessly hand off to the customer!
+    if (veh.state === "parked_owner_shopping" && veh.ownerCustomerId !== null) {
+      const cust = this.crowd.getCustomerFollowInfo(veh.ownerCustomerId);
+      if (cust && cust.visible) {
+        return {
+          entity: { kind: "customer", id: veh.ownerCustomerId },
+          pos: [cust.x, cust.y, cust.z],
+          yaw: cust.yaw,
+          label: `${cust.label} · ${veh.label}`,
+          distance: 3.3,
+          height: 1.95,
+        };
+      }
+    }
+    return {
+      entity,
+      pos: [veh.x, veh.y, veh.z],
+      yaw: veh.yaw,
+      label: veh.label,
+      distance: entity.kind === "car" ? 6.8 : 4.8,
+      height: entity.kind === "car" ? 2.9 : 2.3,
+    };
   }
 
   enqueueEvents(events: ShopTimelineEvent[], { isReplay = false } = {}) {
@@ -738,6 +828,21 @@ export class ShopDirector {
     this.traffic.update(dt);
     this.crowd.update(dt);
 
+    // Automatic front glass double doors: open smoothly when anyone approaches doorway (0, 0.2)
+    let closestDoor = this.crowd.getClosestDoorDistance();
+    const checkActorDoor = (g: THREE_NS.Group) => {
+      if (!g.visible) return;
+      const d = Math.hypot(g.position.x - 0, g.position.z - 0.2);
+      if (d < closestDoor) closestDoor = d;
+    };
+    checkActorDoor(this.world.pickupCustomer);
+    checkActorDoor(this.shah.group);
+    checkActorDoor(this.aisyah.group);
+    const doorThreshold = this.shopClosed ? 1.5 : 2.35;
+    const targetDoor = closestDoor < doorThreshold ? 1 : 0;
+    this.doorOpen += (targetDoor - this.doorOpen) * Math.min(1, dt * 5.8);
+    this.world.setDoorOpen(this.doorOpen);
+
     // Update sparkles & floating toasts
     this.world.updateVisualEffects(this.elapsed, dt, this.sparklePos);
 
@@ -789,6 +894,9 @@ export class ShopDirector {
         ? Math.min(1, (this.replayCompleted + (this.steps.length > 0 ? this.stepIdx / this.steps.length : 0)) / this.replayTotal)
         : 0;
 
+    const counts = this.crowd.getActiveCounts();
+    const bays = this.traffic.getBayOccupancy();
+
     return {
       activeEvent: this.activeEvent,
       queueLength: this.eventQueue.length,
@@ -798,13 +906,18 @@ export class ShopDirector {
       replayProgress,
       activeActorPos,
       activeStation,
+      crowdStats: {
+        inside: counts.inside,
+        parkedCars: bays.carBays,
+        parkedMotos: bays.motoBays,
+      },
     };
   }
 
   private emitSnapshot(force: boolean) {
     if (!this.onChange) return;
     const snap = this.getSnapshot();
-    const key = `${snap.activeEvent?.id ?? ""}|${snap.queueLength}|${snap.replayActive}|${snap.replayIndex}|${Math.round(snap.replayProgress * 20)}`;
+    const key = `${snap.activeEvent?.id ?? ""}|${snap.queueLength}|${snap.replayActive}|${snap.replayIndex}|${Math.round(snap.replayProgress * 20)}|${snap.crowdStats.inside}|${snap.crowdStats.parkedCars}|${snap.crowdStats.parkedMotos}`;
     if (force || key !== this.lastSnapKey) {
       this.lastSnapKey = key;
       this.onChange(snap);

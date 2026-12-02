@@ -25,16 +25,23 @@ import {
   type PooledRoadVehicle,
 } from "./traffic";
 
-type MockVec3 = { x: number; y: number; z: number; set: (x: number, y: number, z: number) => void };
+type MockVec3 = {
+  x: number;
+  y: number;
+  z: number;
+  set: (x: number, y: number, z: number) => void;
+  setScalar: (v: number) => void;
+};
 type MockGroup = {
   position: MockVec3;
   rotation: { x: number; y: number; z: number };
+  scale: MockVec3;
   visible: boolean;
   userData: Record<string, unknown>;
 };
 
-function makeMockGroup(x = 0, y = 0, z = 0): MockGroup {
-  const pos: MockVec3 = {
+function makeMockVec(x = 0, y = 0, z = 0): MockVec3 {
+  return {
     x,
     y,
     z,
@@ -43,16 +50,28 @@ function makeMockGroup(x = 0, y = 0, z = 0): MockGroup {
       this.y = ny;
       this.z = nz;
     },
+    setScalar(v: number) {
+      this.x = v;
+      this.y = v;
+      this.z = v;
+    },
   };
+}
+
+function makeMockGroup(x = 0, y = 0, z = 0): MockGroup {
   return {
-    position: pos,
+    position: makeMockVec(x, y, z),
     rotation: { x: 0, y: 0, z: 0 },
+    scale: makeMockVec(1, 1, 1),
     visible: true,
     userData: {},
   };
 }
 
-function makeMockCarGroup(): { group: THREE_NS.Group; lightLog: { on: boolean; brake: boolean; night: boolean } } {
+function makeMockCarGroup(): {
+  group: THREE_NS.Group;
+  lightLog: { on: boolean; brake: boolean; night: boolean; signal: string; reverse: boolean };
+} {
   const g = makeMockGroup();
   const makeWheel = (baseRy: number, spinSign: number) => {
     const w = makeMockGroup();
@@ -60,17 +79,19 @@ function makeMockCarGroup(): { group: THREE_NS.Group; lightLog: { on: boolean; b
     w.userData = { baseRy, spinSign, spin };
     return w as unknown as THREE_NS.Group;
   };
-  const lightLog = { on: false, brake: false, night: false };
+  const lightLog = { on: false, brake: false, night: false, signal: "none", reverse: false };
   g.userData.car = {
     frontWheels: [makeWheel(Math.PI, -1), makeWheel(0, 1)],
     rearWheels: [makeWheel(Math.PI, -1), makeWheel(0, 1)],
     wheelRadius: 0.31,
     headMat: {},
     tailMat: {},
-    setLights(on: boolean, brake: boolean, night: boolean) {
+    setLights(on: boolean, brake = false, night = false, ext?: { signal?: string; reverse?: boolean }) {
       lightLog.on = on;
       lightLog.brake = brake;
       lightLog.night = night;
+      lightLog.signal = ext?.signal ?? "none";
+      lightLog.reverse = Boolean(ext?.reverse);
     },
   };
   return { group: g as unknown as THREE_NS.Group, lightLog };
@@ -80,7 +101,8 @@ function makeMockMotoGroup(): {
   group: THREE_NS.Group;
   body: MockGroup;
   kickstand: MockGroup;
-  lightLog: { on: boolean; night: boolean };
+  basketHelmet: MockGroup;
+  lightLog: { on: boolean; night: boolean; signal: string };
 } {
   const g = makeMockGroup();
   const body = makeMockGroup();
@@ -91,7 +113,9 @@ function makeMockMotoGroup(): {
   rearWheel.userData = { spin: makeMockGroup() };
   const kickstand = makeMockGroup();
   kickstand.visible = false;
-  const lightLog = { on: false, night: false };
+  const basketHelmet = makeMockGroup();
+  basketHelmet.visible = false;
+  const lightLog = { on: false, night: false, signal: "none" };
   g.userData.moto = {
     body,
     steerPivot,
@@ -99,14 +123,16 @@ function makeMockMotoGroup(): {
     rearWheel,
     wheelRadius: 0.285,
     kickstand,
+    basketHelmet,
     headMat: {},
     tailMat: {},
-    setLights(on: boolean, night: boolean) {
+    setLights(on: boolean, night = false, ext?: { signal?: string }) {
       lightLog.on = on;
       lightLog.night = night;
+      lightLog.signal = ext?.signal ?? "none";
     },
   };
-  return { group: g as unknown as THREE_NS.Group, body, kickstand, lightLog };
+  return { group: g as unknown as THREE_NS.Group, body, kickstand, basketHelmet, lightLog };
 }
 
 function buildTestHarness() {
@@ -175,13 +201,29 @@ function buildTestHarness() {
     { id: "armchair_1", x: 3.7, z: -2.5, seatH: 0.43, face: 0, approachX: 3.7, approachZ: -2.0, gatewayNode: "aisle_lounge_mid" },
   ];
 
-  const pooledCustomers: PooledCustomer[] = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((presetIndex, idx) => ({
-    id: idx,
-    presetIndex,
-    group: makeMockGroup() as unknown as THREE_NS.Group,
-    bag: makeMockGroup() as unknown as THREE_NS.Group,
-    canSit: ![4, 7].includes(presetIndex),
-  }));
+  const emoteCalls: Array<{ customerId: number; kind: string }> = [];
+  const pooledCustomers: PooledCustomer[] = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((presetIndex, idx) => {
+    const umbrella = makeMockGroup();
+    umbrella.visible = false;
+    umbrella.scale.setScalar(0.1);
+    const sprite = makeMockGroup();
+    sprite.visible = false;
+    return {
+      id: idx,
+      presetIndex,
+      group: makeMockGroup() as unknown as THREE_NS.Group,
+      bag: makeMockGroup() as unknown as THREE_NS.Group,
+      canSit: ![4, 7].includes(presetIndex),
+      label: `Customer #${idx + 1}`,
+      umbrella: umbrella as unknown as THREE_NS.Group,
+      emote: {
+        sprite: sprite as unknown as THREE_NS.Sprite,
+        setKind: (kind: string) => {
+          emoteCalls.push({ customerId: idx, kind });
+        },
+      },
+    };
+  });
 
   let crowdRef: CustomerCrowdController | null = null;
   const onCustomerEnteredDoor = vi.fn();
@@ -204,6 +246,7 @@ function buildTestHarness() {
     carRigs,
     motoRigs,
     pooledCustomers,
+    emoteCalls,
     onCustomerEnteredDoor,
     onCustomerLeftCounter,
   };
@@ -333,5 +376,107 @@ describe("shop3d living customers, cars & kapcai motorcycles", () => {
 
     expect(h.crowd.getActiveCounts().inside).toBe(0);
     expect(h.traffic.getBayOccupancy()).toEqual({ carBays: 0, motoBays: 0 });
+  });
+
+  it("drives car turn signals, white reverse lamps, and kapcai basket helmet placement realistically", () => {
+    const h = buildTestHarness();
+    // Seeded parked kapcai should store rider's helmet in the front basket while rider shops inside
+    expect(h.motoRigs[0].basketHelmet.visible).toBe(true);
+
+    let sawCarReverseAndHazard = false;
+    let sawCarLeftTurnSignal = false;
+    let sawMotoHelmetRemovedOnMount = false;
+    let sawMotoExitSignal = false;
+
+    for (let step = 0; step < 2200; step++) {
+      h.traffic.update(0.05);
+      h.crowd.update(0.05);
+
+      for (const car of h.carRigs) {
+        if (car.lightLog.reverse && car.lightLog.signal === "hazard") sawCarReverseAndHazard = true;
+        if (car.lightLog.signal === "left") sawCarLeftTurnSignal = true;
+      }
+      if (h.motoRigs[0].riderGroup.visible && !h.motoRigs[0].basketHelmet.visible) {
+        sawMotoHelmetRemovedOnMount = true;
+      }
+      if (h.motoRigs[0].lightLog.signal === "left") {
+        sawMotoExitSignal = true;
+      }
+    }
+
+    expect(sawCarReverseAndHazard).toBe(true);
+    expect(sawCarLeftTurnSignal).toBe(true);
+    expect(sawMotoHelmetRemovedOnMount).toBe(true);
+    expect(sawMotoExitSignal).toBe(true);
+  });
+
+  it("opens umbrellas for rain-exposed outdoor customers and folds them indoors or when rain stops", () => {
+    const h = buildTestHarness();
+    h.crowd.setRaining(true);
+
+    let sawOutdoorUmbrellaOpen = false;
+    let sawIndoorUmbrellaFolded = false;
+
+    for (let i = 0; i < 600; i++) {
+      h.traffic.update(0.05);
+      h.crowd.update(0.05);
+
+      for (const c of h.pooledCustomers) {
+        if (!c.group.visible || !c.umbrella) continue;
+        const exposed = c.group.position.z > 2.45 || Math.abs(c.group.position.x) > 6.3;
+        if (exposed && c.umbrella.visible) sawOutdoorUmbrellaOpen = true;
+        if (c.group.position.z < -1.0 && Math.abs(c.group.position.x) < 5.5 && !c.umbrella.visible) {
+          sawIndoorUmbrellaFolded = true;
+        }
+      }
+    }
+
+    expect(sawOutdoorUmbrellaOpen).toBe(true);
+    expect(sawIndoorUmbrellaFolded).toBe(true);
+
+    // Turning rain off immediately folds all umbrellas
+    h.crowd.setRaining(false);
+    for (const c of h.pooledCustomers) {
+      expect(c.umbrella?.visible).toBe(false);
+    }
+  });
+
+  it("supports Rush Hour crowd mode, paired couples, floating emotes, door proximity, and Follow Cam handoff", () => {
+    const h = buildTestHarness();
+    h.crowd.setCrowdMode("busy");
+
+    // Seeded kapcai knows its owner right away for Follow Cam handoff
+    const motoInfo = h.traffic.getVehicleFollowInfo("moto", 0);
+    expect(motoInfo?.visible).toBe(true);
+    expect(motoInfo?.ownerCustomerId).not.toBeNull();
+
+    let sawDoorApproach = false;
+    let sawPairActive = false;
+    let sawCustomerBoardHandoff = false;
+
+    for (let i = 0; i < 2000; i++) {
+      h.traffic.update(0.05);
+      h.crowd.update(0.05);
+
+      if (h.crowd.getClosestDoorDistance() < 1.8) sawDoorApproach = true;
+      if (h.crowd.getActiveCounts().pairs > 0) sawPairActive = true;
+
+      // Customer #1 (index 1) was seeded with Bay 8 car — once boarded, follow info exposes boardedVehicle
+      const f1 = h.crowd.getCustomerFollowInfo(1);
+      if (f1 && !f1.visible && f1.boardedVehicle?.kind === "car") {
+        sawCustomerBoardHandoff = true;
+      }
+    }
+
+    expect(sawDoorApproach).toBe(true);
+    expect(sawPairActive).toBe(true);
+    expect(sawCustomerBoardHandoff).toBe(true);
+    expect(h.emoteCalls.length).toBeGreaterThan(0);
+
+    // Disabling emotes hides all emote sprites immediately
+    h.crowd.setEmotesEnabled(false);
+    for (const c of h.pooledCustomers) {
+      expect(c.emote?.sprite.visible).toBe(false);
+    }
   });
 });

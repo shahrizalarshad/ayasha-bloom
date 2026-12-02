@@ -334,7 +334,18 @@ export function kapcai(opts = {}) {
     headMat.emissiveIntensity = 0;
   }
   put(b, tailMat, [gBox(.12, .055, .04, 0, .715, -.965, .015)], false);
-  for (const s of [-1, 1]) amber.push(gSph(.026, s * .1, .69, -.93, 1.2, .75, .9));
+  const sigLMat = o.dynamic ? M('amber').clone() : M('amber');
+  const sigRMat = o.dynamic ? M('amber').clone() : M('amber');
+  if (o.dynamic) {
+    sigLMat.emissive = new THREE.Color('#ff9800');
+    sigLMat.emissiveIntensity = 0;
+    sigRMat.emissive = new THREE.Color('#ff9800');
+    sigRMat.emissiveIntensity = 0;
+    put(b, sigLMat, [gSph(.026, .1, .69, -.93, 1.2, .75, .9)], false);
+    put(b, sigRMat, [gSph(.026, -.1, .69, -.93, 1.2, .75, .9)], false);
+  } else {
+    for (const s of [-1, 1]) amber.push(gSph(.026, s * .1, .69, -.93, 1.2, .75, .9));
+  }
   put(b, M('darkD'), [gArc(guard(.318, .052, .04), RA[0], RA[1], 1.75, 2.75), gBox(.08, .15, .016, 0, .6, -.955, .005, [-.15])]);
   if (o.plate) panel(plateTex(o.plate, true), .2, .13, { parent: b, x: 0, y: .545, z: -.975, ry: Math.PI, rx: .15, depth: .008, edge: '#111' });
   let kickstand = null;
@@ -353,12 +364,56 @@ export function kapcai(opts = {}) {
   put(st, paint(o.color, true), [gArc(guard(.318, .05, .035), FA[0], FA[1], .45, 2.35)]);
   sPaint.push(gBox(.27, .15, .17, 0, .93, .335, .055)); sDark.push(gSph(.08, 0, .925, .405, 1, 1, .4), gBox(.15, .03, .09, 0, 1.0, .31, .01, [-.3]));
   put(st, headMat, [gSph(.068, 0, .925, .414, 1, 1, .45)], false);
-  put(st, M('amber'), [gSph(.027, .165, .93, .37, 1.3, .8, .7), gSph(.027, -.165, .93, .37, 1.3, .8, .7)], false);
+  if (o.dynamic) {
+    put(st, sigLMat, [gSph(.027, .165, .93, .37, 1.3, .8, .7)], false);
+    put(st, sigRMat, [gSph(.027, -.165, .93, .37, 1.3, .8, .7)], false);
+  } else {
+    put(st, M('amber'), [gSph(.027, .165, .93, .37, 1.3, .8, .7), gSph(.027, -.165, .93, .37, 1.3, .8, .7)], false);
+  }
   sMetal.push(gCylX(.011, .68, 0, .985, .3, 10));
   for (const s of [-1, 1]) { sDark.push(gCylX(.018, .12, s * .27, .985, .3, 12), gBox(.045, .04, .045, s * .185, .985, .3, .01)); sMetal.push(gTube([s * .2, .992, .33], [s * .325, .988, .35], .006, 6)); }
   mirrors(sMetal, sDark, sGlass, .19, 1.0, .31, .17);
   put(st, P, sPaint); put(st, M('dark'), sDark); put(st, M('metal'), sMetal); put(st, M('mirror'), sGlass, false);
   if (o.basket) { put(b, M('wire'), gBasket(.32, .2, .22, 0, .78, .575), false); metal.push(...gPath([[.16, .88, .465], [.16, .88, .685], [-.16, .88, .685], [-.16, .88, .465], [.16, .88, .465]], .006, 6), gTube([.1, .68, .5], [.06, .6, .42], .008), gTube([-.1, .68, .5], [-.06, .6, .42], .008)); }
+  let basketHelmet = null;
+  let beam = null;
+  if (o.dynamic) {
+    if (o.basket) {
+      basketHelmet = new THREE.Group();
+      basketHelmet.position.set(0, .82, .575);
+      basketHelmet.rotation.set(.18, .22, -.12);
+      const hShell = new THREE.Mesh(new THREE.SphereGeometry(.108, 16, 12), paint(o.helmetColor || '#26262a'));
+      hShell.scale.set(1, .94, 1.08);
+      hShell.castShadow = true;
+      basketHelmet.add(hShell);
+      const hVisor = new THREE.Mesh(new THREE.CylinderGeometry(.11, .112, .055, 16, 1, true, -Math.PI * .38, Math.PI * .76), M('glass'));
+      hVisor.position.set(0, -.01, .01);
+      basketHelmet.add(hVisor);
+      basketHelmet.visible = false;
+      b.add(basketHelmet);
+    }
+    const bTex = cm('headlightBeamTex', () => canvasTex(128, 256, (c, w, h) => {
+      c.clearRect(0, 0, w, h);
+      const gr = c.createRadialGradient(w / 2, h * 0.96, 4, w / 2, h * 0.48, h * 0.56);
+      gr.addColorStop(0, 'rgba(255, 242, 200, 0.52)');
+      gr.addColorStop(0.45, 'rgba(255, 232, 175, 0.22)');
+      gr.addColorStop(1, 'rgba(255, 224, 150, 0)');
+      c.fillStyle = gr;
+      c.beginPath();
+      c.moveTo(w * 0.36, h);
+      c.lineTo(w * 0.64, h);
+      c.lineTo(w, 0);
+      c.lineTo(0, 0);
+      c.closePath();
+      c.fill();
+    }));
+    const bMat = cm('motoBeamMat', () => new THREE.MeshBasicMaterial({ map: bTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.72 }));
+    beam = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 3.6), bMat);
+    beam.rotation.x = -Math.PI / 2;
+    beam.position.set(0, 0.04, 2.35);
+    beam.visible = false;
+    g.add(beam);
+  }
   put(b, P, body); put(b, M('dark'), dark); put(b, M('metal'), metal); put(b, M('engine'), engine); put(b, M('amber'), amber, false);
   g.userData.size = { w: .7, h: 1.2, d: 1.9 };
   g.userData.anchors = { ...leanAnchors({ seat: [0, .765, -.25], grips: [0, .985, .3], feet: [0, .3, -.02], basket: [0, .69, .575], pillion: [0, .775, -.6] }, lean), gripHalf: .27 };
@@ -370,11 +425,20 @@ export function kapcai(opts = {}) {
     rearWheel,
     wheelRadius: 0.285,
     kickstand,
+    basketHelmet,
+    beam,
     headMat,
     tailMat,
-    setLights(on, night = false) {
+    setLights(on, night = false, ext = null) {
       headMat.emissiveIntensity = on ? (night ? 4.2 : 2.6) : 0;
       tailMat.emissiveIntensity = on ? (night ? 3.0 : 1.6) : 0;
+      if (beam) beam.visible = Boolean(on && night);
+      if (o.dynamic) {
+        const sig = ext?.signal || 'none';
+        const blink = ext?.blinkOn ?? false;
+        sigLMat.emissiveIntensity = blink && (sig === 'left' || sig === 'hazard') ? 3.6 : 0;
+        sigRMat.emissiveIntensity = blink && (sig === 'right' || sig === 'hazard') ? 3.6 : 0;
+      }
     },
   };
   return g;
@@ -548,6 +612,40 @@ function buildCar(style, o) {
   }
   const plate = o.plate === undefined ? PLATES[Math.floor(rnd() * PLATES.length)] : o.plate;
   if (plate) { const t = plateTex(plate, false); panel(t, .42, .11, { parent: g, x: 0, y: S.gc + .3, z: F + .003, depth: .012, edge: '#111' }); panel(t, .42, .11, { parent: g, x: 0, y: S.gc + .47, z: R - .004, ry: Math.PI, depth: .01, edge: '#111' }); }
+  let sigLMat = null;
+  let sigRMat = null;
+  let revMat = null;
+  let beam = null;
+  if (o.dynamic) {
+    sigLMat = mat('#b3680e', { emissive: '#ff9d00', emissiveIntensity: 0, roughness: .22 });
+    sigRMat = mat('#b3680e', { emissive: '#ff9d00', emissiveIntensity: 0, roughness: .22 });
+    revMat = mat('#d9e0e6', { emissive: '#ffffff', emissiveIntensity: 0, roughness: .2 });
+    const sx = hw - .12;
+    const yf = S.hb - .13;
+    const yr = S.hr - (S.deck ? .25 : .32);
+    // Vehicle LEFT side is +x, RIGHT side is -x; front is +z (F), rear is -z (R)
+    put(g, sigLMat, [gBox(.11, .065, .045, sx, yf, F - .02, .01), gBox(.11, .065, .045, sx, yr, R + .02, .01)], false);
+    put(g, sigRMat, [gBox(.11, .065, .045, -sx, yf, F - .02, .01), gBox(.11, .065, .045, -sx, yr, R + .02, .01)], false);
+    put(g, revMat, [gBox(.14, .055, .035, hw - .34, yr - .02, R + .01, .008), gBox(.14, .055, .035, -(hw - .34), yr - .02, R + .01, .008)], false);
+
+    const bTex = cm('carBeamTex', () => canvasTex(256, 256, (c, w, h) => {
+      c.clearRect(0, 0, w, h);
+      for (const cx of [w * 0.32, w * 0.68]) {
+        const gr = c.createRadialGradient(cx, h * 0.96, 6, cx, h * 0.45, h * 0.56);
+        gr.addColorStop(0, 'rgba(255, 245, 210, 0.48)');
+        gr.addColorStop(0.45, 'rgba(255, 236, 185, 0.2)');
+        gr.addColorStop(1, 'rgba(255, 226, 160, 0)');
+        c.fillStyle = gr;
+        c.fillRect(0, 0, w, h);
+      }
+    }));
+    const bMat = cm('carBeamMat', () => new THREE.MeshBasicMaterial({ map: bTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.78 }));
+    beam = new THREE.Mesh(new THREE.PlaneGeometry(S.W * 1.65, 5.2), bMat);
+    beam.rotation.x = -Math.PI / 2;
+    beam.position.set(0, 0.045, F + 2.45);
+    beam.visible = false;
+    g.add(beam);
+  }
   g.userData.size = { w: S.W, h: S.H + (S.rails ? .06 : 0), d: S.L }; g.userData.style = style; g.userData.color = col;
   g.userData.anchors = { driver: { x: -(hw + .55), z: C.zc - .9, ry: Math.PI / 2 }, passenger: { x: hw + .55, z: C.zc - .9, ry: -Math.PI / 2 }, rear: { x: 0, z: R - .6, ry: 0 }, front: { x: 0, z: F + .6, ry: Math.PI }, roof: [0, S.H, C.zc - S.ws - .5], bed: S.bed ? [0, S.hr + .01, (R + S.rearBase + R) / 2] : null };
   g.userData.car = {
@@ -556,9 +654,23 @@ function buildCar(style, o) {
     wheelRadius: S.wr,
     headMat,
     tailMat,
-    setLights(on, brake = false, night = false) {
+    sigLMat,
+    sigRMat,
+    revMat,
+    beam,
+    setLights(on, brake = false, night = false, ext = null) {
       headMat.emissiveIntensity = on ? (night ? 3.2 : 1.5) : 0;
       tailMat.emissiveIntensity = brake ? 3.2 : on ? (night ? 2.4 : 1.0) : 0;
+      if (beam) beam.visible = Boolean(on && night);
+      if (sigLMat && sigRMat) {
+        const sig = ext?.signal || 'none';
+        const blink = ext?.blinkOn ?? false;
+        sigLMat.emissiveIntensity = blink && (sig === 'left' || sig === 'hazard') ? 4.0 : 0;
+        sigRMat.emissiveIntensity = blink && (sig === 'right' || sig === 'hazard') ? 4.0 : 0;
+      }
+      if (revMat) {
+        revMat.emissiveIntensity = ext?.reverse ? 3.6 : 0;
+      }
     },
   };
   return g;
