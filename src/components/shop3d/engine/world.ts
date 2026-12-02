@@ -6,6 +6,8 @@ import type {
   ShopProductPoster,
   ShopStationId,
 } from "@/lib/shop3d";
+import type { LoungeSeatAnchor, PooledCustomer } from "./customers";
+import type { CarParkingBay, MotoParkingBay, PooledCustomerCar, PooledCustomerMoto, PooledRoadVehicle } from "./traffic";
 import {
   THREE,
   scene,
@@ -112,6 +114,13 @@ export type BuiltShopWorld = {
   pickupBag: THREE_NS.Group;
   riderScooter: THREE_NS.Group;
   riderPerson: THREE_NS.Group;
+  pooledCustomers: PooledCustomer[];
+  loungeSeats: LoungeSeatAnchor[];
+  carBays: CarParkingBay[];
+  motoBays: MotoParkingBay[];
+  customerCars: PooledCustomerCar[];
+  customerMotos: PooledCustomerMoto[];
+  roadVehicles: PooledRoadVehicle[];
   orderBoard: THREE_NS.Group;
   orderScreen: THREE_NS.Group;
   aFrame: THREE_NS.Group;
@@ -322,22 +331,164 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
   town.shoplotRow({ z: -6.4, units: [{}, { storeys: 3 }, {}, {}], gapFor: { at: 4, w: 12.6 } });
   env.ground({ kind: "paving", w: 46, d: 2.3, x: -11, z: 3.8, y: 0.015 });
   const pk = env.parking({ bays: 10, x: -8.2, z: 7.6 });
-  const CARS: ([string, string] | null)[] = [
+  // Bays 0-4 belong to neighbouring shoplots (static parked cars); Bays 5-9 right in front of Ayasha Blooms are dynamic!
+  const STATIC_NEIGHBOR_CARS: ([string, string] | null)[] = [
     ["sedan", "silver"],
     ["hatch", "red"],
     null,
     ["suv", "white"],
     ["mpv", "champagne"],
     null,
-    ["hatch", "blue"],
     null,
-    ["sedan", "maroon"],
+    null,
+    null,
     null,
   ];
+  const carBays: CarParkingBay[] = [];
   (pk.userData.anchors.bays as { x: number; z: number; ry: number }[]).forEach((b, i) => {
-    const c = CARS[i];
-    if (c) vehicles.car({ parent: pk, ...b, style: c[0], color: c[1], steer: ((i % 3) - 1) * 0.2 });
+    const c = STATIC_NEIGHBOR_CARS[i];
+    if (c) {
+      vehicles.car({ parent: pk, ...b, style: c[0], color: c[1], steer: ((i % 3) - 1) * 0.2 });
+    } else if (i >= 5) {
+      const wx = -8.2 + b.x;
+      const wz = 7.6 + b.z;
+      carBays.push({
+        id: `car_bay_${i}`,
+        bayIndex: i,
+        x: wx,
+        z: wz,
+        ry: b.ry,
+        doorX: wx + 1.24,
+        doorZ: wz - 0.05,
+        walkwayX: wx + 1.15,
+        walkwayZ: 4.15,
+      });
+    }
   });
+
+  // Pre-allocated pool of 4 dynamic customer cars (arrive on LHT road, park nose-in, reverse & depart)
+  const customerCarSpecs: { style: string; color: string; plate: string }[] = [
+    { style: "hatch", color: "blue", plate: "VKG 4821" },
+    { style: "sedan", color: "maroon", plate: "WXY 2904" },
+    { style: "suv", color: "white", plate: "BQA 7718" },
+    { style: "mpv", color: "silver", plate: "VLA 6153" },
+  ];
+  const customerCars: PooledCustomerCar[] = customerCarSpecs.map((spec, id) => {
+    const g = vehicles.car({
+      x: -46,
+      z: 12.1,
+      ry: PI / 2,
+      style: spec.style,
+      color: spec.color,
+      plate: spec.plate,
+      dynamic: true,
+    }) as THREE_NS.Group;
+    g.visible = false;
+    return { id, group: g, style: spec.style, color: spec.color };
+  });
+
+  // 3 live kapcai parking spots on the open front-right apron (completely unobstructed driveway from main road!)
+  const motoBays: MotoParkingBay[] = [
+    { id: "moto_bay_0", x: 4.85, z: 4.25, ry: PI - 0.14, dismountX: 4.25, dismountZ: 3.85, walkwayX: 4.1, walkwayZ: 3.6 },
+    { id: "moto_bay_1", x: 5.8, z: 4.25, ry: PI + 0.06, dismountX: 5.2, dismountZ: 3.85, walkwayX: 4.4, walkwayZ: 3.6 },
+    { id: "moto_bay_2", x: 6.7, z: 4.25, ry: PI + 0.18, dismountX: 6.1, dismountZ: 3.85, walkwayX: 4.7, walkwayZ: 3.6 },
+  ];
+
+  // Pre-allocated pool of 3 dynamic customer kapcai motorcycles with outfit-matched helmeted riders
+  const customerMotoSpecs: { color: string; plate: string; presetIndex: number; helmetColor: string }[] = [
+    { color: "#b3202a", plate: "BPK 713", presetIndex: 3, helmetColor: "#222429" },
+    { color: "#1f3f7a", plate: "VJM 482", presetIndex: 5, helmetColor: "#f0eee9" },
+    { color: "#25272c", plate: "WTR 915", presetIndex: 9, helmetColor: "#8c1d4e" },
+  ];
+  const customerMotos: PooledCustomerMoto[] = customerMotoSpecs.map((spec, id) => {
+    const g = vehicles.kapcai({
+      x: -44,
+      z: 11.25,
+      ry: PI / 2,
+      color: spec.color,
+      plate: spec.plate,
+      stand: "side",
+      dynamic: true,
+    }) as THREE_NS.Group;
+    const motoBody = (g.userData.moto?.body as THREE_NS.Group) ?? g;
+    const riderGroup = people.customer(spec.presetIndex, {
+      parent: motoBody,
+      x: 0,
+      y: 0,
+      z: -0.25,
+      pose: "ride",
+      seatH: 0.765,
+      gripH: 0.985,
+      gripF: 0.55,
+      gripHalf: 0.27,
+      footH: 0.3,
+      footF: 0.23,
+      head: "helmet",
+      headColor: spec.helmetColor,
+      bag: "none",
+    }) as THREE_NS.Group;
+    g.visible = false;
+    riderGroup.visible = false;
+    return { id, group: g, riderGroup, presetIndex: spec.presetIndex, color: spec.color };
+  });
+
+  // Ambient passing road traffic (3 cars + 2 kapcai motorcycles cruising Malaysian LHT lanes with polite yielding)
+  const roadVehicles: PooledRoadVehicle[] = [
+    {
+      id: 0,
+      kind: "car",
+      lane: "east",
+      speed: 7.4,
+      group: vehicles.car({ x: -34, z: 12.1, ry: PI / 2, style: "sedan", color: "charcoal", plate: "VHF 3321", dynamic: true }) as THREE_NS.Group,
+    },
+    {
+      id: 1,
+      kind: "car",
+      lane: "west",
+      speed: 7.9,
+      group: vehicles.car({ x: 32, z: 15.7, ry: -PI / 2, style: "hatch", color: "red", plate: "WUB 8014", dynamic: true }) as THREE_NS.Group,
+    },
+    {
+      id: 2,
+      kind: "car",
+      lane: "west",
+      speed: 6.8,
+      group: vehicles.car({ x: 6, z: 15.7, ry: -PI / 2, style: "suv", color: "sage", plate: "BPP 5190", dynamic: true }) as THREE_NS.Group,
+    },
+    ...([
+      { id: 3, lane: "east" as const, z: 11.25, x: -16, ry: PI / 2, speed: 8.6, color: "#1f3f7a", preset: 1, helmet: "#f0eee9" },
+      { id: 4, lane: "west" as const, z: 16.45, x: 22, ry: -PI / 2, speed: 8.9, color: "#b3202a", preset: 9, helmet: "#232327" },
+    ]).map((ms) => {
+      const mg = vehicles.kapcai({
+        x: ms.x,
+        z: ms.z,
+        ry: ms.ry,
+        color: ms.color,
+        stand: "none",
+        headlight: true,
+        dynamic: true,
+      }) as THREE_NS.Group;
+      const mb = (mg.userData.moto?.body as THREE_NS.Group) ?? mg;
+      people.customer(ms.preset, {
+        parent: mb,
+        x: 0,
+        y: 0,
+        z: -0.25,
+        pose: "ride",
+        seatH: 0.765,
+        gripH: 0.985,
+        gripF: 0.55,
+        gripHalf: 0.27,
+        footH: 0.3,
+        footF: 0.23,
+        head: "helmet",
+        headColor: ms.helmet,
+        bag: "none",
+      });
+      return { id: ms.id, kind: "moto" as const, lane: ms.lane, speed: ms.speed, group: mg };
+    }),
+  ];
+
   env.road({ length: 160, z: 13.9, x: -10 });
   env.road({ length: 60, along: "z", x: 12.6, z: -19.9 });
   env.sidewalk({ from: [7.55, 3.6], to: [7.55, -50], w: 2.5, h: 0.08, kerb: 1 });
@@ -380,6 +531,7 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
   riderScooter.visible = false;
   riderPerson.visible = false;
 
+  // Static kapcai parked outside neighbouring kopitiam/restaurant
   [-9.2, -8.2, -7.3].forEach((x, i) =>
     vehicles.kapcai({ x, z: 3.9, ry: PI + (i - 1) * 0.12, color: ["#b3202a", "#1f3f7a", "#222"][i] }),
   );
@@ -389,10 +541,6 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
   env.pottedPlant({ kind: "bougainvillea", pot: "terracotta", x: 5.6, y: 0.02, z: 1.0 });
   env.bin({ style: "park", x: -5.4, y: 0.02, z: 2.0 });
   env.planterBox({ x: 6.75, y: 0.08, z: -4, ry: PI / 2, w: 4.6, plants: "flowers" });
-
-  // Ambient street passersby
-  people.customer(3, { x: -9.5, z: 1.3, ry: PI / 2, pose: "walk" });
-  people.customer(5, { x: -15.5, z: 3.7, ry: 0.6, pose: "idle" });
 
   // ------------------------------------------------------------------ INTERIOR B (LUXE BOUTIQUE)
   const I = group(0, 0, 0, 0, scene!);
@@ -553,11 +701,63 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
   const shahCarry = group(0, 0.05, 0.36, 0, shah.userData.joints.spine);
   const aisyahCarry = group(0, 0.04, 0.35, 0, aisyah.userData.joints.spine);
 
-  // Subtle ambient browsing visitors (lounge + display zone)
-  const seat = sofa.userData.anchors.seats?.[0] || sofa.userData.anchors.seat;
-  people.customer(1, { parent: sofa, x: seat[0], z: seat[2], seatH: seat[1], pose: "sit", phone: "hand" });
-  people.customer(8, { x: -2.15, z: -3.55, ry: -0.45, pose: "browse" });
-  people.customer(6, { x: -3.05, z: -5.55, ry: -2.2, pose: "idle" });
+  // Exact world-space seating anchors computed from the sofa (3 seats) and both armchairs
+  const sofaSeatsLocal = (sofa.userData.anchors.seats as [number, number, number][]) ?? [[0, 0.43, 0.1]];
+  const loungeSeats: LoungeSeatAnchor[] = [
+    ...sofaSeatsLocal.map((s, idx) => {
+      // Sofa sits at (5.45, 0, -3.7) with ry = -PI/2 -> local (lx, ly, lz) maps to (5.45 - lz, ly, -3.7 + lx)
+      const wx = 5.45 - s[2];
+      const wz = -3.7 + s[0];
+      return {
+        id: `sofa_${idx}`,
+        x: wx,
+        z: wz,
+        seatH: s[1],
+        face: -PI / 2,
+        approachX: 4.72,
+        approachZ: wz,
+        gatewayNode: (wz > -3.7 ? "aisle_lounge_mid" : "aisle_lounge_back") as LoungeSeatAnchor["gatewayNode"],
+      };
+    }),
+    ...[
+      { id: "armchair_1", cx: 2.5, cz: -2.8, ry: PI / 2 + 0.25, gateway: "aisle_lounge_entry" as const },
+      { id: "armchair_2", cx: 2.5, cz: -4.6, ry: PI / 2 - 0.25, gateway: "aisle_lounge_back" as const },
+    ].map((ac) => ({
+      id: ac.id,
+      x: ac.cx + Math.sin(ac.ry) * 0.1,
+      z: ac.cz + Math.cos(ac.ry) * 0.1,
+      seatH: 0.43,
+      face: ac.ry,
+      approachX: ac.cx + Math.sin(ac.ry) * 0.68,
+      approachZ: ac.cz + Math.cos(ac.ry) * 0.68,
+      gatewayNode: ac.gateway,
+    })),
+  ];
+
+  // Pre-allocated pool of 9 living Malaysian customers (presets 1-9; preset 0 stays reserved for live pickupCustomer)
+  const pooledCustomers: PooledCustomer[] = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((presetIndex, id) => {
+    const g = people.customer(presetIndex, {
+      x: -17.5,
+      z: 3.7,
+      ry: PI / 2,
+      pose: "stand",
+      phone: "toggle",
+    }) as THREE_NS.Group;
+    const bagParent = (g.userData.joints?.wristR as THREE_NS.Object3D | undefined) ?? g.userData.joints.spine;
+    const bag = product.paperBag({
+      parent: bagParent,
+      x: -0.02,
+      y: -0.08,
+      z: 0.01,
+      ry: PI / 2,
+      size: "S",
+      stand: false,
+    }) as THREE_NS.Group;
+    bag.visible = false;
+    g.visible = false;
+    const canSit = !(g.userData.person?.skirtLike as boolean);
+    return { id, presetIndex, group: g, bag, canSit };
+  });
 
   // Dynamic pickup customer (enters through front glass door during pickup_handover scenes!)
   const pickupCustomer = people.customer(0, { x: 0, z: 4.6, ry: PI, pose: "stand" }) as THREE_NS.Group;
@@ -892,6 +1092,13 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     pickupBag,
     riderScooter,
     riderPerson,
+    pooledCustomers,
+    loungeSeats,
+    carBays,
+    motoBays,
+    customerCars,
+    customerMotos,
+    roadVehicles,
     orderBoard,
     orderScreen,
     aFrame,

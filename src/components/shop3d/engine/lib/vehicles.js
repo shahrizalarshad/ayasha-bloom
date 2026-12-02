@@ -186,14 +186,19 @@ function wheelGeo(kind, r, hw, rimR, n = 5) {
 }
 function wheel(parent, wg, x, y, z, rimMat, ry = 0) {
   const w = new THREE.Group(); w.position.set(x, y, z); w.rotation.y = ry; parent.add(w);
-  put(w, M('rubber'), [wg.tyre]); put(w, rimMat, [wg.rim]); return w;
+  const spin = new THREE.Group(); w.add(spin);
+  put(spin, M('rubber'), [wg.tyre]); put(spin, rimMat, [wg.rim]);
+  w.userData.spin = spin; w.userData.baseRy = ry;
+  return w;
 }
 /** Group whose children are in vehicle coordinates but turn about a raked steering axis through (pivotY, pivotZ). */
 function steerRig(parent, pivotY, pivotZ, rake, steer) {
   const g1 = new THREE.Group(); g1.position.set(0, pivotY, pivotZ); g1.rotation.x = -rake; parent.add(g1);
   const gs = new THREE.Group(); gs.rotation.y = steer; g1.add(gs);
   const gu = new THREE.Group(); gu.rotation.x = rake; gs.add(gu);
-  const ga = new THREE.Group(); ga.position.set(0, -pivotY, -pivotZ); gu.add(ga); return ga;
+  const ga = new THREE.Group(); ga.position.set(0, -pivotY, -pivotZ); gu.add(ga);
+  ga.userData.steerPivot = gs;
+  return ga;
 }
 const leanAnchors = (A, lean) => { if (!lean) return A; const s = Math.sin(lean), c = Math.cos(lean), out = {};
   for (const [k, v] of Object.entries(A)) out[k] = Array.isArray(v) ? [v[0] * c + v[1] * s, v[1] * c - v[0] * s, v[2]] : v; return out; };
@@ -301,11 +306,11 @@ function boxLabelTex(kind, color) {
 // ---------------------------------------------------------------- kapcai (underbone motorcycle)
 /** Small underbone motorcycle ("kapcai") with thin spoked 17-inch wheels and an optional front basket. */
 export function kapcai(opts = {}) {
-  const o = { color: '#b3202a', shield: '#f1f1ec', stand: 'side', basket: true, headlight: false, steer: 0, plate: 'BPK 713', ...opts };
+  const o = { color: '#b3202a', shield: '#f1f1ec', stand: 'side', basket: true, headlight: false, steer: 0, plate: 'BPK 713', dynamic: false, ...opts };
   const g = root(o), lean = o.stand === 'side' ? .13 : 0, b = new THREE.Group(); b.rotation.z = -lean; g.add(b);
   const P = paint(o.color), body = [], dark = [], metal = [], engine = [], amber = [];
   const FA = [.285, .63], RA = [.285, -.6], wg = wheelGeo('spoke', .285, .037, .228, 28);
-  wheel(b, wg, 0, RA[0], RA[1], M('metal'));
+  const rearWheel = wheel(b, wg, 0, RA[0], RA[1], M('metal'));
   // underbone body cover: head stock → low step-through → under seat → tail
   const cov = slab(outline([[.34, .86, .03], [.37, .7, .04], [.24, .46, .06], [.04, .38, .08], [-.12, .4, .05], [-.22, .5, .08], [-.6, .55, .06], [-.9, .66, .03], [-.96, .76, .03], [-.8, .745, .04], [-.1, .71, .05], [.03, .58, .1], [.22, .76, .1]]), .17, { bevel: .03, bevelT: .04, steps: 10, seg: 3 });
   body.push(crease(warp(cov, (v) => { v.x *= (1 + .55 * sm(-.05, -.3, v.z)) * (1 - .45 * sm(-.75, -.96, v.z)); })));
@@ -322,19 +327,32 @@ export function kapcai(opts = {}) {
   metal.push(gTube([-.13, .27, -.22], [-.145, .37, -.86], .042, 14, .05), gTube([-.06, .3, .22], [-.13, .25, -.22], .017), gTube([-.145, .37, -.86], [-.146, .374, -.885], .024, 10));
   // tail: grab rail, lamp, mudguard, plate
   metal.push(...gPath([[.11, .74, -.66], [.125, .805, -.93], [-.125, .805, -.93], [-.11, .74, -.66]], .011, 8));
-  put(b, M(o.headlight ? 'tailOn' : 'tailOff'), [gBox(.12, .055, .04, 0, .715, -.965, .015)], false);
+  const tailMat = o.dynamic ? M('tailOn').clone() : M(o.headlight ? 'tailOn' : 'tailOff');
+  const headMat = o.dynamic ? M('lensOn').clone() : M(o.headlight ? 'lensOn' : 'lensOff');
+  if (o.dynamic && !o.headlight) {
+    tailMat.emissiveIntensity = 0;
+    headMat.emissiveIntensity = 0;
+  }
+  put(b, tailMat, [gBox(.12, .055, .04, 0, .715, -.965, .015)], false);
   for (const s of [-1, 1]) amber.push(gSph(.026, s * .1, .69, -.93, 1.2, .75, .9));
   put(b, M('darkD'), [gArc(guard(.318, .052, .04), RA[0], RA[1], 1.75, 2.75), gBox(.08, .15, .016, 0, .6, -.955, .005, [-.15])]);
   if (o.plate) panel(plateTex(o.plate, true), .2, .13, { parent: b, x: 0, y: .545, z: -.975, ry: Math.PI, rx: .15, depth: .008, edge: '#111' });
-  if (o.stand === 'side') metal.push(gTube([.1, .25, -.1], [.3, .045, -.2], .011), gBox(.05, .012, .035, .305, .04, -.2, .004));
-  else if (o.stand === 'centre') { for (const s of [-1, 1]) metal.push(gTube([s * .09, .22, -.2], [s * .15, .012, -.28], .012)); metal.push(gTube([-.16, .012, -.28], [.16, .012, -.28], .012)); }
+  let kickstand = null;
+  if (o.dynamic) {
+    kickstand = put(b, M('metal'), [gTube([.1, .25, -.1], [.3, .045, -.2], .011), gBox(.05, .012, .035, .305, .04, -.2, .004)]);
+    if (kickstand) kickstand.visible = o.stand === 'side';
+  } else if (o.stand === 'side') {
+    metal.push(gTube([.1, .25, -.1], [.3, .045, -.2], .011), gBox(.05, .012, .035, .305, .04, -.2, .004));
+  } else if (o.stand === 'centre') {
+    for (const s of [-1, 1]) metal.push(gTube([s * .09, .22, -.2], [s * .15, .012, -.28], .012)); metal.push(gTube([-.16, .012, -.28], [.16, .012, -.28], .012));
+  }
   // steering group
   const st = steerRig(b, .66, .443, .42, o.steer || 0), sPaint = [], sDark = [], sMetal = [], sGlass = [];
-  wheel(st, wg, 0, FA[0], FA[1], M('metal'));
+  const frontWheel = wheel(st, wg, 0, FA[0], FA[1], M('metal'));
   for (const s of [-1, 1]) { sMetal.push(gTube([s * .072, .285, .63], [s * .072, .74, .427], .016, 10)); sDark.push(gTube([s * .072, .27, .637], [s * .072, .46, .552], .024, 10)); }
   put(st, paint(o.color, true), [gArc(guard(.318, .05, .035), FA[0], FA[1], .45, 2.35)]);
   sPaint.push(gBox(.27, .15, .17, 0, .93, .335, .055)); sDark.push(gSph(.08, 0, .925, .405, 1, 1, .4), gBox(.15, .03, .09, 0, 1.0, .31, .01, [-.3]));
-  put(st, M(o.headlight ? 'lensOn' : 'lensOff'), [gSph(.068, 0, .925, .414, 1, 1, .45)], false);
+  put(st, headMat, [gSph(.068, 0, .925, .414, 1, 1, .45)], false);
   put(st, M('amber'), [gSph(.027, .165, .93, .37, 1.3, .8, .7), gSph(.027, -.165, .93, .37, 1.3, .8, .7)], false);
   sMetal.push(gCylX(.011, .68, 0, .985, .3, 10));
   for (const s of [-1, 1]) { sDark.push(gCylX(.018, .12, s * .27, .985, .3, 12), gBox(.045, .04, .045, s * .185, .985, .3, .01)); sMetal.push(gTube([s * .2, .992, .33], [s * .325, .988, .35], .006, 6)); }
@@ -345,6 +363,20 @@ export function kapcai(opts = {}) {
   g.userData.size = { w: .7, h: 1.2, d: 1.9 };
   g.userData.anchors = { ...leanAnchors({ seat: [0, .765, -.25], grips: [0, .985, .3], feet: [0, .3, -.02], basket: [0, .69, .575], pillion: [0, .775, -.6] }, lean), gripHalf: .27 };
   g.userData.lean = lean;
+  g.userData.moto = {
+    body: b,
+    steerPivot: st.userData.steerPivot,
+    frontWheel,
+    rearWheel,
+    wheelRadius: 0.285,
+    kickstand,
+    headMat,
+    tailMat,
+    setLights(on, night = false) {
+      headMat.emissiveIntensity = on ? (night ? 4.2 : 2.6) : 0;
+      tailMat.emissiveIntensity = on ? (night ? 3.0 : 1.6) : 0;
+    },
+  };
   return g;
 }
 
@@ -495,14 +527,40 @@ function buildCar(style, o) {
   const C = carGeo(style), { S, F, R, hw } = C, g = root(o), col = COLORS[o.color] || o.color, P = paint(col);
   put(g, P, [C.body]); put(g, P, [C.cabin]); put(g, M('glass'), [C.glass], false); put(g, M('under'), [C.under]);
   put(g, M('trim'), [C.trim]); put(g, M('chrome'), [C.chrome], false); put(g, P, [C.pbits]); if (C.liner) put(g, M('liner'), [C.liner]);
-  put(g, lampMat('head', !!o.lightsOn, '#fff3d6'), [C.lampF], false); put(g, lampMat('tail', !!o.lightsOn, '#ff2a2a'), [C.lampR], false);
+  const headMat = o.dynamic ? lampMat('head', true, '#fff3d6').clone() : lampMat('head', !!o.lightsOn, '#fff3d6');
+  const tailMat = o.dynamic ? lampMat('tail', true, '#ff2a2a').clone() : lampMat('tail', !!o.lightsOn, '#ff2a2a');
+  if (o.dynamic && !o.lightsOn) {
+    headMat.emissiveIntensity = 0;
+    tailMat.emissiveIntensity = 0;
+  }
+  put(g, headMat, [C.lampF], false); put(g, tailMat, [C.lampR], false);
   put(g, cm('grilleM', () => texMat(T('grille'), { roughness: .35, metalness: .55, alphaTest: .5 })), [C.grille], false); put(g, cm('intakeM', () => texMat(T('intake'), { roughness: .5, metalness: .3, alphaTest: .5 })), [C.intake], false);
   const wx = hw - S.tw / 2 - .014, rimM = M(S.steel ? 'steel' : (o.rims === 'black' ? 'blackRim' : 'alloy'));
-  for (const s of [-1, 1]) { wheel(g, C.wheel, s * wx, S.wr, C.zf, rimM, (s > 0 ? 0 : Math.PI) + (o.steer || 0)); wheel(g, C.wheel, s * wx, S.wr, C.zr, rimM, s > 0 ? 0 : Math.PI); }
+  const frontWheels = [], rearWheels = [];
+  for (const s of [-1, 1]) {
+    const fw = wheel(g, C.wheel, s * wx, S.wr, C.zf, rimM, (s > 0 ? 0 : Math.PI) + (o.steer || 0));
+    const rw = wheel(g, C.wheel, s * wx, S.wr, C.zr, rimM, s > 0 ? 0 : Math.PI);
+    fw.userData.baseRy = s > 0 ? 0 : Math.PI;
+    fw.userData.spinSign = s > 0 ? 1 : -1;
+    rw.userData.spinSign = s > 0 ? 1 : -1;
+    frontWheels.push(fw);
+    rearWheels.push(rw);
+  }
   const plate = o.plate === undefined ? PLATES[Math.floor(rnd() * PLATES.length)] : o.plate;
   if (plate) { const t = plateTex(plate, false); panel(t, .42, .11, { parent: g, x: 0, y: S.gc + .3, z: F + .003, depth: .012, edge: '#111' }); panel(t, .42, .11, { parent: g, x: 0, y: S.gc + .47, z: R - .004, ry: Math.PI, depth: .01, edge: '#111' }); }
   g.userData.size = { w: S.W, h: S.H + (S.rails ? .06 : 0), d: S.L }; g.userData.style = style; g.userData.color = col;
   g.userData.anchors = { driver: { x: -(hw + .55), z: C.zc - .9, ry: Math.PI / 2 }, passenger: { x: hw + .55, z: C.zc - .9, ry: -Math.PI / 2 }, rear: { x: 0, z: R - .6, ry: 0 }, front: { x: 0, z: F + .6, ry: Math.PI }, roof: [0, S.H, C.zc - S.ws - .5], bed: S.bed ? [0, S.hr + .01, (R + S.rearBase + R) / 2] : null };
+  g.userData.car = {
+    frontWheels,
+    rearWheels,
+    wheelRadius: S.wr,
+    headMat,
+    tailMat,
+    setLights(on, brake = false, night = false) {
+      headMat.emissiveIntensity = on ? (night ? 3.2 : 1.5) : 0;
+      tailMat.emissiveIntensity = brake ? 3.2 : on ? (night ? 2.4 : 1.0) : 0;
+    },
+  };
   return g;
 }
 /** Car. style: 'hatch' | 'sedan' | 'suv' | 'mpv' | 'pickup'. color: a COLORS name or css colour. */

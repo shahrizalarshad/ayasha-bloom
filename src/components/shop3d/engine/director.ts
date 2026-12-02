@@ -1,7 +1,9 @@
 import type * as THREE_NS from "three";
 import type { ShopBouquetVariant, ShopStationId, ShopTimelineEvent } from "@/lib/shop3d";
 import { people, PLUM, GOLD } from "./lib/index.js";
+import { CustomerCrowdController } from "./customers";
 import { shopSound } from "./sound";
+import { ShopTrafficController } from "./traffic";
 import type { BuiltShopWorld } from "./world";
 
 const PI = Math.PI;
@@ -154,6 +156,8 @@ export class ShopDirector {
   private aisyah: ActorState;
   private guest: ActorState;
   private rider: ActorState;
+  private traffic: ShopTrafficController;
+  private crowd: CustomerCrowdController;
 
   private scooterState: "hidden" | "arriving" | "parked" | "leaving" = "hidden";
   private scooterZ = -30;
@@ -172,6 +176,7 @@ export class ShopDirector {
   private hasOverdue = false;
   private ambientTimer = 4.5;
   private ambientCursor = 0;
+  private aisyahWaveTimer = 0;
   private elapsed = 0;
   private onChange?: (snap: DirectorSnapshot) => void;
   private lastSnapKey = "";
@@ -223,10 +228,50 @@ export class ShopDirector {
 
     people.setTagSub(this.shah.group.userData.tag, "At Assembly");
     people.setTagSub(this.aisyah.group.userData.tag, "At Wrapping");
+
+    this.traffic = new ShopTrafficController(
+      {
+        carBays: world.carBays,
+        motoBays: world.motoBays,
+        customerCars: world.customerCars,
+        customerMotos: world.customerMotos,
+        roadVehicles: world.roadVehicles,
+      },
+      {
+        onVehicleParked: (notice) => this.crowd?.handleVehicleParked(notice) ?? null,
+      },
+    );
+    this.crowd = new CustomerCrowdController(
+      {
+        customers: world.pooledCustomers,
+        loungeSeats: world.loungeSeats,
+        traffic: this.traffic,
+      },
+      {
+        onCustomerLeftCounter: () => {
+          if (!this.activeEvent && this.aisyah.path.length === 0 && this.aisyah.mode === "counter") {
+            this.aisyah.mode = "wave";
+            this.aisyahWaveTimer = 1.8;
+          }
+        },
+      },
+    );
   }
 
   setHasOverdue(overdue: boolean) {
     this.hasOverdue = overdue;
+  }
+
+  setShopClosed(closed: boolean) {
+    this.crowd.setShopClosed(closed);
+  }
+
+  setNightMode(isNight: boolean) {
+    this.crowd.setNightMode(isNight);
+  }
+
+  setEcoMode(eco: boolean) {
+    this.crowd.setEcoMode(eco);
   }
 
   enqueueEvents(events: ShopTimelineEvent[], { isReplay = false } = {}) {
@@ -269,6 +314,7 @@ export class ShopDirector {
     this.world.riderPerson.visible = false;
     this.world.riderScooter.visible = false;
     this.scooterState = "hidden";
+    this.crowd.setPickupCounterBusy(false);
     this.emitSnapshot(true);
   }
 
@@ -407,6 +453,8 @@ export class ShopDirector {
           {
             duration: dur(3.8),
             onStart: () => {
+              // Reserve primary counter spot for real pickup customer
+              this.crowd.setPickupCounterBusy(true);
               // Customer walks in through front glass doors; Aisyah fetches order from READY shelf
               this.world.pickupCustomer.visible = true;
               this.world.pickupBag.visible = false;
@@ -449,6 +497,7 @@ export class ShopDirector {
             onStart: () => {
               this.world.pickupCustomer.visible = false;
               this.world.pickupBag.visible = false;
+              this.crowd.setPickupCounterBusy(false);
             },
           },
         ];
@@ -671,11 +720,23 @@ export class ShopDirector {
       this.world.riderScooter.position.set(8.0, 0.08, this.scooterZ);
     }
 
+    // Return Aisyah gently to counter pose after waving goodbye to an ambient customer
+    if (this.aisyahWaveTimer > 0) {
+      this.aisyahWaveTimer -= dt;
+      if (this.aisyahWaveTimer <= 0 && !this.activeEvent && this.aisyah.path.length === 0 && this.aisyah.mode === "wave") {
+        this.aisyah.mode = "counter";
+      }
+    }
+
     // Animate actors at 60fps
     this.stepActor(this.shah, dt);
     this.stepActor(this.aisyah, dt);
     if (this.world.pickupCustomer.visible) this.stepActor(this.guest, dt);
     if (this.world.riderPerson.visible) this.stepActor(this.rider, dt);
+
+    // Update living exterior traffic (cars + kapcai) and ambient indoor/outdoor customers
+    this.traffic.update(dt);
+    this.crowd.update(dt);
 
     // Update sparkles & floating toasts
     this.world.updateVisualEffects(this.elapsed, dt, this.sparklePos);

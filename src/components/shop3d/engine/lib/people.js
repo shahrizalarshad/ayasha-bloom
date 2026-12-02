@@ -378,7 +378,13 @@ export function person(opts = {}) {
     const th = mesh(limbGeo(.0115 * k, .009 * k, .036 * k), skin, -s * .004, -.045 * k, .026 * k, wr); th.rotation.x = -.6; noShadow(th); skinLimbMeshes.push(th);
     if (o.watch && n === 'L') { const wm = M(typeof o.watch === 'string' ? o.watch : '#2b2b30', .4, { metalness: .5 }); noShadow(mesh(new THREE.CylinderGeometry(rA3 * (long2 ? T.sl * cuff : 1) + .003, rA3 * (long2 ? T.sl * cuff : 1) + .003, .02, 12), wm, 0, -fore + .035, 0, el)); noShadow(rbox(.008, .03, .03, .003, M('#d9dde2', .25, { metalness: .8 }), s * (rA3 * (long2 ? T.sl * cuff : 1) + .004), -fore + .035, 0, el)); }
   });
-  if (phoneInHand || o.phone === 'hand') { const ph = rbox(.009, .15, .073, .004, M('#1c1d22', .3, { metalness: .4 }), .017 * k + .008, -.085 * k, .004, J.wristR); noShadow(mesh(new THREE.PlaneGeometry(.066, .14), new THREE.MeshStandardMaterial({ color: '#0d1016', emissive: '#9db8d8', emissiveIntensity: .55, roughness: .2 }), -.0048, 0, 0, ph)).rotation.y = -Math.PI / 2; }
+  let phoneProp = null;
+  if (phoneInHand || o.phone === 'hand' || o.phone === 'toggle') {
+    const ph = rbox(.009, .15, .073, .004, M('#1c1d22', .3, { metalness: .4 }), .017 * k + .008, -.085 * k, .004, J.wristR);
+    noShadow(mesh(new THREE.PlaneGeometry(.066, .14), new THREE.MeshStandardMaterial({ color: '#0d1016', emissive: '#9db8d8', emissiveIntensity: .55, roughness: .2 }), -.0048, 0, 0, ph)).rotation.y = -Math.PI / 2;
+    ph.visible = phoneInHand || o.phone === 'hand';
+    phoneProp = ph;
+  }
 
   // ---------- head, face, hair
   const helmet = o.head === 'helmet';
@@ -482,7 +488,8 @@ export function person(opts = {}) {
   _realCloth = false;
   g.userData.height = Ht; g.userData.size = { w: 2 * (sxw + rA1) + .04, h: headTop.y, d: .34 * k };
   g.userData.anchors = { headTop: arr(headTop), handR: arr(handR), handL: arr(handL), chest: arr(fromFrame(spine, V(0, Tl - .1 * Ht, chestZ))), tag: [headTop.x, +(headTop.y + .25).toFixed(4), headTop.z] };
-  g.userData.joints = J; g.userData.person = { name: o.name || null, pose, sex: f ? 'f' : 'm' };
+  g.userData.joints = J; g.userData.person = { name: o.name || null, pose, sex: f ? 'f' : 'm', hipY, k, skirtLike };
+  if (phoneProp) g.userData.phoneProp = phoneProp;
   if (o.name) g.userData.tag = nameTag(o.name, { color: o.tagColor || (f ? PLUM : '#2f6f8f'), scale: o.tagScale ?? 1, parent: g, x: headTop.x, y: headTop.y + .25, z: headTop.z });
   return g;
 }
@@ -556,9 +563,11 @@ export function animatePerson(personGroup, mode, t, dt = 0.016, opts = {}) {
     node.rotation.z = lerp(node.rotation.z, rz, k);
   };
 
-  const isSkirt = personGroup.userData.person?.sex === 'f';
+  const meta = personGroup.userData.person || {};
+  const isSkirt = meta.skirtLike ?? (meta.sex === 'f');
   const hurry = opts.hurry ? 1.32 : 1;
-  const phase = t * 5.6 * hurry + (opts.phaseOffset || 0);
+  const speedScale = opts.speedScale || 1;
+  const phase = t * 5.6 * hurry * speedScale + (opts.phaseOffset || 0);
   const breath = Math.sin(t * 2.1 + (opts.phaseOffset || 0));
 
   // Target angles (radians)
@@ -575,7 +584,7 @@ export function animatePerson(personGroup, mode, t, dt = 0.016, opts = {}) {
     bodyY = Math.abs(Math.cos(phase)) * 0.028;
     spineX = 0.055;
     spineY = -s * 0.07;
-    headY = Math.sin(t * 0.9) * 0.08;
+    headY = Math.sin(t * 0.9 + (opts.phaseOffset || 0)) * 0.08;
     hipRX = -s * stride;
     hipLX = s * stride;
     kneeRX = Math.max(0, s) * (isSkirt ? 0.35 : 0.62);
@@ -583,9 +592,57 @@ export function animatePerson(personGroup, mode, t, dt = 0.016, opts = {}) {
     if (opts.carrying === 'box' || opts.carrying === 'bouquet') {
       shRX = -0.58 + Math.sin(phase * 2) * 0.03; shRZ = -0.06; elRX = -0.78;
       shLX = -0.58 + Math.sin(phase * 2) * 0.03; shLZ = 0.06; elLX = -0.78;
+    } else if (opts.carrying === 'bag') {
+      // Right hand carries gift bag naturally at side; left arm swings freely
+      shRX = 0.08 + s * 0.12; shRZ = -0.14; elRX = -0.22;
+      shLX = -s * 0.42; shLZ = 0.09; elLX = -0.22 - Math.max(0, s) * 0.25;
     } else {
       shRX = s * 0.42; shRZ = -0.09; elRX = -0.22 - Math.max(0, -s) * 0.25;
       shLX = -s * 0.42; shLZ = 0.09; elLX = -0.22 - Math.max(0, s) * 0.25;
+    }
+  } else if (mode === 'browse') {
+    // Leaning subtly to admire bouquets, gentle scanning glance & pensive hand gesture
+    const scan = Math.sin(t * 0.85 + (opts.phaseOffset || 0));
+    spineX = 0.075 + breath * 0.012;
+    spineY = scan * 0.08;
+    spineZ = Math.sin(t * 0.55 + (opts.phaseOffset || 0)) * 0.02;
+    headX = 0.14;
+    headY = scan * 0.28;
+    shRX = -0.58 + Math.sin(t * 1.4 + (opts.phaseOffset || 0)) * 0.08;
+    shRZ = -0.16;
+    elRX = -1.05 + Math.cos(t * 1.2 + (opts.phaseOffset || 0)) * 0.1;
+    shLX = opts.carrying === 'bag' ? 0.06 : 0.04;
+    shLZ = 0.11;
+    elLX = -0.2;
+  } else if (mode === 'photo') {
+    // Raising smartphone with both hands to take a photo of Flower Wall or bouquet
+    const aim = Math.sin(t * 1.2 + (opts.phaseOffset || 0));
+    spineX = 0.03 + breath * 0.01;
+    spineY = aim * 0.05;
+    headX = -0.06;
+    headY = aim * 0.1;
+    shRX = -1.22 + aim * 0.04; shRY = 0.22; shRZ = -0.14; elRX = -0.92;
+    shLX = -1.16 - aim * 0.03; shLY = -0.18; shLZ = 0.18; elLX = -0.96;
+  } else if (mode === 'sit' || mode === 'sit_phone') {
+    const pk = meta.k ?? 1;
+    const hipY = meta.hipY ?? 0.88 * pk;
+    const seatH = opts.seatH ?? 0.43;
+    bodyY = seatH + 0.088 * pk - hipY;
+    hipRX = -1.48;
+    hipLX = -1.48;
+    kneeRX = 1.44;
+    kneeLX = 1.44;
+    spineX = -0.04 + breath * 0.012;
+    if (mode === 'sit_phone') {
+      headX = 0.34;
+      headY = Math.sin(t * 0.6 + (opts.phaseOffset || 0)) * 0.1;
+      shRX = -0.56 + Math.sin(t * 1.8) * 0.03; shRZ = -0.12; elRX = -1.12;
+      shLX = -0.34; shLZ = 0.14; elLX = -0.78;
+    } else {
+      headX = 0.04;
+      headY = Math.sin(t * 0.55 + (opts.phaseOffset || 0)) * 0.24;
+      shRX = -0.26; shRZ = -0.16; elRX = -0.78;
+      shLX = -0.26; shLZ = 0.16; elLX = -0.78;
     }
   } else if (mode === 'work') {
     const w1 = Math.sin(t * 5.2), w2 = Math.cos(t * 3.8);
@@ -628,6 +685,10 @@ export function animatePerson(personGroup, mode, t, dt = 0.016, opts = {}) {
     spineZ = Math.sin(t * 0.9 + (opts.phaseOffset || 0)) * 0.022;
     shRX = 0.04 + breath * 0.02; elRX = -0.18;
     shLX = 0.04 - breath * 0.02; elLX = -0.18;
+  }
+
+  if (personGroup.userData.phoneProp) {
+    personGroup.userData.phoneProp.visible = mode === 'photo' || mode === 'sit_phone';
   }
 
   if (J.body) J.body.position.y = lerp(J.body.position.y, bodyY, k);

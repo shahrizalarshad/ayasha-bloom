@@ -159,6 +159,9 @@ export class ShopEngine {
         this.callbacks.onDirectorUpdate?.(snap);
       });
       this.director.setHasOverdue(initialState.orders.some((o) => o.urgency === "overdue"));
+      this.director.setShopClosed(initialState.isClosedToday);
+      this.director.setNightMode(my.preset === "night" || my.preset === "dusk");
+      this.director.setEcoMode(quality === "eco");
 
       fx.post(quality);
 
@@ -341,6 +344,7 @@ export class ShopEngine {
 
   setQuality(q: GraphicsQuality) {
     this.quality = q;
+    this.director?.setEcoMode(q === "eco");
     if (!this.renderer) return;
     const rect = this.container.getBoundingClientRect();
     resizeCore(rect.width, rect.height, q === "eco" ? 1.25 : 1.75);
@@ -354,6 +358,7 @@ export class ShopEngine {
     if (target !== this.lastAppliedAtmosphere) {
       this.lastAppliedAtmosphere = target;
       this.world.setAtmosphere(target);
+      this.director?.setNightMode(target === "night" || target === "dusk");
     }
   }
 
@@ -364,6 +369,7 @@ export class ShopEngine {
     this.world.syncOrders(next.orders, my.clockLabel);
     this.world.syncOpenStatus(next.isClosedToday, next.closedReason);
     this.director.setHasOverdue(next.orders.some((o) => o.urgency === "overdue"));
+    this.director.setShopClosed(next.isClosedToday);
     if (newEvents.length > 0) {
       this.director.enqueueEvents(newEvents, { isReplay: false });
     }
@@ -439,6 +445,7 @@ export class ShopEngine {
       if (this.atmosphereOverride === "auto" && my.preset !== this.lastAppliedAtmosphere) {
         this.lastAppliedAtmosphere = my.preset;
         this.world.setAtmosphere(my.preset);
+        this.director.setNightMode(my.preset === "night" || my.preset === "dusk");
       }
     }
 
