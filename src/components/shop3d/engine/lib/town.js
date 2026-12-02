@@ -190,7 +190,7 @@ export const SHOP_SIGNS = [
   { text: 'STATIONERY & COPY', sub: 'Stationery  ·  Photocopy  ·  Print', bg: '#f0c02a', fg: '#1d1d1d', interior: 'books' },
   { text: 'SERI ANGGUN BOUTIQUE', sub: 'Scarves  ·  Kurung  ·  Fashion', bg: '#17171a', fg: '#e6c88c', interior: 'fashion' },
   { text: 'THE BARBER SHOP', sub: 'Haircut  ·  Shave', bg: '#1d3557', fg: '#ffffff', interior: 'barber' },
-  { text: 'SELERA KAMPUNG RESTAURANT', sub: 'Hot Meals  ·  Mixed Rice', bg: '#d2591a', fg: '#fff6e0', interior: 'cafe' },
+  { text: 'AYAM GEPUK SHAH', sub: 'Sambal Pedas  ·  Ayam Rangup', bg: '#d2591a', fg: '#fff6e0', interior: 'cafe' },
 ];
 const signTexOf = (s, h = 420) => M(`sign|${s.text}|${s.sub}|${s.bg}|${s.fg}|${h}`, () => textTex(s.sub ? [s.text, { t: s.sub, size: .36, weight: 500 }] : [s.text], { w: 2048, h, bg: s.bg || '#1d3557', color: s.fg || '#fff', weight: 700, pad: .17, border: s.fg || '#fff', borderW: 5, spacing: 2 }));
 
