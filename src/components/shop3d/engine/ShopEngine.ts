@@ -48,9 +48,9 @@ export const CAMERA_PRESETS: Record<CameraPresetId, CameraPreset> = {
   },
   workshop: {
     id: "workshop",
-    pos: [0.3, 1.95, -9.8],
-    look: [0.3, 1.35, -14.8],
-    fov: 52,
+    pos: [0.2, 2.15, -11.1],
+    look: [0.2, 1.28, -14.5],
+    fov: 64,
   },
   counter: {
     id: "counter",

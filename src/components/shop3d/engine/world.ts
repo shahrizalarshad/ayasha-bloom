@@ -77,8 +77,8 @@ export const STATION_ANCHORS: Record<ShopStationId, StationAnchor> = {
     label: "WRAPPING",
     sub: "Aisyah's wrap & ribbon",
     center: [3.0, 0.02, -13.6],
-    cameraPos: [2.8, 2.05, -9.9],
-    cameraLook: [2.9, 1.15, -13.7],
+    cameraPos: [2.75, 2.05, -11.05],
+    cameraLook: [2.95, 1.15, -13.7],
     ringRadius: 1.75,
   },
   ready: {
