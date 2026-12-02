@@ -77,6 +77,8 @@ export function Shop3DClient({ initialState }: Props) {
   const [walkMode, setWalkMode] = useState(false);
   const [shopTv, setShopTv] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  // Wide view: the shop covers the staff sidebar (desktop) and the top/bottom bars (mobile).
+  const [navHidden, setNavHidden] = useState(false);
   const [quality, setQuality] = useState<GraphicsQuality>("high");
   const [atmoMode, setAtmoMode] = useState<ShopAtmospherePreset | "auto">("auto");
   const [raining, setRaining] = useState(false);
@@ -216,6 +218,25 @@ export function Shop3DClient({ initialState }: Props) {
       }
     };
   }, [syncFromServer]);
+
+  // Remember the wide-view choice on this device
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem("shop3d-nav-hidden") === "1") setNavHidden(true);
+    } catch {}
+  }, []);
+  const handleToggleNav = useCallback(() => {
+    setNavHidden((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("shop3d-nav-hidden", next ? "1" : "0");
+      } catch {}
+      return next;
+    });
+  }, []);
+  const frameClass = navHidden
+    ? "fixed inset-0 z-30"
+    : "fixed inset-0 top-14 bottom-14 z-10 lg:top-0 lg:bottom-0 lg:left-60";
 
   // Track Fullscreen API state
   useEffect(() => {
@@ -378,6 +399,7 @@ export function Shop3DClient({ initialState }: Props) {
       else if (e.key === "t" || e.key === "T") void handleToggleShopTv();
       else if (e.key === "r" || e.key === "R") handleReplayToday();
       else if (e.key === "h" || e.key === "H") handleToggleHud();
+      else if (e.key === "m" || e.key === "M") handleToggleNav();
       else if (e.key === "Escape") {
         setSelectedTarget(null);
         setShowControlsMenu(false);
@@ -402,6 +424,7 @@ export function Shop3DClient({ initialState }: Props) {
     handleToggleShopTv,
     handleReplayToday,
     handleToggleHud,
+    handleToggleNav,
     handleStopEntityFollow,
     walkMode,
     shopTv,
@@ -474,7 +497,7 @@ export function Shop3DClient({ initialState }: Props) {
 
   if (view2D || webglError) {
     return (
-      <div className="fixed inset-0 top-14 bottom-14 z-10 overflow-y-auto bg-canvas lg:top-0 lg:bottom-0 lg:left-60">
+      <div className={`${frameClass} overflow-y-auto bg-canvas`}>
         <Shop2DFallback
           state={shopState}
           onAdvanceOrder={handleAdvanceOrder}
@@ -495,7 +518,7 @@ export function Shop3DClient({ initialState }: Props) {
   return (
     <div
       ref={wrapperRef}
-      className="fixed inset-0 top-14 bottom-14 z-10 overflow-hidden bg-[#1e1419] select-none lg:top-0 lg:bottom-0 lg:left-60"
+      className={`${frameClass} overflow-hidden bg-[#1e1419] select-none`}
     >
       {/* Full-bleed WebGL Canvas Host */}
       <div ref={canvasHostRef} className="absolute inset-0 size-full" />
@@ -680,6 +703,24 @@ export function Shop3DClient({ initialState }: Props) {
                   title="Shortcut: T"
                 >
                   {isFullscreen ? s.exitTv : s.shopTv}
+                </button>
+
+                {/* Wide view: hide the app sidebar / bars */}
+                <button
+                  type="button"
+                  onClick={handleToggleNav}
+                  title={`${navHidden ? s.showSidebar : s.hideSidebar} (M)`}
+                  aria-label={navHidden ? s.showSidebar : s.hideSidebar}
+                  aria-pressed={navHidden}
+                  className={`cursor-pointer rounded-lg p-1.5 transition hover:bg-canvas hover:text-ink ${navHidden ? "bg-brand-soft text-brand" : "text-muted"}`}
+                >
+                  <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    {navHidden ? (
+                      <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
+                    ) : (
+                      <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
+                    )}
+                  </svg>
                 </button>
 
                 {/* Hide HUD Toggle */}
