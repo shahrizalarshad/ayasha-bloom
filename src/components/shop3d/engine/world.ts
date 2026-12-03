@@ -8,6 +8,7 @@ import type {
 } from "@/lib/shop3d";
 import type { CustomerEmoteKind, LoungeSeatAnchor, PooledCustomer } from "./customers";
 import type { CarParkingBay, MotoParkingBay, PooledCustomerCar, PooledCustomerMoto, PooledRoadVehicle } from "./traffic";
+import { buildAyamGepukShah } from "./ayamGepukShah";
 import {
   THREE,
   scene,
@@ -630,7 +631,9 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
 
   // ------------------------------------------------------------------ MALAYSIAN TOWN & STREET
   env.ground({ kind: "asphalt", w: 260, d: 260 });
-  town.shoplotRow({ z: -6.4, units: [{}, { storeys: 3 }, {}, {}], gapFor: { at: 4, w: 12.6 } });
+  // Shoplot terrace row leaves exact 24.8m gap [-18.5, +6.3] for Ayam Gepuk Shah (2 lots) + Ayasha Blooms (2 lots)
+  town.shoplotRow({ x: -6.1, z: -6.4, units: [{}, { storeys: 3 }], gapFor: { at: 2, w: 24.8 } });
+  const ayamGepukShah = buildAyamGepukShah({ x: -12.4, z: -6.4, parent: scene, initialPreset });
   // Trim front paving cleanly at x = 6.3 so it never spills onto the side road or fights the side sidewalk
   env.ground({ kind: "paving", w: 40.3, d: 2.3, x: -13.85, z: 3.8, y: 0.015 });
   const pk = env.parking({ bays: 10, x: -8.2, z: 7.6 });
@@ -1408,6 +1411,7 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     upperStorey.visible = !enabled;
     exteriorSigns.visible = !enabled;
     ceilingFixtures.visible = !enabled;
+    ayamGepukShah.setCutaway(enabled);
     if (P.ceiling) P.ceiling.visible = !enabled;
   }
 
@@ -1435,6 +1439,7 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     upperWindowGlowMat.emissiveIntensity = isNight ? 0.95 : preset === "golden" ? 0.35 : 0.0;
     upperWindowGlowMat.opacity = isNight ? 0.78 : preset === "golden" ? 0.52 : 0.42;
     town.setTownNight(isNight);
+    ayamGepukShah.setAtmosphere(preset);
     for (const lamp of streetLamps) {
       (lamp.userData.lamp as { setNight?: (on: boolean) => void } | undefined)?.setNight?.(isNight);
     }

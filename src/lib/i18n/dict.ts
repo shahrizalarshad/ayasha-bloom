@@ -72,6 +72,9 @@ const ms = {
     viewCatalog: "Katalog pelanggan ↗",
     logout: "Log keluar",
     logoutAs: (email: string) => `Log keluar (${email})`,
+    sidebar: "Menu",
+    hideSidebar: "Sembunyikan menu sisi",
+    showSidebar: "Papar menu sisi",
   },
 
   staffGate: {
@@ -782,6 +785,9 @@ const en: Dict = {
     viewCatalog: "Customer catalogue ↗",
     logout: "Log out",
     logoutAs: (email: string) => `Log out (${email})`,
+    sidebar: "Sidebar",
+    hideSidebar: "Hide sidebar",
+    showSidebar: "Show sidebar",
   },
 
   staffGate: {

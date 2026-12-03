@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { PanelLeftCloseIcon, PanelLeftOpenIcon } from "@/components/StaffSidebarContext";
 import { NEXT_STATUS, STATUS_COLORS, type OrderStatus } from "@/lib/orders";
 import {
   filterOrdersForStation,
@@ -17,11 +18,21 @@ type Props = {
   advancingId: string | null;
   onSwitch3D?: () => void;
   reason?: string | null;
+  sidebarHidden?: boolean;
+  onToggleSidebar?: () => void;
 };
 
 const STATION_IDS: ShopStationId[] = ["counter", "stock", "assembly", "wrapping", "ready", "board"];
 
-export function Shop2DFallback({ state, onAdvanceOrder, advancingId, onSwitch3D, reason }: Props) {
+export function Shop2DFallback({
+  state,
+  onAdvanceOrder,
+  advancingId,
+  onSwitch3D,
+  reason,
+  sidebarHidden = false,
+  onToggleSidebar,
+}: Props) {
   const { t } = useT();
   const s = t.shop3d;
   const [expanded, setExpanded] = useState<Partial<Record<ShopStationId, boolean>>>({});
@@ -30,10 +41,35 @@ export function Shop2DFallback({ state, onAdvanceOrder, advancingId, onSwitch3D,
     <div className="min-h-full bg-canvas px-5 py-6 sm:px-8">
       <div className="mx-auto max-w-6xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-4">
-          <div>
-            <p className="eyebrow">{s.eyebrow}</p>
-            <h1 className="font-serif text-3xl font-semibold text-brand">{s.title}</h1>
-            {reason && <p className="mt-1 text-xs text-muted">{reason}</p>}
+          <div className="flex items-start gap-3">
+            {onToggleSidebar && (
+              <button
+                type="button"
+                onClick={onToggleSidebar}
+                title={sidebarHidden ? t.nav.showSidebar : t.nav.hideSidebar}
+                aria-label={sidebarHidden ? t.nav.showSidebar : t.nav.hideSidebar}
+                aria-expanded={!sidebarHidden}
+                className={`mt-1 inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition ${
+                  sidebarHidden
+                    ? "border-brand/30 bg-brand text-white hover:bg-brand-dark"
+                    : "border-line bg-surface text-muted hover:bg-canvas hover:text-brand"
+                }`}
+              >
+                {sidebarHidden ? (
+                  <>
+                    <PanelLeftOpenIcon className="size-4" />
+                    <span>{t.nav.sidebar}</span>
+                  </>
+                ) : (
+                  <PanelLeftCloseIcon className="size-4" />
+                )}
+              </button>
+            )}
+            <div>
+              <p className="eyebrow">{s.eyebrow}</p>
+              <h1 className="font-serif text-3xl font-semibold text-brand">{s.title}</h1>
+              {reason && <p className="mt-1 text-xs text-muted">{reason}</p>}
+            </div>
           </div>
           <div className="flex items-center gap-2.5">
             <span

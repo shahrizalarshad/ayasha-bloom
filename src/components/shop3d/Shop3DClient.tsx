@@ -56,6 +56,7 @@ export function Shop3DClient({ initialState }: Props) {
       { id: "top", key: "5", label: "Top" },
       { id: "parking", key: "6", label: s.camParking },
       { id: "lounge", key: "7", label: s.camLounge },
+      { id: "gepuk", key: "8", label: "Gepuk Shah" },
     ],
     [s.camParking, s.camLounge],
   );
@@ -451,6 +452,7 @@ export function Shop3DClient({ initialState }: Props) {
       else if (e.key === "5") handleSelectPreset("top");
       else if (e.key === "6") handleSelectPreset("parking");
       else if (e.key === "7") handleSelectPreset("lounge");
+      else if (e.key === "8") handleSelectPreset("gepuk");
       else if (e.key === "f" || e.key === "F") handleToggleFollow();
       else if (e.key === "t" || e.key === "T") void handleToggleShopTv();
       else if (e.key === "r" || e.key === "R") handleReplayToday();

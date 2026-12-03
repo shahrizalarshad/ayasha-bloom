@@ -6,6 +6,7 @@ import { useT } from "@/lib/i18n/client";
 import { BrandLogo } from "./BrandMark";
 import { ConfirmButton } from "./ConfirmButton";
 import { LangSwitch } from "./LangSwitch";
+import { PanelLeftCloseIcon, useStaffSidebar } from "./StaffSidebarContext";
 
 function HomeIcon() {
   return (
@@ -88,11 +89,30 @@ const ITEMS = [
 export function SideNav({ email, logout }: { email: string; logout: () => Promise<void> }) {
   const path = usePathname();
   const { t } = useT();
+  const { sidebarHidden, toggleSidebar } = useStaffSidebar();
   return (
-    <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-line bg-surface lg:flex">
-      <Link href="/" className="px-5 pt-6 pb-5">
-        <BrandLogo size="sm" />
-      </Link>
+    <aside
+      aria-hidden={sidebarHidden || undefined}
+      inert={sidebarHidden}
+      className={`fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-line bg-surface transition-transform duration-200 ease-out lg:flex ${
+        sidebarHidden ? "-translate-x-full pointer-events-none" : "translate-x-0"
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2 px-4 pt-6 pb-5">
+        <Link href="/" className="pl-1">
+          <BrandLogo size="sm" />
+        </Link>
+        <button
+          type="button"
+          onClick={toggleSidebar}
+          title={t.nav.hideSidebar}
+          aria-label={t.nav.hideSidebar}
+          aria-expanded={!sidebarHidden}
+          className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-muted transition hover:bg-canvas hover:text-brand"
+        >
+          <PanelLeftCloseIcon className="size-4.5" />
+        </button>
+      </div>
       <div className="px-4">
         <Link href="/orders/new" className="btn w-full">
           {t.nav.newOrder}

@@ -114,6 +114,30 @@ export async function getShopState(): Promise<ShopState> {
       supabase.from("closed_dates").select("day, reason").eq("day", today).maybeSingle(),
     ]);
 
+  const coreFailed = Boolean(
+    ordersRes.error || doneTodayRes.error || eventsRes.error || paymentsRes.error,
+  );
+  if (coreFailed) {
+    console.warn("getShopState transient DB error:", {
+      orders: ordersRes.error?.message,
+      doneToday: doneTodayRes.error?.message,
+      events: eventsRes.error?.message,
+      payments: paymentsRes.error?.message,
+    });
+    return {
+      orders: [],
+      todayEvents: [],
+      products: [],
+      isClosedToday: false,
+      closedReason: null,
+      acceptingOrders: true,
+      todayMY: today,
+      doneTodayCount: 0,
+      fetchedAt: new Date().toISOString(),
+      syncFailed: true,
+    };
+  }
+
   const rawProducts = (productsRes.data ?? []) as RawProductRow[];
   const productSlugById = new Map(rawProducts.map((p) => [p.id, p.slug]));
   const products: ShopProductPoster[] = rawProducts.map((p) => ({

@@ -26,7 +26,7 @@ import type { CrowdDensityMode } from "./traffic";
 import { ShopWeatherController } from "./weather";
 import { buildShopWorld, STATION_ANCHORS, type BuiltShopWorld, type FollowableEntity } from "./world";
 
-export type CameraPresetId = "overview" | "workshop" | "counter" | "exterior" | "top" | "parking" | "lounge";
+export type CameraPresetId = "overview" | "workshop" | "counter" | "exterior" | "top" | "parking" | "lounge" | "gepuk";
 export type GraphicsQuality = "eco" | "high" | "ultra";
 export type { CrowdDensityMode } from "./traffic";
 export type { FollowableEntity } from "./world";
@@ -83,9 +83,15 @@ export const CAMERA_PRESETS: Record<CameraPresetId, CameraPreset> = {
     look: [4.65, 0.92, -3.7],
     fov: 54,
   },
+  gepuk: {
+    id: "gepuk",
+    pos: [-10.2, 2.65, 14.2],
+    look: [-12.4, 3.35, 0.2],
+    fov: 50,
+  },
 };
 
-const SHOP_TV_SEQUENCE: CameraPresetId[] = ["overview", "lounge", "workshop", "counter", "parking", "top", "exterior"];
+const SHOP_TV_SEQUENCE: CameraPresetId[] = ["overview", "lounge", "workshop", "counter", "parking", "top", "exterior", "gepuk"];
 
 // Walk-mode collision check: keeps eye-level stroll cleanly inside corridors & outside walls (with open front glass doorway |x| < 1.0)
 function isWalkBlocked(x: number, z: number): boolean {

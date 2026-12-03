@@ -684,7 +684,10 @@ export function setPostInteracting(interacting) {
 export function resizePost(w, h) {
   if (!postState?.composer) return;
   postState.composer.setSize(w, h);
-  if (postState.bloom) postState.bloom.resolution.set(w, h);
+  if (postState.bloom) {
+    if (typeof postState.bloom.setSize === 'function') postState.bloom.setSize(w, h);
+    else postState.bloom.resolution.set(w, h);
+  }
   if (postState.gtao) postState.gtao.setSize(Math.round(w * 0.75), Math.round(h * 0.75));
 }
 

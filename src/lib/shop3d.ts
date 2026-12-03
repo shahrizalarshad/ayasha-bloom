@@ -89,6 +89,7 @@ export type ShopState = {
   todayMY: string;
   doneTodayCount: number;
   fetchedAt: string;
+  syncFailed?: boolean;
 };
 
 /** Maps a real DB order_status onto the 5 live columns of the 3D Order Board. */

@@ -1,6 +1,11 @@
 import type * as THREE_NS from "three";
 
 export const THREE: typeof THREE_NS;
+export class RoundedBoxGeometry extends THREE_NS.BufferGeometry {
+  constructor(width?: number, height?: number, depth?: number, segments?: number, radius?: number);
+}
+export const FONT_SANS: string;
+export const FONT_SERIF: string;
 export const PLUM: string;
 export const PLUM_DARK: string;
 export const PLUM_LIGHT: string;
@@ -40,6 +45,14 @@ export function runBeforeHooks(cam?: THREE_NS.Camera): void;
 export function renderFrame(): void;
 export function toOverlay(obj: THREE_NS.Object3D): THREE_NS.Object3D;
 export function mat(color: string, o?: Record<string, unknown>): THREE_NS.MeshStandardMaterial;
+export function mesh(
+  geo: THREE_NS.BufferGeometry,
+  material: THREE_NS.Material | THREE_NS.Material[],
+  x?: number,
+  y?: number,
+  z?: number,
+  parent?: THREE_NS.Object3D,
+): THREE_NS.Mesh;
 export function box(
   w: number,
   h: number,
@@ -51,6 +64,26 @@ export function box(
   parent?: THREE_NS.Object3D,
   r?: number,
 ): THREE_NS.Mesh;
+export function cyl(
+  rt: number,
+  rb: number,
+  h: number,
+  m: THREE_NS.Material,
+  x?: number,
+  y?: number,
+  z?: number,
+  parent?: THREE_NS.Object3D,
+  seg?: number,
+): THREE_NS.Mesh;
+export function planks(a: string, b: string, rep?: [number, number]): THREE_NS.CanvasTexture;
+export function tiles(
+  c: string,
+  line: string,
+  n?: number,
+  rep?: [number, number],
+  vary?: number,
+): THREE_NS.CanvasTexture;
+export function brickTex(c: string, rep?: [number, number]): THREE_NS.CanvasTexture;
 export function group(
   x?: number,
   y?: number,
