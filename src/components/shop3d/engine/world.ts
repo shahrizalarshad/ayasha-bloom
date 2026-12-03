@@ -634,7 +634,8 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
   // Trim front paving cleanly at x = 6.3 so it never spills onto the side road or fights the side sidewalk
   env.ground({ kind: "paving", w: 40.3, d: 2.3, x: -13.85, z: 3.8, y: 0.015 });
   const pk = env.parking({ bays: 10, x: -8.2, z: 7.6 });
-  // Bays 0-4 belong to neighbouring shoplots (static parked cars); Bays 5-9 right in front of Ayasha Blooms are dynamic!
+  // Bays 0-4 belong to neighbouring shoplots; Bays 5-8 are dynamic customer parking;
+  // Bay 9 directly in front of Ayasha Blooms holds Shah & Aisyah's 2019 Perodua Myvi 1.5 Advance Gen 3 (Dark Purple, VED 7472)!
   const STATIC_NEIGHBOR_CARS: ([string, string] | null)[] = [
     ["sedan", "silver"],
     ["hatch", "red"],
@@ -652,6 +653,18 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     const c = STATIC_NEIGHBOR_CARS[i];
     if (c) {
       vehicles.car({ parent: pk, ...b, style: c[0], color: c[1], steer: ((i % 3) - 1) * 0.2 });
+    } else if (i === 9) {
+      // Reverse-parked facing the street (+Z) so the 2019 Myvi Gen 3 Advance fascia & plate VED 7472 shine in front of the boutique!
+      vehicles.car({
+        parent: pk,
+        x: b.x,
+        z: b.z,
+        ry: 0,
+        style: "myvi",
+        color: "darkPurple",
+        plate: "VED 7472",
+        steer: -0.08,
+      });
     } else if (i >= 5) {
       const wx = -8.2 + b.x;
       const wz = 7.6 + b.z;

@@ -5,7 +5,7 @@ import { THREE, RoundedBoxGeometry, PLUM, CREAM, FONT_SANS, ASSETS, mat, root, c
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** Typical car colours in Malaysia. `car({ color })` accepts one of these names or any css colour. */
-export const COLORS = { white: '#f1f1ec', silver: '#bfc4c8', grey: '#676c71', charcoal: '#2b3036', black: '#141516', red: '#ad1f28', blue: '#1d3763', maroon: '#5b1824', champagne: '#c7b596', sage: '#788e7e' };
+export const COLORS = { white: '#f1f1ec', silver: '#bfc4c8', grey: '#676c71', charcoal: '#2b3036', black: '#141516', red: '#ad1f28', blue: '#1d3763', maroon: '#5b1824', darkPurple: '#43205d', champagne: '#c7b596', sage: '#788e7e' };
 const PLATES = ['WXY 4821', 'BPK 713', 'VDL 5560', 'BQA 2026', 'JTM 918', 'WA 3305 K', 'PKR 2241', 'BRN 6407', 'NDE 1173', 'VHB 8092'];
 
 // ---------------------------------------------------------------- small geometry toolkit (everything is merged per material)
@@ -135,9 +135,64 @@ const TEX = {
     g.strokeStyle = '#2b2e31'; g.lineWidth = 3; for (let y = 24; y < h; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } for (let x = 20; x < w; x += 22) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
     for (const cx of [62, w - 62]) { g.fillStyle = '#0a0a0b'; g.fillRect(cx - 44, 0, 88, h); g.fillStyle = '#b9bfc4'; g.beginPath(); g.arc(cx, h * .47, 27, 0, 7); g.fill(); const rg = g.createRadialGradient(cx - 8, h * .4, 2, cx, h * .47, 22); rg.addColorStop(0, '#ffffff'); rg.addColorStop(1, '#8b97a1'); g.fillStyle = rg; g.beginPath(); g.arc(cx, h * .47, 21, 0, 7); g.fill(); }
     g.restore(); }),
+  // 2019 Perodua Myvi Gen 3 (M800) Advance sleek angular LED headlamps, chrome wing grille, AV bumper intake & horizontal LED tail lamps
+  myviHead: () => canvasTex(512, 192, (g, w, h) => { g.clearRect(0, 0, w, h);
+    g.beginPath(); g.moveTo(14, h * .34); g.lineTo(w - 58, 12); g.quadraticCurveTo(w - 10, 10, w - 12, 54); g.lineTo(w - 30, h - 34); g.quadraticCurveTo(w - 42, h - 8, w - 92, h - 10); g.lineTo(28, h - 18); g.quadraticCurveTo(6, h - 24, 14, h * .34); g.closePath();
+    g.fillStyle = '#0b0c0f'; g.fill(); g.save(); g.clip();
+    const bg = g.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, '#2a2f36'); bg.addColorStop(.5, '#464e58'); bg.addColorStop(1, '#15181d'); g.fillStyle = bg; g.fillRect(10, 10, w - 20, h - 20);
+    // Sharp twin LED reflector chambers
+    for (const [cx, cw] of [[.26 * w, .24 * w], [.55 * w, .22 * w]]) {
+      g.fillStyle = '#d4dce3'; g.beginPath(); g.roundRect(cx - cw / 2, h * .24, cw, h * .44, 12); g.fill();
+      const rg = g.createLinearGradient(cx, h * .24, cx, h * .68); rg.addColorStop(0, '#ffffff'); rg.addColorStop(.5, '#dbe6f0'); rg.addColorStop(1, '#7a8896'); g.fillStyle = rg;
+      g.beginPath(); g.roundRect(cx - cw / 2 + 6, h * .28, cw - 12, h * .36, 9); g.fill();
+    }
+    // Outer amber corner signal
+    g.fillStyle = '#ee921c'; g.beginPath(); g.roundRect(.76 * w, h * .22, .18 * w, h * .38, 12); g.fill();
+    // Signature crisp white LED DRL light guide blade along bottom
+    g.fillStyle = '#f5fbff'; g.beginPath(); g.moveTo(22, h - 34); g.lineTo(w - 56, h - 26); g.lineTo(w - 46, h - 14); g.lineTo(20, h - 22); g.closePath(); g.fill();
+    g.restore(); g.lineWidth = 6; g.strokeStyle = '#07080a'; g.stroke(); }),
+  myviTail: () => canvasTex(320, 224, (g, w, h) => { g.clearRect(0, 0, w, h);
+    g.beginPath(); g.roundRect(8, 10, w - 16, h - 20, 24); g.fillStyle = '#480408'; g.fill(); g.save(); g.clip();
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#d91c26'); gr.addColorStop(.52, '#a30d15'); gr.addColorStop(1, '#68070c'); g.fillStyle = gr; g.fillRect(14, 14, w - 28, h - 28);
+    // Iconic horizontal Gen 3 upper & outer L-shaped LED ruby signature bar
+    g.fillStyle = '#ff434a'; g.beginPath(); g.roundRect(22, 26, w - 44, h * .22, 10); g.fill();
+    g.beginPath(); g.roundRect(w - 54, 26, 32, h * .62, 10); g.fill();
+    // Crisp clear reverse + amber turn lens strip along lower inner section
+    g.fillStyle = '#eef3f7'; g.beginPath(); g.roundRect(24, h * .58, w * .44, h * .24, 9); g.fill();
+    g.fillStyle = '#f29a24'; g.beginPath(); g.roundRect(24 + w * .47, h * .58, w * .24, h * .24, 9); g.fill();
+    g.restore(); g.lineWidth = 7; g.strokeStyle = '#250204'; g.stroke(); }),
+  myviGrille: () => canvasTex(512, 160, (g, w, h) => { g.clearRect(0, 0, w, h);
+    // Bold 2019 Myvi Gen 3 black upper grille + sweeping top chrome bar + Perodua emblem
+    g.beginPath(); g.moveTo(8, 14); g.lineTo(w - 8, 14); g.lineTo(w - 36, h - 12); g.lineTo(36, h - 12); g.closePath();
+    g.fillStyle = '#0e0f12'; g.fill(); g.save(); g.clip();
+    // Fine gloss black horizontal grille bars
+    for (let y = 52; y < h - 12; y += 22) { g.fillStyle = '#25272b'; g.fillRect(0, y, w, 9); }
+    // Iconic thick chrome wing bar along top linking the headlamps
+    const cg = g.createLinearGradient(0, 12, 0, 50); cg.addColorStop(0, '#eef2f5'); cg.addColorStop(.5, '#c2c8ce'); cg.addColorStop(1, '#8c949c');
+    g.fillStyle = cg; g.fillRect(0, 14, w, 30);
+    g.restore();
+    // Central Perodua chrome oval emblem
+    const cx = w / 2, cy = h * .48;
+    g.fillStyle = '#111216'; g.beginPath(); g.ellipse(cx, cy, 44, 28, 0, 0, 7); g.fill();
+    g.strokeStyle = '#e4e8ec'; g.lineWidth = 7; g.beginPath(); g.ellipse(cx, cy, 42, 26, 0, 0, 7); g.stroke();
+    g.strokeStyle = '#d9dfe5'; g.lineWidth = 6; g.beginPath(); g.moveTo(cx - 24, cy - 8); g.lineTo(cx, cy + 12); g.lineTo(cx + 24, cy - 8); g.stroke(); }),
+  myviIntake: () => canvasTex(512, 128, (g, w, h) => { g.clearRect(0, 0, w, h);
+    // Wide trapezoidal 2019 Myvi 1.5 AV lower intake + black C-shaped fog lamp bezels
+    g.beginPath(); g.moveTo(32, 10); g.lineTo(w - 32, 10); g.lineTo(w - 8, h - 8); g.lineTo(8, h - 8); g.closePath();
+    g.fillStyle = '#0a0b0d'; g.fill(); g.save(); g.clip();
+    g.strokeStyle = '#26292e'; g.lineWidth = 4;
+    for (let y = 26; y < h - 8; y += 18) { g.beginPath(); g.moveTo(96, y); g.lineTo(w - 96, y); g.stroke(); }
+    for (const cx of [54, w - 54]) {
+      g.fillStyle = '#111317'; g.fillRect(cx - 46, 0, 92, h);
+      // Chrome ring + bright round fog lamp inside AV bezel
+      g.fillStyle = '#cdd3d8'; g.beginPath(); g.arc(cx, h * .52, 26, 0, 7); g.fill();
+      const rg = g.createRadialGradient(cx - 6, h * .46, 2, cx, h * .52, 20); rg.addColorStop(0, '#ffffff'); rg.addColorStop(1, '#8f9ba6');
+      g.fillStyle = rg; g.beginPath(); g.arc(cx, h * .52, 20, 0, 7); g.fill();
+    }
+    g.restore(); }),
 };
 const T = (name) => cm('t:' + name, TEX[name]);
-const lampMat = (name, on, col) => cm('lm:' + name + on, () => { const m = texMat(T(name), { roughness: .16, metalness: .25, alphaTest: .5 }); if (on) { m.emissive = new THREE.Color(col); m.emissiveMap = T(name); m.emissiveIntensity = name === 'tail' ? 2.2 : 2.6; } return m; });
+const lampMat = (name, on, col) => cm('lm:' + name + on, () => { const m = texMat(T(name), { roughness: .16, metalness: .25, alphaTest: .5 }); if (on) { m.emissive = new THREE.Color(col); m.emissiveMap = T(name); m.emissiveIntensity = name.toLowerCase().includes('tail') ? 2.2 : 2.6; } return m; });
 /** Ribbon that hugs a body side-profile run (run = [[z, y] …] ordered bottom → top) between heights ya..yb and across x from xa to xb, lifted `off` off the surface.
  *  sign = +1 nose, −1 tail. uv: u = 0 at xa → 1 at xb, v = 0 at ya → 1 at yb. */
 function gSkin(run, ya, yb, xa, xb, sign, off = .004) {
@@ -525,6 +580,7 @@ export function helmet(opts = {}) {
 const STYLES = {
   //        length  width    height   wheelbase front o/h  wheel r  tyre w    clearance bonnet h cowl h   cowl→nose   screen run shoulder h  (offsets from the REAR end ↓)
   hatch:  { L: 3.9, W: 1.7, H: 1.5, wb: 2.45, fo: .78, wr: .29, tw: .185, gc: .17, hb: .74, hc: .95, cowlD: 1.0, ws: .62, hr: .98, roofRear: .5, rearBase: .13, pill: [2.05, 3.05], taper: .84, n: 5 },
+  myvi:   { L: 3.9, W: 1.735, H: 1.475, wb: 2.5, fo: .76, wr: .295, tw: .185, gc: .155, hb: .73, hc: .94, cowlD: .96, ws: .72, hr: .96, roofRear: .62, rearBase: .16, pill: [2.04, 3.0], taper: .8, avKit: true, n: 8 },
   sedan:  { L: 4.6, W: 1.8, H: 1.45, wb: 2.7, fo: .9, wr: .31, tw: .205, gc: .16, hb: .7, hc: .9, cowlD: 1.25, ws: .72, hr: .98, deck: .78, roofRear: 1.5, rearBase: .78, pill: [2.3], taper: .84, n: 7 },
   suv:    { L: 4.6, W: 1.85, H: 1.7, wb: 2.72, fo: .9, wr: .36, tw: .225, gc: .22, hb: .93, hc: 1.08, cowlD: 1.15, ws: .58, hr: 1.12, roofRear: .38, rearBase: .12, pill: [2.25, 3.25], taper: .86, rails: true, clad: true, n: 6 },
   mpv:    { L: 4.75, W: 1.8, H: 1.75, wb: 2.9, fo: .85, wr: .33, tw: .205, gc: .18, hb: .84, hc: 1.0, cowlD: .8, ws: .85, hr: 1.05, roofRear: .3, rearBase: .1, pill: [1.95, 3.0], taper: .88, rails: true, n: 5 },
@@ -585,25 +641,42 @@ function carGeo(style) {
   }
   // ---- nose: grille between the lamps, lower intake with fog lamps, bonnet shut line, wipers (all hug the body)
   const big = S.clad || style === 'van', tall = style === 'van' || S.bed, xo = hw - .05, grille = [], intake = [], lampF = [], lampR = [];
-  const hy0 = hb - .215, hy1 = hb - .04, lw = style === 'sedan' || style === 'hatch' ? .5 : .44;
+  const isMyvi = style === 'myvi';
+  const hy0 = hb - (isMyvi ? .205 : .215), hy1 = hb - .04, lw = style === 'sedan' || style === 'hatch' || isMyvi ? .51 : .44;
   for (const s of [-1, 1]) lampF.push(skF(hy0, hy1, s * (xo - lw), s * xo, .006));
-  grille.push(skF(hb - (big ? .34 : .2), hb - .06, -(xo - lw - .03), xo - lw - .03, .005));
-  intake.push(skF(gc + .075, gc + .215, -W * .37, W * .37, .005));
+  grille.push(skF(hb - (big ? .34 : isMyvi ? .2 : .2), hb - (isMyvi ? .045 : .06), -(xo - lw - .02), xo - lw - .02, .005));
+  intake.push(skF(gc + (isMyvi ? .06 : .075), gc + (isMyvi ? .235 : .215), -W * (isMyvi ? .41 : .37), W * (isMyvi ? .41 : .37), .005));
   if (S.clad) trim.push(skF(gc + .05, gc + .29, -xo, xo, .003), skR(gc + .06, gc + .33, -xo, xo, .003));          // dark plastic bumpers
-  else trim.push(skR(gc + .07, gc + .19, -W * .36, W * .36, .004));                                                   // rear valance
+  else trim.push(skR(gc + .06, gc + (isMyvi ? .21 : .19), -W * (isMyvi ? .4 : .36), W * (isMyvi ? .4 : .36), .004));  // rear valance / diffuser
   trim.push(skF(hb - .028, hb - .021, -(xo - .02), xo - .02, .003));                                                  // bonnet leading edge
   { const ya = hc + .075, zl = (y) => cF[0] + (cRF[0] - cF[0]) * (y - cF[1]) / (cRF[1] - cF[1]), wp = [gTube([-.66 * hwc, ya, zl(ya) + .022], [-.04, ya + .05, zl(ya + .05) + .022], .008, 6), gTube([.06, ya, zl(ya) + .022], [.7 * hwc, ya + .05, zl(ya + .05) + .022], .008, 6)];
     for (const w of wp) trim.push(warp(w, cabWarp)); }
   // ---- tail: lamps, garnish above the plate, bumper seam, tailgate / boot shut lines
-  const ty0 = hr - (S.deck ? .36 : tall ? .62 : .44), ty1 = hr - (S.deck ? .12 : .15), tw2 = S.deck ? .5 : tall ? .2 : .34;
+  const ty0 = hr - (S.deck ? .36 : tall ? .62 : isMyvi ? .33 : .44), ty1 = hr - (S.deck ? .12 : isMyvi ? .12 : .15), tw2 = S.deck ? .5 : tall ? .2 : isMyvi ? .45 : .34;
   for (const s of [-1, 1]) lampR.push(skR(ty0, ty1, s * (xo - tw2), s * xo, .006));
   chrome.push(skR(gc + .555, gc + .59, -.3, .3, .005));
   trim.push(skR(gc + .345, gc + .352, -xo, xo, .003));
   if (style === 'van') trim.push(skR(gc + .36, hr - .02, -.004, .004, .003));
   else for (const s of [-1, 1]) trim.push(skR(S.deck ? ty0 - .02 : gc + .36, hr - (S.deck ? .03 : .06), s * (xo - tw2 - .012), s * (xo - tw2 - .005), .003));
-  // ---- extras: mirrors, roof rails, pickup bed
-  const pbits = [], zM = zFront(hc + .09) - .2;
+  // ---- extras: mirrors, roof rails, pickup bed, or 2019 Perodua Myvi 1.5 Advance aero kit
+  const pbits = [], refR = [], badgeLParts = [], badgeRParts = [], zM = zFront(hc + .09) - .2;
   for (const s of [-1, 1]) { pbits.push(gBox(.17, .11, .085, s * (hw + .045), hc + .09, zM, .035)); trim.push(gBox(.1, .03, .05, s * (hw - .02), hc + .05, zM, .01)); }
+  if (S.avKit) {
+    // 2019 Myvi Advance Gen 3 OEM body-colored rear roof spoiler + sculpted shark-fin antenna + side aero skirts
+    pbits.push(gBox(W * .71, .042, .22, 0, H - .034, R + .53, .014, [-.04]));
+    pbits.push(slab(outline([[R + .96, H + .004], [R + .81, H + .072, .016], [R + .76, H + .065, .01], [R + .78, H + .004]]), .036, { bevel: .006, bevelT: .01, steps: 1, seg: 2 }));
+    for (const s of [-1, 1]) {
+      pbits.push(gBox(.036, .072, zf - zr - 2 * ra + .04, s * (hw + .005), gc + .035, (zf + zr) / 2, .014));
+      // Body-hugging warped red rear bumper reflectors
+      refR.push(skR(gc + .155, gc + .19, s * (hw - .28), s * (hw - .14), .007));
+    }
+    // Body-hugging warped tailgate chrome decals (viewer-left +X = MYVI, viewer-right -X = 1.5 AV)
+    badgeLParts.push(skR(gc + .385, gc + .435, .60, .36, .007));
+    badgeRParts.push(skR(gc + .385, gc + .435, -.36, -.60, .007));
+    // Subdivided Front Advance chin lip splitter (curves seamlessly with bodyWarp) + ASA 2.0 stereo camera pod behind top-center windscreen
+    trim.push(gBoxS(W * .86, .030, .11, 0, gc + .035, F - .07, 14));
+    trim.push(gBox(.19, .052, .08, 0, H - .145, zFront(H - .145) - .04, .012));
+  }
   if (S.rails) for (const s of [-1, 1]) { const x = s * (hwc * S.taper - .13), z1 = cRF[0] - .2, z2 = cRR[0] + .12; chrome.push(gTube([x, H + .045, z1], [x, H + .045, z2], .013, 8), gBox(.03, .05, .06, x, H + .02, z1 + .05, .01), gBox(.03, .05, .06, x, H + .02, z2 - .05, .01), gBox(.03, .05, .06, x, H + .02, (z1 + z2) / 2, .01)); }
   let liner = null;
   if (S.bed) { const z1 = cRB[0] - .06, z2 = R + .08, zm = (z1 + z2) / 2, len = z1 - z2; liner = gBox(W - .3, .02, len - .08, 0, hr - .004, zm);
@@ -619,21 +692,37 @@ function carGeo(style) {
   const merged = (a, w) => { a = a.filter(Boolean); if (!a.length) return null; const m = mergeGeometries(a.map(prep)); if (w) { warp(m, bodyWarp); m.computeVertexNormals(); } return m; };
   const skins = (a) => { a = a.filter(Boolean); if (!a.length) return null; const m = a.length > 1 ? mergeGeometries(a) : a[0]; warp(m, bodyWarp); m.computeVertexNormals(); return m; };   // indexed → smooth normals
   const under = gBox(W - 2 * (tw + .07), wr + ra - gc, zf - zr + 2 * ra + .2, 0, gc + .03 + (wr + ra - gc) / 2, (zf + zr) / 2);
-  return (CACHE[key] = { S, F, R, hw, zf, zr, zc, hwc, body, cabin, glass: glassGeo, trim: merged(trim, true), chrome: merged(chrome, true), lampF: skins(lampF), lampR: skins(lampR), sigL: skins([sigFL, sigRL]), sigR: skins([sigFR, sigRR]), rev: skins([revL, revR]), grille: skins(grille), intake: skins(intake), pbits: merged(pbits, false), liner, under,
+  return (CACHE[key] = { S, F, R, hw, zf, zr, zc, hwc, body, cabin, glass: glassGeo, trim: merged(trim, true), chrome: merged(chrome, true), lampF: skins(lampF), lampR: skins(lampR), refR: skins(refR), badgeL: skins(badgeLParts), badgeR: skins(badgeRParts), sigL: skins([sigFL, sigRL]), sigR: skins([sigFR, sigRR]), rev: skins([revL, revR]), grille: skins(grille), intake: skins(intake), pbits: merged(pbits, false), liner, under,
     wheel: wheelGeo(S.steel ? 'steel' : 'car', wr, tw / 2, wr * .66, S.n), seams, zE });
 }
 function buildCar(style, o) {
   const C = carGeo(style), { S, F, R, hw } = C, g = root(o), col = COLORS[o.color] || o.color, P = paint(col);
+  const isMyvi = style === 'myvi';
   put(g, P, [C.body]); put(g, P, [C.cabin]); put(g, M('glass'), [C.glass], false); put(g, M('under'), [C.under]);
   put(g, M('trim'), [C.trim]); put(g, M('chrome'), [C.chrome], false); put(g, P, [C.pbits]); if (C.liner) put(g, M('liner'), [C.liner]);
-  const headMat = o.dynamic ? lampMat('head', true, '#fff3d6').clone() : lampMat('head', !!o.lightsOn, '#fff3d6');
-  const tailMat = o.dynamic ? lampMat('tail', true, '#ff2a2a').clone() : lampMat('tail', !!o.lightsOn, '#ff2a2a');
+  const headTexName = isMyvi ? 'myviHead' : 'head';
+  const tailTexName = isMyvi ? 'myviTail' : 'tail';
+  const grilleTexName = isMyvi ? 'myviGrille' : 'grille';
+  const intakeTexName = isMyvi ? 'myviIntake' : 'intake';
+  const headMat = o.dynamic ? lampMat(headTexName, true, '#fff3d6').clone() : lampMat(headTexName, !!o.lightsOn, '#fff3d6');
+  const tailMat = o.dynamic ? lampMat(tailTexName, true, '#ff2a2a').clone() : lampMat(tailTexName, !!o.lightsOn, '#ff2a2a');
   if (o.dynamic && !o.lightsOn) {
     headMat.emissiveIntensity = 0;
     tailMat.emissiveIntensity = 0;
   }
   put(g, headMat, [C.lampF], false); put(g, tailMat, [C.lampR], false);
-  put(g, cm('grilleM', () => texMat(T('grille'), { roughness: .35, metalness: .55, alphaTest: .5 })), [C.grille], false); put(g, cm('intakeM', () => texMat(T('intake'), { roughness: .5, metalness: .3, alphaTest: .5 })), [C.intake], false);
+  put(g, cm('grilleM|' + grilleTexName, () => texMat(T(grilleTexName), { roughness: .32, metalness: .58, alphaTest: .5 })), [C.grille], false);
+  put(g, cm('intakeM|' + intakeTexName, () => texMat(T(intakeTexName), { roughness: .5, metalness: .3, alphaTest: .5 })), [C.intake], false);
+  if (S.avKit) {
+    // High-mount LED 3rd brake light strip on rear spoiler + body-hugging rear reflectors + flush metallic MYVI / 1.5 AV badges
+    const refMat = cm('myviRefMat', () => mat('#c4161e', { roughness: .16, metalness: .35 }));
+    put(g, M('tailOff'), [gBox(.32, .016, .014, 0, S.H - .039, R + .42, .004)], false);
+    if (C.refR) put(g, refMat, [C.refR], false);
+    const badgeLMat = cm('myviBadgeLM', () => texMat(textTex('MYVI', { w: 256, h: 64, bg: null, color: '#e6ebf0', weight: 700, pad: .12, spacing: 6 }), { transparent: true, alphaTest: .25, roughness: .22, metalness: .78 }));
+    const badgeRMat = cm('myviBadgeRM', () => texMat(textTex('1.5 AV', { w: 256, h: 64, bg: null, color: '#e6ebf0', weight: 700, pad: .12, spacing: 4 }), { transparent: true, alphaTest: .25, roughness: .22, metalness: .78 }));
+    if (C.badgeL) put(g, badgeLMat, [C.badgeL], false);
+    if (C.badgeR) put(g, badgeRMat, [C.badgeR], false);
+  }
   const wx = hw - S.tw / 2 - .014, rimM = M(S.steel ? 'steel' : (o.rims === 'black' ? 'blackRim' : 'alloy'));
   const frontWheels = [], rearWheels = [];
   for (const s of [-1, 1]) {
@@ -718,7 +807,7 @@ function buildCar(style, o) {
   };
   return g;
 }
-/** Car. style: 'hatch' | 'sedan' | 'suv' | 'mpv' | 'pickup'. color: a COLORS name or css colour. */
+/** Car. style: 'hatch' | 'myvi' | 'sedan' | 'suv' | 'mpv' | 'pickup'. color: a COLORS name or css colour. */
 export function car(opts = {}) {
   const o = { style: 'hatch', color: 'white', lightsOn: false, steer: 0, rims: 'alloy', ...opts };
   return buildCar(STYLES[o.style] && o.style !== 'van' ? o.style : 'hatch', o);
