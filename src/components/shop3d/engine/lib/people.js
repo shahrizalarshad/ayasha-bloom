@@ -811,10 +811,10 @@ export function animatePerson(personGroup, mode, t, dt = 0.016, opts = {}) {
     }
     headX = 0.04 - sip * 0.08;
     headY = chat * 0.14 * (1 - sip * 0.7);
-    shRX = -0.56 - sip * 0.52;
-    shRY = 0.24 + sip * 0.22;
+    shRX = -0.42 - sip * 0.46;
+    shRY = 0.28 + sip * 0.20;
     shRZ = 0.18 + sip * 0.1;
-    elRX = -1.12 - sip * 0.52;
+    elRX = -1.26 - sip * 0.34;
   } else {
     // Cohesive living idle (gentle weight shift + natural head glances)
     spineZ = Math.sin(t * 0.9 + (opts.phaseOffset || 0)) * 0.022;

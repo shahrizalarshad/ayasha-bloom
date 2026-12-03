@@ -266,9 +266,9 @@ function markDisposable(mesh: THREE_NS.Mesh): THREE_NS.Mesh {
 
 function buildWateringCan(): THREE_NS.Group {
   const w = new THREE.Group();
-  // Oriented for wristR when arm is raised forward: +Y -> world UP, +Z -> spout forward
-  w.rotation.x = PI / 2;
-  w.position.set(0.01, -0.08, -0.02);
+  // Oriented for wristR when arm is raised forward: +Y -> world UP, tilted gently downward to pour into plant soil
+  w.rotation.x = PI / 2 + 0.28;
+  w.position.set(0.01, -0.075, -0.02);
 
   const bodyMat = mat("#3b6b54", { roughness: 0.38, metalness: 0.15 });
   const brassMat = mat("#c9a24b", { roughness: 0.28, metalness: 0.78 });
@@ -290,16 +290,16 @@ function buildWateringCan(): THREE_NS.Group {
   handle.position.set(0, -0.02, 0.015);
   w.add(handle);
 
-  // Long angled pouring spout + golden rose sprinkler head
+  // Long angled pouring spout + golden rose sprinkler head angled gently downward
   const spout = markDisposable(new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.015, 0.22, 10), brassMat));
-  spout.rotation.x = 0.88;
-  spout.position.set(0, -0.03, 0.21);
+  spout.rotation.x = 1.18;
+  spout.position.set(0, -0.04, 0.21);
   spout.castShadow = true;
   w.add(spout);
 
   const rose = markDisposable(new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.012, 0.026, 12), brassMat));
-  rose.rotation.x = 1.05;
-  rose.position.set(0, 0.04, 0.30);
+  rose.rotation.x = 1.38;
+  rose.position.set(0, -0.02, 0.31);
   w.add(rose);
 
   return w;
@@ -1317,10 +1317,10 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
   const waterDropPoints = new THREE.Points(
     wdGeo,
     new THREE.PointsMaterial({
-      color: "#a8dcff",
-      size: 0.045,
+      color: "#8ee2ff",
+      size: 0.062,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.92,
       depthWrite: false,
     }),
   );
@@ -1694,16 +1694,27 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
       waterDropPoints.visible = false;
     }
 
-    // Gentle rising warm tea steam wisps above ceramic mugs
+    // Gentle rising warm tea steam wisps anchored directly above active ceramic mugs
     const steamPts = cozyFx?.teaSteamAt ?? [];
     if (steamPts.length > 0) {
+      const liveMugs: Array<[number, number, number]> = [];
+      const tmpV = new THREE.Vector3();
+      if (heldState.shah.startsWith("tea_mug:") && shahHand.children.length > 0) {
+        shahHand.children[0].getWorldPosition(tmpV);
+        liveMugs.push([tmpV.x, tmpV.y + 0.065, tmpV.z]);
+      }
+      if (heldState.aisyah.startsWith("tea_mug:") && aisyahHand.children.length > 0) {
+        aisyahHand.children[0].getWorldPosition(tmpV);
+        liveMugs.push([tmpV.x, tmpV.y + 0.065, tmpV.z]);
+      }
+      const sources = liveMugs.length > 0 ? liveMugs : steamPts;
       teaSteamPoints.visible = true;
       const attr = teaSteamPoints.geometry.attributes.position as THREE_NS.BufferAttribute;
       for (let i = 0; i < tsCount; i++) {
-        const src = steamPts[i % steamPts.length];
+        const src = sources[i % sources.length];
         const phase = (time * 0.55 + i / tsCount) % 1;
-        const drift = Math.sin(time * 1.8 + i * 1.7) * 0.028 * phase;
-        attr.setXYZ(i, src[0] + drift, src[1] + phase * 0.26, src[2] + Math.cos(time * 1.5 + i) * 0.02 * phase);
+        const drift = Math.sin(time * 1.8 + i * 1.7) * 0.025 * phase;
+        attr.setXYZ(i, src[0] + drift, src[1] + phase * 0.24, src[2] + Math.cos(time * 1.5 + i) * 0.02 * phase);
       }
       attr.needsUpdate = true;
     } else {
