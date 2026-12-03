@@ -89,7 +89,9 @@ const _cardMat = new Map();
 function card(tex, w, h, o = {}) {
   let m = _cardMat.get(tex.uuid + (o.glow || ''));
   if (!m) { m = texMat(tex, { roughness: o.rough ?? .6 }); if (o.glow) { m.emissive = new THREE.Color('#fff'); m.emissiveMap = tex; m.emissiveIntensity = o.glow; } _cardMat.set(tex.uuid + (o.glow || ''), m); }
-  const c = mesh(printedGeo(w, h, o.t ?? .004, !!o.back), m, o.x || 0, o.y || 0, o.z || 0, o.parent);
+  const geo = printedGeo(w, h, o.t ?? .004, !!o.back);
+  geo.userData.disposable = true;
+  const c = mesh(geo, m, o.x || 0, o.y || 0, o.z || 0, o.parent);
   c.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ'); if (o.shadow === false) c.castShadow = false; return c;
 }
 const _signTex = new Map();
@@ -412,10 +414,10 @@ function kitMat(pi) {
     if (ASSETS.wordmark) c.drawImage(ASSETS.wordmark, 1560, 540, 430, 96); T('Bangi, Selangor  ·  ayashablooms.com', 1775, 664, `500 22px ${FONT_SANS}`, PLUM, 'center');
     // ---- long side A (0,700)-(1024,862): plum band
     c.fillStyle = PLUM; c.fillRect(0, 700, 1024, 162); if (ASSETS.wordmarkLight) c.drawImage(ASSETS.wordmarkLight, 24, 728, 432, 96);
-    T(`${n1} ${n2}`, 1000, 762, `700 56px ${FONT_SERIF}`, CREAM, 'right', 0, 500); T(`${pcs} keping · pcs`, 1000, 822, `500 26px ${FONT_SANS}`, BLUSH, 'right', 2);
+    T(`${n1} ${n2}`, 1000, 762, `700 56px ${FONT_SERIF}`, CREAM, 'right', 0, 500); T(`${pcs} pcs`, 1000, 822, `500 26px ${FONT_SANS}`, BLUSH, 'right', 2);
     // ---- long side B (0,862)-(1024,1024): light band with accent
     c.fillStyle = '#fff7f1'; c.fillRect(0, 862, 1024, 162); c.fillStyle = accent; c.fillRect(0, 862, 26, 162); c.fillRect(0, 1010, 1024, 14);
-    T(`${n1} ${n2}`, 56, 922, `700 62px ${FONT_SERIF}`, PLUM_DARK, 'left', 0, 620); T(`SET ${bm} BATA  ·  BRICK FLOWER KIT`, 58, 978, `600 24px ${FONT_SANS}`, INK, 'left', 3, 620);
+    T(`${n1} ${n2}`, 56, 922, `700 62px ${FONT_SERIF}`, PLUM_DARK, 'left', 0, 620); T(`${bm} BRICK SET  ·  BRICK FLOWER KIT`, 58, 978, `600 24px ${FONT_SANS}`, INK, 'left', 3, 620);
     if (ASSETS.logoBadge) c.drawImage(ASSETS.logoBadge, 880, 878, 116, 116);
     // ---- short end (1024,700)-(1536,877)
     c.fillStyle = accent; c.fillRect(1024, 700, 512, 177); if (ASSETS.logoBadge) c.drawImage(ASSETS.logoBadge, 1046, 730, 116, 116);
@@ -476,7 +478,18 @@ export function orderTag(opts = {}) {
   const cour = /^(kurier|courier)/i.test(o.method), del = /^(hantar|deliver)/i.test(o.method);
   const badge = cour ? 'COURIER' : del ? 'DELIVERY' : 'PICKUP';
   const k = [o.no, o.name, badge, o.time].join('|'), col = cour ? '#1e7874' : del ? '#c8962a' : PLUM;
-  if (!_tagTex.has(k)) _tagTex.set(k, canvasTex(512, 320, (c, w, h) => {
+  if (!_tagTex.has(k)) {
+    if (_tagTex.size >= 60) {
+      const oldestKey = _tagTex.keys().next().value;
+      const oldTex = _tagTex.get(oldestKey);
+      _tagTex.delete(oldestKey);
+      if (oldTex) {
+        const cm = _cardMat.get(oldTex.uuid);
+        if (cm) { cm.dispose?.(); _cardMat.delete(oldTex.uuid); }
+        oldTex.dispose?.();
+      }
+    }
+    _tagTex.set(k, canvasTex(512, 320, (c, w, h) => {
     c.fillStyle = '#fffaf2'; c.fillRect(0, 0, w, h); c.fillStyle = col; c.fillRect(8, 8, w - 16, 84); c.strokeStyle = col; c.lineWidth = 6; c.strokeRect(8, 8, w - 16, h - 16);
     c.textBaseline = 'middle'; c.textAlign = 'left'; c.fillStyle = del ? INK : CREAM; c.font = `700 44px ${FONT_SANS}`; try { c.letterSpacing = '3px'; } catch (e) {}
     c.fillText(badge, 28, 52); try { c.letterSpacing = '0px'; } catch (e) {}
@@ -484,6 +497,7 @@ export function orderTag(opts = {}) {
     c.font = `700 62px ${FONT_SERIF}`; c.fillStyle = INK; c.fillText(o.name, 28, 232, 300); c.font = `700 38px ${FONT_SANS}`; c.fillStyle = PLUM_DARK; c.textAlign = 'right'; c.fillText(o.time, w - 28, 236);
     c.fillStyle = col; c.fillRect(28, 276, w - 56, 4); if (ASSETS.logoMark) c.drawImage(ASSETS.logoMark, w - 104, 104, 80, 80);
   }));
+  }
   const piv = new THREE.Group(); piv.rotation.x = -o.lean; g.add(piv);
   card(_tagTex.get(k), .1, .062, { parent: piv, y: .031, t: .0015, shadow: false, back: true });
   if (o.string) { const s = mesh(G().torus, MM().ceramic, -.038, .066, 0, piv); s.scale.setScalar(.011); s.castShadow = false; }
@@ -504,11 +518,12 @@ export function paperBag(opts = {}) {
     c.fillStyle = dark ? GOLD : PLUM; c.fillRect(cw * .3, ch * .92, cw * .4, 3);
   }));
   const inner = new THREE.Group(); inner.position.y = o.stand ? 0 : -(h + hr + .004); g.add(inner);
-  const tex = _bagTex.get(k), body = mesh(printedGeo(w, h, d, true), _cardMat.get(tex.uuid) || (_cardMat.set(tex.uuid, texMat(tex, { roughness: .8 })), _cardMat.get(tex.uuid)), 0, h / 2, 0, inner);
+  const bodyGeo = printedGeo(w, h, d, true); bodyGeo.userData.disposable = true;
+  const tex = _bagTex.get(k); mesh(bodyGeo, _cardMat.get(tex.uuid) || (_cardMat.set(tex.uuid, texMat(tex, { roughness: .8 })), _cardMat.get(tex.uuid)), 0, h / 2, 0, inner);
   const b = new Batch(); b.box(w - .006, .003, d - .006, shade(o.color, dark ? -.05 : -.25), 0, h - .004, 0);
   for (const sz of [-1, 1]) b.add(G().arc, TRS(0, h - .004, sz * (d / 2 - .012), sz * -.12, 0, 0, hr, hr * 1.08, hr), dark ? '#e9dcc8' : '#b9925e');
-  b.mesh(MM().paper, inner);
-  if (o.fill) { const tb = new Batch(); wrapSheet(tb, '#f9d5e0', { y0: h - .06, y1: h + .045, r0: d * .28, R: d * .47, ruf: .2, nr: 6, seg: 24, rows: 3, dark: .12, flare: 0, pleat: 0, pts: 4, ptAmp: .5, a0: .001, a1: 6.25 }); tb.mesh(MM().paper, inner).scale.x = w / d * .8; }
+  const pm = b.mesh(MM().paper, inner); if (pm?.geometry) pm.geometry.userData.disposable = true;
+  if (o.fill) { const tb = new Batch(); wrapSheet(tb, '#f9d5e0', { y0: h - .06, y1: h + .045, r0: d * .28, R: d * .47, ruf: .2, nr: 6, seg: 24, rows: 3, dark: .12, flare: 0, pleat: 0, pts: 4, ptAmp: .5, a0: .001, a1: 6.25 }); const fm = tb.mesh(MM().paper, inner); fm.scale.x = w / d * .8; if (fm?.geometry) fm.geometry.userData.disposable = true; }
   g.userData.size = { w, h: h + hr, d }; g.userData.anchors = { grip: [0, o.stand ? h + hr + .004 : 0, 0], base: [0, o.stand ? 0 : -(h + hr + .004), 0] }; return g;
 }
 /** Small acrylic table sign holder with a printed card. Origin = centre of its base. o: { text = 'SIAP', sub = 'Ready', w = .3, h = .16, bg = PLUM } */
@@ -612,7 +627,6 @@ function stool(bm, bp, x, z, seatH, wood, metal) {
 function signPair(g, o, text, sub) {
   if (!o.sign) return;
   card(stationTex(text, sub, 3.4), .48, .14, { parent: g, y: o.h - .045 - .09, z: o.d / 2 - .062, t: .008 });
-  tableSign({ parent: g, text, sub, x: -o.w / 2 + .24, y: o.h, z: o.d / 2 - .08, w: .26, h: .13 });
 }
 let _matTex, _bookTex;
 /** PASANG: Shah's assembly bench (timber top on a steel frame). Faces +z (public side); the worker stands behind it (−z).
@@ -697,7 +711,7 @@ export function wrapStation(opts = {}) {
   [['#c9a273', .062, -.3], ['#ffffff', .075, -.02], ['#f2a7c0', .055, .27], ['#2b2a86', .05, .135, .32]].forEach(([c, r, z, yy = 0], i) => { bp.cyl(r, .78, c, -w * .1 + (i === 3 ? .1 : 0), sy + r + yy * 0, z, 0, 0, PI / 2, G().cyl20); bp.cyl(.02, .8, '#b89468', -w * .1 + (i === 3 ? .1 : 0), sy + r, z, 0, 0, PI / 2, G().cyl8); });
   paperBag({ parent: g, stand: true, size: 'M', x: w * .32, y: sy, z: .05, ry: .2, fill: false }); paperBag({ parent: g, stand: true, size: 'M', x: w * .32 + .05, y: sy, z: -.12, ry: .2, fill: false, color: '#c9a273' });
   bm.mesh(MM().metal, g); bp.mesh(MM().paint, g);
-  if (o.sign) { card(stationTex(o.signText, o.signSub, 3.4), .48, .14, { parent: g, y: h - .135, z: d / 2 - .062, t: .008 }); tableSign({ parent: g, text: o.signText, sub: o.signSub, x: -w * .08, y: h, z: d / 2 - .08, w: .26, h: .13 }); }
+  if (o.sign) { card(stationTex(o.signText, o.signSub, 3.4), .48, .14, { parent: g, y: h - .135, z: d / 2 - .062, t: .008 }); }
   g.userData.size = { w, h: h + .72, d, topH: h };
   g.userData.anchors = { worker: { x: bx + .05, z: -d / 2 - .32, ry: 0 }, customer: { x: 0, z: d / 2 + .65, ry: PI }, top: h, free: [w * .2, h, -.05], finished: fin, rack: [rx, h + .7, 0] }; return g;
 }
@@ -717,6 +731,8 @@ export function resetCaches() {
   _stemGeo.clear();
   _boxTex.clear();
   _fb.clear();
+  _kitMat.length = 0;
+  _bagMat.length = 0;
   _tagTex.clear();
   _bagTex.clear();
   _tagNo = 1042;

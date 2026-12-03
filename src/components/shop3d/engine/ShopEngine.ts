@@ -79,13 +79,31 @@ export const CAMERA_PRESETS: Record<CameraPresetId, CameraPreset> = {
   },
   lounge: {
     id: "lounge",
-    pos: [2.25, 1.85, -0.35],
-    look: [-1.5, 1.25, -3.45],
-    fov: 56,
+    pos: [1.35, 1.72, -1.15],
+    look: [4.65, 0.92, -3.7],
+    fov: 54,
   },
 };
 
 const SHOP_TV_SEQUENCE: CameraPresetId[] = ["overview", "lounge", "workshop", "counter", "parking", "top", "exterior"];
+
+// Walk-mode collision check: keeps eye-level stroll cleanly inside corridors & outside walls (with open front glass doorway |x| < 1.0)
+function isWalkBlocked(x: number, z: number): boolean {
+  const m = 0.34;
+  // Exterior shop boundary walls (left x=-6.3, right x=6.3, back z=-16.0, front z=0.0 with doorway |x| < 0.98)
+  if (z >= -16.2 - m && z <= 0.2 + m) {
+    if (Math.abs(x - -6.3) < m) return true;
+    if (Math.abs(x - 6.3) < m) return true;
+  }
+  if (x >= -6.3 - m && x <= 6.3 + m) {
+    if (Math.abs(z - -16.0) < m) return true;
+    if (Math.abs(z - 0.0) < m && Math.abs(x) >= 0.98) return true;
+  }
+  // Major interior counters / workbenches
+  if (x > 1.0 && x < 4.2 && z > -10.2 && z < -7.65) return true; // Checkout counter + backdrop
+  if (z > -14.1 && z < -13.05 && ((x > -5.1 && x < -0.15) || (x > 0.7 && x < 5.5))) return true; // Assembly & wrap benches
+  return false;
+}
 
 export type EngineCallbacks = {
   onReady?: () => void;
@@ -94,6 +112,8 @@ export type EngineCallbacks = {
   onHoverChange?: (station: ShopStationId | "shah" | "aisyah" | null) => void;
   onHoverEntityChange?: (label: string | null) => void;
   onFollowEntityChange?: (info: { entity: FollowableEntity; label: string } | null) => void;
+  onFollowActiveChange?: (enabled: boolean) => void;
+  onShopTvChange?: (enabled: boolean) => void;
   onWalkModeChange?: (enabled: boolean) => void;
   onDirectorUpdate?: (snap: DirectorSnapshot) => void;
   onFps?: (fps: number) => void;
@@ -139,10 +159,15 @@ export class ShopEngine {
   private keysDown = new Set<string>();
   private tvTimer = 0;
   private tvIdx = 0;
+  private tvBasePos = new THREE.Vector3();
+  private tvBaseLook = new THREE.Vector3();
+  private tvBaseCaptured = false;
   private atmosphereOverride: ShopAtmospherePreset | "auto" = "auto";
   private lastAppliedAtmosphere: ShopAtmospherePreset = "morning";
   private clockSyncTimer = 0;
   private latestState: ShopState | null = null;
+  private pendingEvents: ShopTimelineEvent[] = [];
+  private lastPosterKey = "";
 
   // Raycasting
   private raycaster = new THREE.Raycaster();
@@ -160,8 +185,22 @@ export class ShopEngine {
     this.callbacks = callbacks;
   }
 
+  private setFollowActiveInternal(enabled: boolean) {
+    if (this.followActive === enabled) return;
+    this.followActive = enabled;
+    this.callbacks.onFollowActiveChange?.(enabled);
+  }
+
+  private setShopTvInternal(enabled: boolean) {
+    if (this.shopTvMode === enabled) return;
+    this.shopTvMode = enabled;
+    this.tvBaseCaptured = false;
+    this.callbacks.onShopTvChange?.(enabled);
+  }
+
   async init(initialState: ShopState, quality: GraphicsQuality = "high") {
     this.quality = quality;
+    this.latestState = initialState;
     try {
       await Promise.all([preloadCoreAssets(), preloadRealHeads()]);
       if (this.disposed) return;
@@ -175,11 +214,13 @@ export class ShopEngine {
 
       const world = buildShopWorld(my.preset);
       this.world = world;
-      this.latestState = initialState;
 
-      world.syncOrders(initialState.orders, my.clockLabel);
-      world.syncOpenStatus(initialState.isClosedToday, initialState.closedReason);
-      world.syncPosters(initialState.products);
+      const state = this.latestState ?? initialState;
+      world.syncOrders(state.orders, my.clockLabel);
+      world.syncClock(my.hour, my.minute);
+      world.syncOpenStatus(state.isClosedToday, state.closedReason);
+      this.lastPosterKey = state.products.map((p) => p.imageUrl ?? "").join("|");
+      world.syncPosters(state.products);
 
       this.weather = new ShopWeatherController();
       this.weather.setEcoMode(quality === "eco");
@@ -187,10 +228,15 @@ export class ShopEngine {
       this.director = new ShopDirector(world, (snap) => {
         this.callbacks.onDirectorUpdate?.(snap);
       });
-      this.director.setHasOverdue(initialState.orders.some((o) => o.urgency === "overdue"));
-      this.director.setShopClosed(initialState.isClosedToday);
+      this.director.setHasOverdue(state.orders.some((o) => o.urgency === "overdue"));
+      this.director.setShopClosed(state.isClosedToday);
       this.director.setNightMode(my.preset === "night" || my.preset === "dusk");
       this.director.setEcoMode(quality === "eco");
+
+      if (this.pendingEvents.length > 0) {
+        this.director.enqueueEvents(this.pendingEvents, { isReplay: false });
+        this.pendingEvents = [];
+      }
 
       fx.post(quality);
 
@@ -207,7 +253,8 @@ export class ShopEngine {
       controls.minPolarAngle = 0.14;
       controls.addEventListener("start", () => {
         this.fly = null;
-        this.followActive = false;
+        this.setFollowActiveInternal(false);
+        this.setShopTvInternal(false);
         this.orbitDragging = true;
         fx.setPostInteracting(true);
       });
@@ -225,10 +272,23 @@ export class ShopEngine {
       this.callbacks.onReady?.();
 
       this.lastTime = performance.now();
-      this.loop(this.lastTime);
+      this.startLoop();
     } catch (e) {
       console.error("ShopEngine init failed:", e);
       this.callbacks.onError?.((e as Error)?.message || "WebGL initialization failed");
+    }
+  }
+
+  private startLoop() {
+    if (this.disposed || this.paused || this.rafId) return;
+    this.lastTime = performance.now();
+    this.rafId = requestAnimationFrame(this.loop);
+  }
+
+  private stopLoop() {
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
     }
   }
 
@@ -251,6 +311,7 @@ export class ShopEngine {
     dom.addEventListener("pointerdown", this.handlePointerDown);
     dom.addEventListener("pointerup", this.handlePointerUp);
     dom.addEventListener("webglcontextlost", this.handleContextLost);
+    dom.addEventListener("webglcontextrestored", this.handleContextRestored);
     document.addEventListener("visibilitychange", this.handleVisibility);
     window.addEventListener("keydown", this.handleWalkKeyDown);
     window.addEventListener("keyup", this.handleWalkKeyUp);
@@ -260,13 +321,22 @@ export class ShopEngine {
   private handleContextLost = (e: Event) => {
     e.preventDefault();
     this.paused = true;
+    this.stopLoop();
     this.callbacks.onError?.("WebGL context was lost. Please reload or switch to 2D view.");
+  };
+
+  private handleContextRestored = () => {
+    if (this.disposed) return;
+    this.paused = document.hidden;
+    if (!this.paused) this.startLoop();
   };
 
   private handleVisibility = () => {
     this.paused = document.hidden;
-    if (!this.paused) {
-      this.lastTime = performance.now();
+    if (this.paused) {
+      this.stopLoop();
+    } else {
+      this.startLoop();
     }
   };
 
@@ -291,9 +361,9 @@ export class ShopEngine {
       this.keysDown.add(code);
       if (code !== "ShiftLeft" && code !== "ShiftRight") {
         this.fly = null;
-        this.followActive = false;
+        this.setFollowActiveInternal(false);
         this.clearFollowEntity();
-        if (this.shopTvMode) this.shopTvMode = false;
+        this.setShopTvInternal(false);
       }
     }
   };
@@ -390,17 +460,18 @@ export class ShopEngine {
     this.controls.target.set(...p.look);
     this.camera.updateProjectionMatrix();
     this.controls.update();
-    people.fitTagsNow(this.camera);
+    this.world.updateTagVisibility(this.camera);
   }
 
   flyToPreset(id: CameraPresetId, duration = 0.95) {
     if (!this.camera || !this.controls || !this.world) return;
     const p = CAMERA_PRESETS[id];
     this.currentPreset = id;
-    this.followActive = false;
+    this.setFollowActiveInternal(false);
     this.clearFollowEntity();
     if (this.walkMode) this.setWalkMode(false);
     this.world.setCutaway(!!p.cutaway);
+    this.tvBaseCaptured = false;
     this.fly = {
       fromPos: this.camera.position.clone(),
       toPos: new THREE.Vector3(...p.pos),
@@ -418,7 +489,8 @@ export class ShopEngine {
     if (!this.camera || !this.controls || !this.world) return;
     const anchor = STATION_ANCHORS[station];
     this.world.setCutaway(false);
-    this.followActive = false;
+    this.setFollowActiveInternal(false);
+    this.setShopTvInternal(false);
     this.clearFollowEntity();
     if (this.walkMode) this.setWalkMode(false);
     this.fly = {
@@ -439,8 +511,8 @@ export class ShopEngine {
     if (!resolved) return;
     this.world.setCutaway(false);
     this.fly = null;
-    this.followActive = false;
-    this.shopTvMode = false;
+    this.setFollowActiveInternal(false);
+    this.setShopTvInternal(false);
     if (this.walkMode) this.setWalkMode(false);
     this.followedEntity = resolved.entity;
     this.followedLabel = resolved.label;
@@ -458,17 +530,21 @@ export class ShopEngine {
     if (this.walkMode === enabled) return;
     this.walkMode = enabled;
     if (this.controls) {
-      this.controls.minDistance = enabled ? 0.65 : 2.3;
+      this.controls.minDistance = enabled ? 0.45 : 2.3;
     }
     if (enabled && this.camera && this.controls && this.world) {
       this.world.setCutaway(false);
       this.fly = null;
-      this.followActive = false;
+      this.setFollowActiveInternal(false);
       this.clearFollowEntity();
-      this.shopTvMode = false;
-      // Bring camera down to cozy human eye-level inside/outside the shop ready for WASD strolling
-      const cx = Math.max(-16, Math.min(16, this.camera.position.x));
-      const cz = Math.max(-14.5, Math.min(18, this.camera.position.z));
+      this.setShopTvInternal(false);
+      // Bring camera down to cozy human eye-level with tight look pivot so rotating in narrow aisles never clips walls
+      let cx = Math.max(-16, Math.min(16, this.camera.position.x));
+      let cz = Math.max(-14.8, Math.min(18, this.camera.position.z));
+      if (isWalkBlocked(cx, cz)) {
+        cx = 0.65;
+        cz = -2.2;
+      }
       const fwd = new THREE.Vector3();
       this.camera.getWorldDirection(fwd);
       fwd.y = 0;
@@ -478,7 +554,7 @@ export class ShopEngine {
         fromPos: this.camera.position.clone(),
         toPos: new THREE.Vector3(cx, 1.62, cz),
         fromLook: this.controls.target.clone(),
-        toLook: new THREE.Vector3(cx + fwd.x * 2.4, 1.48, cz + fwd.z * 2.4),
+        toLook: new THREE.Vector3(cx + fwd.x * 0.65, 1.56, cz + fwd.z * 0.65),
         fromFov: this.camera.fov,
         toFov: 60,
         t: 0,
@@ -489,9 +565,10 @@ export class ShopEngine {
   }
 
   setFollowActive(enabled: boolean) {
-    this.followActive = enabled;
+    this.setFollowActiveInternal(enabled);
     if (enabled && this.world) {
       this.clearFollowEntity();
+      this.setShopTvInternal(false);
       if (this.walkMode) this.setWalkMode(false);
       this.world.setCutaway(false);
       this.fly = null;
@@ -499,7 +576,7 @@ export class ShopEngine {
   }
 
   setShopTvMode(enabled: boolean) {
-    this.shopTvMode = enabled;
+    this.setShopTvInternal(enabled);
     this.tvTimer = 0;
     if (enabled) {
       this.clearFollowEntity();
@@ -545,10 +622,19 @@ export class ShopEngine {
 
   updateState(next: ShopState, newEvents: ShopTimelineEvent[] = []) {
     this.latestState = next;
-    if (!this.world || !this.director) return;
+    if (!this.world || !this.director) {
+      if (newEvents.length > 0) this.pendingEvents.push(...newEvents);
+      return;
+    }
     const my = malaysiaTimePreset();
     this.world.syncOrders(next.orders, my.clockLabel);
+    this.world.syncClock(my.hour, my.minute);
     this.world.syncOpenStatus(next.isClosedToday, next.closedReason);
+    const posterKey = next.products.map((p) => p.imageUrl ?? "").join("|");
+    if (posterKey !== this.lastPosterKey) {
+      this.lastPosterKey = posterKey;
+      this.world.syncPosters(next.products);
+    }
     this.director.setHasOverdue(next.orders.some((o) => o.urgency === "overdue"));
     this.director.setShopClosed(next.isClosedToday);
     if (newEvents.length > 0) {
@@ -557,7 +643,11 @@ export class ShopEngine {
   }
 
   playEvents(events: ShopTimelineEvent[], { isReplay = true } = {}) {
-    this.director?.enqueueEvents(events, { isReplay });
+    if (!this.director) {
+      if (!isReplay && events.length > 0) this.pendingEvents.push(...events);
+      return;
+    }
+    this.director.enqueueEvents(events, { isReplay });
   }
 
   stopPlayback() {
@@ -587,10 +677,23 @@ export class ShopEngine {
     const dx = move.x * speed * dt;
     const dz = move.z * speed * dt;
 
-    const nextX = Math.max(-24, Math.min(24, this.camera.position.x + dx));
-    const nextZ = Math.max(-15.2, Math.min(22, this.camera.position.z + dz));
-    const appliedDx = nextX - this.camera.position.x;
-    const appliedDz = nextZ - this.camera.position.z;
+    const curX = this.camera.position.x;
+    const curZ = this.camera.position.z;
+    const candX = Math.max(-24, Math.min(24, curX + dx));
+    const candZ = Math.max(-15.2, Math.min(22, curZ + dz));
+
+    // Slide smoothly along walls/counters instead of clipping through them in Walk Mode
+    let nextX = candX;
+    let nextZ = candZ;
+    if (this.walkMode && isWalkBlocked(candX, candZ)) {
+      const canX = !isWalkBlocked(candX, curZ);
+      const canZ = !isWalkBlocked(curX, candZ);
+      nextX = canX ? candX : curX;
+      nextZ = canZ ? candZ : curZ;
+    }
+
+    const appliedDx = nextX - curX;
+    const appliedDz = nextZ - curZ;
 
     this.camera.position.x = nextX;
     this.camera.position.z = nextZ;
@@ -603,9 +706,12 @@ export class ShopEngine {
   }
 
   private loop = (now: number) => {
-    if (this.disposed) return;
+    if (this.disposed || this.paused) {
+      this.rafId = 0;
+      return;
+    }
     this.rafId = requestAnimationFrame(this.loop);
-    if (this.paused || !this.camera || !this.controls || !this.world || !this.director) return;
+    if (!this.camera || !this.controls || !this.world || !this.director) return;
 
     const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
     this.lastTime = now;
@@ -671,12 +777,27 @@ export class ShopEngine {
         this.camera.position.lerp(desiredPos, Math.min(1, dt * 1.8));
       }
     } else if (this.shopTvMode) {
-      // Gentle cinematic camera drift + periodic scene cuts
+      // Gentle bounded sinusoidal camera sway (clamped cleanly inside walls for indoor shots) + periodic scene cuts
+      if (!this.tvBaseCaptured) {
+        this.tvBasePos.copy(this.camera.position);
+        this.tvBaseLook.copy(this.controls.target);
+        this.tvBaseCaptured = true;
+      }
       this.tvTimer += dt;
-      const angle = dt * 0.095;
-      const offset = this.camera.position.clone().sub(this.controls.target);
-      offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
-      this.camera.position.copy(this.controls.target).add(offset);
+      const swayAngle = Math.sin(this.tvTimer * 0.36) * 0.14;
+      const offset = this.tvBasePos.clone().sub(this.tvBaseLook);
+      offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), swayAngle);
+      const nextPos = this.tvBaseLook.clone().add(offset);
+      const indoorPreset =
+        this.currentPreset === "overview" ||
+        this.currentPreset === "workshop" ||
+        this.currentPreset === "counter" ||
+        this.currentPreset === "lounge";
+      if (indoorPreset) {
+        nextPos.x = Math.max(-5.45, Math.min(5.45, nextPos.x));
+        nextPos.z = Math.max(-15.1, Math.min(-0.55, nextPos.z));
+      }
+      this.camera.position.copy(nextPos);
       if (this.tvTimer >= 14) {
         this.tvTimer = 0;
         this.tvIdx = (this.tvIdx + 1) % SHOP_TV_SEQUENCE.length;
@@ -686,6 +807,7 @@ export class ShopEngine {
 
     this.controls.update();
     fx.followSkyCamera(this.camera);
+    this.world.updateTagVisibility(this.camera);
     runBeforeHooks(this.camera);
 
     // 4. Refresh live Malaysian clock & auto-atmosphere every 30s
@@ -693,6 +815,7 @@ export class ShopEngine {
     if (this.clockSyncTimer >= 30) {
       this.clockSyncTimer = 0;
       const my = malaysiaTimePreset();
+      this.world.syncClock(my.hour, my.minute);
       if (this.latestState) {
         this.world.syncOrders(this.latestState.orders, my.clockLabel);
       }
@@ -719,7 +842,7 @@ export class ShopEngine {
 
   dispose() {
     this.disposed = true;
-    if (this.rafId) cancelAnimationFrame(this.rafId);
+    this.stopLoop();
     this.resizeObserver?.disconnect();
     const dom = this.renderer?.domElement;
     if (dom) {
@@ -727,12 +850,14 @@ export class ShopEngine {
       dom.removeEventListener("pointerdown", this.handlePointerDown);
       dom.removeEventListener("pointerup", this.handlePointerUp);
       dom.removeEventListener("webglcontextlost", this.handleContextLost);
+      dom.removeEventListener("webglcontextrestored", this.handleContextRestored);
     }
     document.removeEventListener("visibilitychange", this.handleVisibility);
     window.removeEventListener("keydown", this.handleWalkKeyDown);
     window.removeEventListener("keyup", this.handleWalkKeyUp);
     window.removeEventListener("blur", this.handleWindowBlur);
     this.controls?.dispose();
+    this.world?.markDisposed();
     resetAllLibCaches();
     disposeCore();
     this.world = null;

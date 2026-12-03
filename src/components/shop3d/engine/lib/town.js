@@ -38,7 +38,11 @@ class Batch {
 }
 
 // ------------------------------------------------------------------ textures + materials (lazy, cached)
-const lazy = (f) => { let v; return () => v ?? (v = f()); };
+const _lazies = [];
+const lazy = (f) => { let v; _lazies.push(() => { v = undefined; }); return () => v ?? (v = f()); };
+const _nightMats = [];
+const trackNight = (matRef, dayVal, nightVal, onToggle = null) => { _nightMats.push({ mat: matRef, dayVal, nightVal, onToggle }); return matRef; };
+let _townNight = false;
 const wrap = (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
 const grey = (v, a = 1) => `rgba(${v | 0},${v | 0},${v | 0},${a})`;
 const T = {
@@ -107,8 +111,21 @@ function winTex(kind, lit) {
     if (!lit) { const r = g.createLinearGradient(0, 0, w, h * .7); r.addColorStop(0, 'rgba(255,255,255,.22)'); r.addColorStop(.5, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, w, h); }
   }));
 }
-const winMat = (lit, p = .45) => { const kind = (rnd() * 4) | 0, on = !!lit && rnd() < p; return M(`wm|${kind}|${on}`, () => { const t = winTex(kind, on);
-  return on ? new THREE.MeshStandardMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 1.05, roughness: .5 }) : new THREE.MeshStandardMaterial({ map: t, roughness: .1, metalness: .15, envMapIntensity: 1.2 }); }); };
+const winMat = (lit, p = .45) => {
+  const kind = (rnd() * 4) | 0;
+  const canGlow = rnd() < p;
+  if (lit && canGlow) {
+    return M(`wm|${kind}|true`, () => { const t = winTex(kind, true); return new THREE.MeshStandardMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 1.05, roughness: .5 }); });
+  }
+  if (canGlow) {
+    return M(`wm|${kind}|dyn`, () => {
+      const td = winTex(kind, false), tn = winTex(kind, true);
+      const m = new THREE.MeshStandardMaterial({ map: td, emissive: '#ffffff', emissiveMap: tn, emissiveIntensity: _townNight ? 0.92 : 0, roughness: .14, metalness: .15, envMapIntensity: 1.2 });
+      return trackNight(m, 0, 0.92, (isN) => { m.map = isN ? tn : td; m.needsUpdate = true; });
+    });
+  }
+  return M(`wm|${kind}|false`, () => { const t = winTex(kind, false); return new THREE.MeshStandardMaterial({ map: t, roughness: .1, metalness: .15, envMapIntensity: 1.2 }); });
+};
 
 // dim / lit shop interiors painted on a card that stands behind the shopfront glass
 function interiorTex(kind = 'goods') {
@@ -137,14 +154,28 @@ function interiorTex(kind = 'goods') {
     const vg = g.createLinearGradient(0, 0, w, 0); vg.addColorStop(0, 'rgba(0,0,0,.28)'); vg.addColorStop(.15, 'rgba(0,0,0,0)'); vg.addColorStop(.85, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.28)'); g.fillStyle = vg; g.fillRect(0, 0, w, h);
   }));
 }
-const interiorMat = (kind, lit) => M(`intm|${kind}|${lit}`, () => { const t = interiorTex(kind); const m = new THREE.MeshStandardMaterial({ map: t, color: lit ? '#ffffff' : '#8a8580', emissive: '#ffffff', emissiveMap: t, emissiveIntensity: lit ? 1.0 : .22, roughness: 1 }); m.userData.noShadow = true; return m; });
+const interiorMat = (kind, lit) => M(`intm|${kind}|${lit}`, () => {
+  const t = interiorTex(kind);
+  const m = new THREE.MeshStandardMaterial({ map: t, color: lit || _townNight ? '#ffffff' : '#9c9690', emissive: '#fff5e4', emissiveMap: t, emissiveIntensity: lit || _townNight ? .92 : .22, roughness: 1 });
+  m.userData.noShadow = true;
+  if (!lit) trackNight(m, .22, .92, (isN) => { m.color.set(isN ? '#ffffff' : '#9c9690'); });
+  return m;
+});
 
 // 16-colour palette material: any number of differently coloured small items (stock, clothes) in ONE draw call via { uvAt }
 const PAL = ['#c0392b', '#e67e22', '#f1c40f', '#27ae60', '#2980b9', '#8e44ad', '#ecf0f1', '#d35400', '#16a085', '#7f8c8d', '#f8d7da', '#34495e', '#e8d3a2', '#b03a5b', '#3b3b3b', '#d8c7b8'];
 const palTex = lazy(() => { const t = canvasTex(16, 1, (g) => PAL.forEach((c, i) => { g.fillStyle = c; g.fillRect(i, 0, 1, 1); })); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; return t; });
-const palM = (lit) => M('pal|' + !!lit, () => new THREE.MeshStandardMaterial({ map: palTex(), roughness: .6, emissive: '#ffffff', emissiveMap: palTex(), emissiveIntensity: lit ? .4 : .06 }));
+const palM = (lit) => M('pal|' + !!lit, () => {
+  const m = new THREE.MeshStandardMaterial({ map: palTex(), roughness: .6, emissive: '#ffffff', emissiveMap: palTex(), emissiveIntensity: lit || _townNight ? .4 : .06 });
+  if (!lit) trackNight(m, .06, .4);
+  return m;
+});
 const rpc = () => ({ uvAt: [(((rnd() * 13) | 0) + .5) / 16, .5] });
-const roomM = (c, lit) => M(`room|${c}|${!!lit}`, () => new THREE.MeshStandardMaterial({ color: c, roughness: .6, emissive: c, emissiveIntensity: lit ? .55 : .1 }));
+const roomM = (c, lit) => M(`room|${c}|${!!lit}`, () => {
+  const m = new THREE.MeshStandardMaterial({ color: c, roughness: .6, emissive: c, emissiveIntensity: lit || _townNight ? .55 : .1 });
+  if (!lit) trackNight(m, .1, .55);
+  return m;
+});
 /** row of small stock items along x on a shelf (top surface y) */
 function stock(b, pm, x0, x1, y, z, dz = .2, hMax = .3) { for (let x = x0; x < x1 - .12;) { const iw = .1 + rnd() * .16, ih = hMax * (.5 + rnd() * .5); if (rnd() < .9) b.box(pm, iw, ih, dz, x + iw / 2, y + ih / 2, z, rpc()); x += iw + .03; } }
 /** double-sided shop gondola shelf, length along x, centred on the origin */
@@ -274,11 +305,22 @@ export function shoplot(o = {}) {
   if (kakiLima) {
     for (const sx of [-1, 1]) { b.box(tr, .32, groundH, .45, sx * (w / 2 - .16), groundH / 2, zf - .225); b.box(plaster(shade(color, -.22)), .34, 1.0, .49, sx * (w / 2 - .16), .5, zf - .225); }
     b.box(tr, w, .5, .3, 0, groundH - .25, zf - .15);
-    b.box(lit ? emis('#f4f8ff', 2.5) : white, 1.2, .04, .07, 0, groundH - .04, zf - kd / 2);
+    const tubeMat = M('kakiTube|' + !!lit, () => {
+      const m = new THREE.MeshStandardMaterial({ color: '#f1f1ee', emissive: '#fff4dc', emissiveIntensity: lit || _townNight ? 2.1 : 0, roughness: .6 });
+      m.userData.noShadow = true;
+      if (!lit) trackNight(m, 0, 2.1);
+      return m;
+    });
+    b.box(tubeMat, 1.2, .04, .07, 0, groundH - .04, zf - kd / 2);
   }
   // signboard band
-  if (sign) litPanel(signTexOf(sign, Math.round(2048 * 1.15 / (w - .5))), w - .5, 1.15, { parent: g, x: 0, y: groundH + .2, z: zf + .07, depth: .1, glow: lit ? .85 : 0 });
-  else b.box(tr, w - .5, 1.15, .06, 0, groundH + .2, zf + .03);
+  if (sign) {
+    const sp2 = litPanel(signTexOf(sign, Math.round(2048 * 1.15 / (w - .5))), w - .5, 1.15, { parent: g, x: 0, y: groundH + .2, z: zf + .07, depth: .1, glow: lit || _townNight ? .82 : 0.001 });
+    if (!lit && sp2?.userData?.faceMat) {
+      sp2.userData.faceMat.emissiveIntensity = _townNight ? .82 : 0;
+      trackNight(sp2.userData.faceMat, 0, .82);
+    }
+  } else b.box(tr, w - .5, 1.15, .06, 0, groundH + .2, zf + .03);
   // upper floors
   const nW = Math.max(2, Math.round((w - 1) / 1.7)), sp = (w - .8) / nW, ww = Math.min(1.3, sp - .45), wh = 1.45, frame = flat('#ecebe6', .5);
   for (let s = 1; s < storeys; s++) { const y0 = groundH + (s - 1) * upperH, sill = y0 + 1.0;
@@ -572,8 +614,15 @@ function facadeTex(style, haze, hazeColor, emissive) {   // 8 bays × 8 floors, 
       if (haze > 0) { g.globalAlpha = haze; g.fillStyle = hazeColor; g.fillRect(0, 0, w, h); g.globalAlpha = 1; } }
   })));
 }
-const facadeMat = (style, tint, haze, hazeColor, lit) => M(`facm|${style}|${tint}|${haze}|${hazeColor}|${lit}`, () => { const m = new THREE.MeshStandardMaterial({ map: facadeTex(style, haze, hazeColor, false), color: tint, roughness: style === 'office' ? .35 : .88, metalness: style === 'office' ? .3 : 0 });
-  if (lit) { m.emissiveMap = facadeTex(style, haze, hazeColor, true); m.emissive = new THREE.Color('#ffffff'); m.emissiveIntensity = .8 * (1 - haze * .6); } return m; });
+const facadeMat = (style, tint, haze, hazeColor, lit) => M(`facm|${style}|${tint}|${haze}|${hazeColor}|${lit}`, () => {
+  const m = new THREE.MeshStandardMaterial({ map: facadeTex(style, haze, hazeColor, false), color: tint, roughness: style === 'office' ? .35 : .88, metalness: style === 'office' ? .3 : 0 });
+  const nightIntensity = 0.85 * (1 - haze * .45);
+  m.emissiveMap = facadeTex(style, 0, '#000000', true);
+  m.emissive = new THREE.Color('#ffeed0');
+  m.emissiveIntensity = lit || _townNight ? nightIntensity : 0;
+  if (!lit) trackNight(m, 0, nightIntensity);
+  return m;
+});
 /** adds one tower to a batch (origin = centre of footprint). bay ≈ 3.2 m, floor ≈ 3.2 m */
 function tower(b, { w, d, h, style, tint, haze, hazeColor, lit, cap = true }) {
   const m = facadeMat(style, tint, haze, hazeColor, lit), fl = Math.max(1, Math.round(h / 3.2)), plain = flat(new THREE.Color(tint).lerp(new THREE.Color(hazeColor), haze).multiplyScalar(.93).getStyle(), .9);
@@ -589,7 +638,7 @@ function tower(b, { w, d, h, style, tint, haze, hazeColor, lit, cap = true }) {
 const TINTS = ['#ffffff', '#f3e9d8', '#e3ecf2', '#f0ddd0', '#e6eedc'];
 /** Distant blocks on an arc behind the scene (beyond −z). arc in degrees measured from the −z direction. ~8–16 draw calls in total. */
 export function skyline(o = {}) {
-  const { radius = 120, arc = [-70, 70], count = 18, style = 'city', lit = false, haze = .55, hazeColor = lit ? '#1b2540' : '#c6d6e6' } = o;
+  const { radius = 120, arc = [-70, 70], count = 18, style = 'city', lit = false, haze = .2, hazeColor = lit ? '#1b2540' : '#b7c7d8' } = o;
   const g = root(o), b = new Batch(), styles = style === 'suburb' ? ['apt', 'apt', 'punch', 'strip'] : ['apt', 'office', 'strip', 'punch', 'office'];
   for (let i = 0; i < count; i++) { const a = (arc[0] + (arc[1] - arc[0]) * (i + .2 + rnd() * .6) / count) * Math.PI / 180, R = radius * (.85 + rnd() * .45), st = styles[(rnd() * styles.length) | 0];
     const h = style === 'suburb' ? 14 + rnd() * 30 : st === 'office' ? 40 + rnd() * 50 : 22 + rnd() * 50, w = st === 'office' ? 18 + rnd() * 10 : 20 + rnd() * 22, d = 13 + rnd() * 8;
@@ -765,4 +814,16 @@ export function guardHouse(o = {}) {
   g.userData.size = { w: w + 1.1, h: h + .2, d: d + 1.1 }; g.userData.anchors = { guard: { x: -.45, z: d / 2 - .8, ry: 0 }, door: [.78, 0, d / 2], boomEnd: [w / 2 + .75 + boomLen, 0, d / 2 - .1] };
   return g;
 }
-export function resetCaches() { _mc.clear(); }
+export function setTownNight(isNight) {
+  _townNight = Boolean(isNight);
+  for (const entry of _nightMats) {
+    entry.mat.emissiveIntensity = _townNight ? entry.nightVal : entry.dayVal;
+    entry.onToggle?.(_townNight);
+  }
+}
+export function resetCaches() {
+  _mc.clear();
+  _nightMats.length = 0;
+  _townNight = false;
+  for (const reset of _lazies) reset();
+}

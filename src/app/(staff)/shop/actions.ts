@@ -80,7 +80,7 @@ export async function getShopState(): Promise<ShopState> {
         .in("status", ["inquiry", "quotation", "confirmed", "assembly", "siap", "dihantar"])
         .order("due_date", { ascending: true })
         .order("created_at", { ascending: false })
-        .limit(60),
+        .limit(100),
       supabase
         .from("order_summaries")
         .select(
@@ -89,13 +89,13 @@ export async function getShopState(): Promise<ShopState> {
         .in("status", ["selesai", "batal"])
         .gte("updated_at", todayStartMY)
         .order("updated_at", { ascending: false })
-        .limit(20),
+        .limit(50),
       supabase
         .from("order_events")
         .select("id, order_id, status, note, created_at")
         .gte("created_at", todayStartMY)
         .order("created_at", { ascending: true })
-        .limit(80),
+        .limit(120),
       supabase
         .from("payments")
         .select("id, order_id, kind, created_at")

@@ -275,31 +275,31 @@ function drawBoardCanvas(g, Wp, Hp, orders) {
       if (isLate) { g.strokeStyle = '#dc2626'; g.lineWidth = 4; rr(g, -kw / 2 + 2, -ch / 2 + 2, kw - 4, ch - 4, 7); g.stroke(); }
       else if (isUrgent) { g.strokeStyle = '#e5a424'; g.lineWidth = 3; rr(g, -kw / 2 + 1.5, -ch / 2 + 1.5, kw - 3, ch - 3, 7); g.stroke(); }
       g.fillStyle = isLate ? '#dc2626' : f[2]; g.fillRect(-kw / 2, -ch / 2, kw * .028, ch);
-      g.textAlign = 'left'; g.fillStyle = INK; g.font = `700 ${ch * .25}px ${FONT_SANS}`; g.fillText(q.no || q.orderNo, -kw * .42, -ch * .26);
+      g.textAlign = 'left'; g.fillStyle = INK; g.font = `700 ${ch * .235}px ${FONT_SANS}`; g.fillText(q.no || q.orderNo, -kw * .42, -ch * .26, kw * .47);
       // Due / Late pill top-right
       const dueStr = q.dueLabel || q.time || '';
       if (dueStr) {
-        g.textAlign = 'right'; g.font = `700 ${ch * .15}px ${FONT_SANS}`;
+        g.textAlign = 'right'; g.font = `700 ${ch * .145}px ${FONT_SANS}`;
         g.fillStyle = isLate ? '#b91c1c' : isUrgent ? '#b45309' : '#7a6b72';
-        g.fillText(dueStr.toUpperCase(), kw * .45, -ch * .26);
+        g.fillText(dueStr.toUpperCase(), kw * .45, -ch * .26, kw * .36);
       }
-      g.textAlign = 'left'; g.fillStyle = INK; g.font = `600 ${ch * .21}px ${FONT_SANS}`;
-      g.fillText((q.name || q.firstName || '').slice(0, 14), -kw * .42, ch * .02);
+      g.textAlign = 'left'; g.fillStyle = INK; g.font = `600 ${ch * .205}px ${FONT_SANS}`;
+      g.fillText((q.name || q.firstName || '').slice(0, 14), -kw * .42, ch * .02, kw * .60);
       // Paid / Deposit indicator
       if (q.isPaid || q.hasDeposit) {
         g.textAlign = 'right'; g.font = `700 ${ch * .13}px ${FONT_SANS}`;
         g.fillStyle = q.isPaid ? '#15803d' : '#a16207';
-        g.fillText(q.isPaid ? 'PAID' : 'DEP', kw * .45, ch * .02);
+        g.fillText(q.isPaid ? 'PAID' : 'DEP', kw * .45, ch * .02, kw * .22);
       }
-      g.textAlign = 'left'; g.font = `500 ${ch * .155}px ${FONT_SANS}`; g.fillStyle = '#6a5a62';
-      g.fillText((q.item || q.design || '').slice(0, 18), -kw * .42, ch * .29);
+      g.textAlign = 'left'; g.font = `500 ${ch * .15}px ${FONT_SANS}`; g.fillStyle = '#6a5a62';
+      g.fillText((q.item || q.design || '').slice(0, 18), -kw * .42, ch * .29, kw * .47);
       const ful = q.fulfilment || (q.type === 'HANTAR' ? 'hantar' : 'pickup');
       const badge = ful === 'kurier' ? 'COURIER' : ful === 'hantar' ? 'DELIVERY' : 'PICKUP';
       const pwid = kw * .36, phh = ch * .22;
       g.fillStyle = ful === 'kurier' ? '#1e7874' : ful === 'hantar' ? GOLD : PLUM;
       rr(g, kw * .47 - pwid, ch * .29 - phh / 2, pwid, phh, phh / 2); g.fill();
-      g.fillStyle = ful === 'hantar' ? INK : CREAM; g.textAlign = 'center'; g.font = `700 ${phh * .58}px ${FONT_SANS}`;
-      g.fillText(badge, kw * .47 - pwid / 2, ch * .295);
+      g.fillStyle = ful === 'hantar' ? INK : CREAM; g.textAlign = 'center'; g.font = `700 ${phh * .56}px ${FONT_SANS}`;
+      g.fillText(badge, kw * .47 - pwid / 2, ch * .295, pwid * .88);
       g.restore();
     });
     if (colOrders.length > 4) {
@@ -354,18 +354,18 @@ function drawScreenCanvas(g, w, h, orders, title, clockLabel) {
     const isLate = q.urgency === 'overdue';
     g.fillStyle = isLate ? 'rgba(220,38,38,.22)' : i % 2 ? 'rgba(255,255,255,.045)' : 'rgba(255,255,255,.09)';
     rr(g, 30, y, w - 60, rh, 14); g.fill();
-    g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = `700 38px ${FONT_SANS}`; g.fillText(q.no || q.orderNo, cols[0], y + rh / 2 + 2);
+    g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = `700 38px ${FONT_SANS}`; g.fillText(q.no || q.orderNo, cols[0], y + rh / 2 + 2, 225);
     g.font = `500 34px ${FONT_SANS}`; g.fillStyle = CREAM;
-    g.fillText((q.item || q.design || '').slice(0, 18), cols[1], y + rh / 2 + 2);
-    g.fillText((q.name || q.firstName || '').slice(0, 13), cols[2], y + rh / 2 + 2);
+    g.fillText((q.item || q.design || '').slice(0, 18), cols[1], y + rh / 2 + 2, 355);
+    g.fillText((q.name || q.firstName || '').slice(0, 13), cols[2], y + rh / 2 + 2, 275);
     const ful = q.fulfilment || (q.type === 'HANTAR' ? 'hantar' : 'pickup');
     const methodLabel = ful === 'kurier' ? 'Courier' : ful === 'hantar' ? 'Delivery' : 'Pickup';
     g.fillStyle = isLate ? '#fca5a5' : ful === 'hantar' ? GOLD : BLUSH;
     g.font = `500 31px ${FONT_SANS}`;
-    g.fillText(`${q.dueLabel || 'Today'} · ${methodLabel}`, cols[3], y + rh / 2 + 2);
+    g.fillText(`${q.dueLabel || 'Today'} · ${methodLabel}`, cols[3], y + rh / 2 + 2, 330);
     const f = FLOW[q.stage] || FLOW[0];
     g.fillStyle = f[2]; rr(g, cols[4], y + 16, 250, rh - 32, (rh - 32) / 2); g.fill();
-    g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `700 28px ${FONT_SANS}`; g.fillText(f[0], cols[4] + 125, y + rh / 2 + 2);
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `700 28px ${FONT_SANS}`; g.fillText(f[0], cols[4] + 125, y + rh / 2 + 2, 230);
   });
   g.font = `500 25px ${FONT_SANS}`; g.fillStyle = '#b891a4'; g.textAlign = 'center';
   g.fillText(FLOW.map((f, i) => `${f[0]} ${orders.filter(q => q.stage === i).length}`).join('   ·   '), w / 2, h - 34);
@@ -558,8 +558,12 @@ export function flowerWall(o = {}) {
     for (let i = 0; i < nl; i++) lm.setMatrixAt(i, TM((rnd() - .5) * (w - .08), y0 + .04 + rnd() * (h - y0 - .08), t + .05 + rnd() * .03, (rnd() - .5) * .8, (rnd() - .5) * .8, rnd() * 6.28, .022, .055, .006));
     lm.castShadow = false; lm.receiveShadow = true; g.add(lm); }
   if (text) { const nw = Math.min(w * .62, 1.5), nh = nw * 320 / 1024, ny2 = y0 + (h - y0) * .62, nz = t + .16;
-    ns(B(nw + .08, nh + .04, .008, glassM(.22, '#ffffff'), 0, ny2, nz - .008, g, .003)); face(neonTex(text, neon), nw, nh, 0, ny2, nz, g, { basic: true });
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]) Cz(.008, .1, metalM(STEEL, .3), sx * (nw / 2 + .015), ny2 + sy * (nh / 2 - .005), nz - .055, g, 8); }
+    const plaqueMat = memo(MAT, 'neonPlaque', () => new THREE.MeshStandardMaterial({ color: '#4b102d', roughness: .35, metalness: .08, transparent: true, opacity: .82, depthWrite: true }));
+    ns(B(nw + .12, nh + .07, .012, plaqueMat, 0, ny2, nz - .011, g, .005));
+    const fm = metalM(BRASS, .32), fw = nw + .13, fh = nh + .08;
+    for (const s of [-1, 1]) { ns(B(fw, .01, .014, fm, 0, ny2 + s * (fh / 2), nz - .01, g)); ns(B(.01, fh, .014, fm, s * (fw / 2), ny2, nz - .01, g)); }
+    face(neonTex(text, neon), nw, nh, 0, ny2, nz, g, { basic: true });
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) Cz(.008, .1, metalM(BRASS, .3), sx * (nw / 2 + .025), ny2 + sy * (nh / 2 - .005), nz - .055, g, 8); }
   return done(g, w, h, feet ? .5 : t + .17, { photoSpot: { x: 0, z: 1.0, ry: 0 }, camera: { x: 0, z: 3.2, ry: PI } });
 }
 
@@ -580,11 +584,11 @@ export function sofa(o = {}) {
     seatsA.push([f4(x), .43, .1]); }
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) C(.024, .016, lh, lm, sx * (W / 2 - .09), lh / 2, sz * (D / 2 - .09), g, 12);
   for (let i = 0; i < pillows; i++) { const sx = i % 2 ? 1 : -1, pm = fabric(pillowColors[i % pillowColors.length]);
-    const p = B(.4, .4, .13, pm, sx * (W / 2 - arm - .2 - (i > 1 ? .28 : 0)), .43 + .2, -.08, g, .06); p.rotation.set(-.3, sx * -.35, sx * .12); }
+    const p = B(.34, .34, .11, pm, sx * (W / 2 - arm - .1 - (i > 1 ? .14 : 0)), .43 + .17, -.02, g, .055); p.rotation.set(-.18, sx * -1.05, sx * .12); }
   return done(g, W, .86, D, { seats: seatsA, seat: seatsA[Math.floor((seats - 1) / 2)] });
 }
 /** Armchair (a one-seat sofa with slimmer arms). */
-export function armchair(o = {}) { return sofa({ seats: 1, seatW: .6, arm: .13, color: '#c9b3a2', pillowColors: [PLUM], ...o }); }
+export function armchair(o = {}) { return sofa({ seats: 1, seatW: .6, arm: .13, color: '#c9b3a2', pillows: 0, pillowColors: [PLUM], ...o }); }
 
 function caneTex() { return memo(TEX, 'cane', () => canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#d9bf93'; g.fillRect(0, 0, w, h); g.strokeStyle = '#a98a58'; g.lineWidth = 2.2;
   for (let i = -16; i < 32; i++) { g.beginPath(); g.moveTo(i * 16, 0); g.lineTo(i * 16 + h, h); g.stroke(); g.beginPath(); g.moveTo(i * 16, 0); g.lineTo(i * 16 - h, h); g.stroke(); }
@@ -665,8 +669,8 @@ function rugTex(pattern, color, accent, round) {
 export function rug(o = {}) {
   const { w = 2.4, d = 1.7, pattern = 'border', color = '#e7dccb', accent = PLUM, shape = 'rect' } = o;
   const g = root(o), round = shape === 'round', m = memo(MAT, `rugm${pattern}${color}${accent}${round}`, () => texMat(rugTex(pattern, color, accent, round), { roughness: 1 })), edge = M(shade(color, -.06), 1);
-  const r = round ? mesh(gCyl(w / 2, w / 2, .012, 48), [edge, m, edge], 0, .006, 0, g) : mesh(gBox(w, .012, d), [edge, edge, m, edge, edge, edge], 0, .006, 0, g); r.castShadow = false;
-  return done(g, w, .012, round ? w : d, { top: .012 });
+  const r = round ? mesh(gCyl(w / 2, w / 2, .010, 48), [edge, m, edge], 0, .014, 0, g) : mesh(gBox(w, .010, d), [edge, edge, m, edge, edge, edge], 0, .014, 0, g); r.castShadow = false;
+  return done(g, w, .019, round ? w : d, { top: .019 });
 }
 
 // =====================================================================================================================
@@ -906,11 +910,11 @@ function kraftTex() { return memo(TEX, 'kraft', () => canvasTex(256, 256, (g, w,
 const kraftM = (c = KRAFT) => memo(MAT, 'kraft' + c, () => new THREE.MeshStandardMaterial({ color: c, map: kraftTex(), roughness: .9 }));
 function shipLabelTex(i) { return memo(TEX, 'shipl' + i, () => canvasTex(256, 176, (g, w, h) => { g.fillStyle = '#fbfbf8'; g.fillRect(0, 0, w, h); g.fillStyle = '#18181a';
   g.fillRect(0, 0, w, 30); g.fillStyle = '#fff'; g.font = `700 20px ${FONT_SANS}`; g.textBaseline = 'middle'; g.fillText(['EXPRESS POST', 'FAST DELIVERY', 'COURIER'][i % 3], 10, 16); g.fillStyle = '#18181a';
-  g.font = `600 15px ${FONT_SANS}`; g.fillText('Kepada / To:', 10, 46); for (let k = 0; k < 3; k++) g.fillRect(10, 60 + k * 13, 110 + ((k * 37 + i * 23) % 70), 5);
+  g.font = `600 15px ${FONT_SANS}`; g.fillText('Deliver To:', 10, 46); for (let k = 0; k < 3; k++) g.fillRect(10, 60 + k * 13, 110 + ((k * 37 + i * 23) % 70), 5);
   g.font = `700 30px ${FONT_SANS}`; g.fillText(['BGI', 'KUL', 'SHA'][i % 3] + '-4' + (3 + i) + '0', 150, 62);
   let x = 10; while (x < w - 12) { const bw = 1 + Math.floor(rnd() * 4); g.fillRect(x, 110, bw, 46); x += bw + 1 + Math.floor(rnd() * 3); } g.font = `500 11px ${FONT_SANS}`; g.fillText('AB' + (104300 + i * 7) + 'MY', 10, 166); })); }
 function cartonPrintTex() { return memo(TEX, 'cprint', () => canvasTex(512, 256, (g, w, h) => { g.clearRect(0, 0, w, h); const ink = 'rgba(74,44,26,.85)'; g.strokeStyle = ink; g.fillStyle = ink; g.lineWidth = 6; g.lineJoin = 'round';
-  g.strokeRect(14, 30, 300, 196); g.textBaseline = 'middle'; g.textAlign = 'center'; g.font = `700 40px ${FONT_SANS}`; g.fillText('MUDAH PECAH', 164, 96); g.font = `600 30px ${FONT_SANS}`; g.fillText('FRAGILE', 164, 150); g.font = `500 20px ${FONT_SANS}`; g.fillText('KENDALIKAN DENGAN CERMAT', 164, 196);
+  g.strokeRect(14, 30, 300, 196); g.textBaseline = 'middle'; g.textAlign = 'center'; g.font = `700 44px ${FONT_SANS}`; g.fillText('FRAGILE', 164, 92); g.font = `600 24px ${FONT_SANS}`; g.fillText('HANDLE WITH CARE', 164, 148); g.font = `500 20px ${FONT_SANS}`; g.fillText('THIS SIDE UP', 164, 194);
   for (const x of [380, 452]) { g.beginPath(); g.moveTo(x, 210); g.lineTo(x, 70); g.stroke(); g.beginPath(); g.moveTo(x - 26, 100); g.lineTo(x, 60); g.lineTo(x + 26, 100); g.closePath(); g.fill(); } g.fillRect(350, 216, 132, 8); })); }
 /** one shipping carton (3 draw calls): body, tape band over the top, front print or label. Origin = centre of the bottom face. */
 function carton(g, w, h, d, x, y, z, ry = 0, kind = 0, tape = '#dcc79a', color = KRAFT) {
@@ -943,7 +947,7 @@ export function trolley(o = {}) {
 }
 /** Open metal rack holding courier parcels that wait for the rider. `fill` 0–1 = how full. */
 export function parcelShelf(o = {}) {
-  const { w = 1.2, h = 1.8, d = .45, levels = 4, metal = '#3a3d42', shelf = OAK, fill = .8, label = 'UNTUK RIDER', labelSub = 'Parcels for delivery' } = o;
+  const { w = 1.2, h = 1.8, d = .45, levels = 4, metal = '#3a3d42', shelf = OAK, fill = .8, label = 'RIDER PICKUP', labelSub = 'Parcels ready for delivery' } = o;
   const g = root(o), mm = metalM(metal, .5), sm = wood(shelf), lv = [], step = (h - .18) / levels, mail = ['#d8d8dc', '#f3efe8', '#2c2c30', BLUSH, '#8fa7bd'];
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) B(.035, h, .035, mm, sx * (w / 2 - .0175), h / 2, sz * (d / 2 - .0175), g);
   for (let i = 0; i < levels; i++) { const y = .16 + i * step; lv.push(f4(y + .011)); B(w - .04, .022, d - .02, sm, 0, y, 0, g, .003);
@@ -969,18 +973,31 @@ export function aircon(o = {}) {
   if (pipe > 0) B(.07, pipe, .055, bm, w / 2 - .06, hh / 2 + pipe / 2 - .02, .0275, g, .008);
   return done(g, w, hh, dd, { outlet: [0, -hh / 2, dd - .04] });
 }
-function clockTex(hr, mn, face2, ink) { return memo(TEX, `clock${hr}:${mn}${face2}${ink}`, () => canvasTex(512, 512, (g, w) => { const c = w / 2; g.fillStyle = face2; g.fillRect(0, 0, w, w); g.fillStyle = ink; g.strokeStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
+function drawClockCanvas(g, w, hr, mn, face2, ink) {
+  const c = w / 2; g.fillStyle = face2; g.fillRect(0, 0, w, w); g.fillStyle = ink; g.strokeStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
   for (let i = 0; i < 60; i++) { const a = i / 60 * PI * 2, big = i % 5 === 0; g.lineWidth = big ? 7 : 2.5; g.beginPath(); g.moveTo(c + Math.sin(a) * 226, c - Math.cos(a) * 226); g.lineTo(c + Math.sin(a) * (big ? 198 : 212), c - Math.cos(a) * (big ? 198 : 212)); g.stroke(); }
   g.font = `600 58px ${FONT_SANS}`; for (let i = 1; i <= 12; i++) { const a = i / 12 * PI * 2; g.fillText(String(i), c + Math.sin(a) * 160, c - Math.cos(a) * 160 + 3); }
   g.font = `600 20px ${FONT_SERIF}`; g.fillStyle = PLUM; g.fillText('Ayasha Blooms', c, c + 78); g.strokeStyle = ink; g.lineCap = 'round';
   const hand = (a, len, lw, col) => { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(c - Math.sin(a) * len * .15, c + Math.cos(a) * len * .15); g.lineTo(c + Math.sin(a) * len, c - Math.cos(a) * len); g.stroke(); };
-  hand((hr % 12 + mn / 60) / 12 * PI * 2, 118, 13, ink); hand(mn / 60 * PI * 2, 182, 8, ink); hand(.62 * PI * 2, 196, 3, '#c0443c'); g.fillStyle = ink; g.beginPath(); g.arc(c, c, 12, 0, 7); g.fill(); })); }
+  hand((hr % 12 + mn / 60) / 12 * PI * 2, 118, 13, ink); hand(mn / 60 * PI * 2, 182, 8, ink); hand(((mn * 7) % 60) / 60 * PI * 2, 196, 3, '#c0443c'); g.fillStyle = ink; g.beginPath(); g.arc(c, c, 12, 0, 7); g.fill();
+}
 /** Round wall clock. ORIGIN = centre on the wall surface. time = [hour, minute]. */
 export function wallClock(o = {}) {
   const { r = .17, frame = BLACK, face: fc = '#fbf8f2', ink = '#26222a', time = [2, 41] } = o; const g = root(o), fm = frame === BRASS || frame === GOLD ? metalM(frame, .3) : isDark(frame) ? M(frame, .4, .3) : wood(frame);
-  Cz(r, .03, fm, 0, 0, .015, g, 40); const d = mesh(memo(GEO, 'circ' + f4(r), () => new THREE.CircleGeometry(r * .9, 48)), memo(MAT, `clockM${time}${fc}${ink}`, () => texMat(clockTex(time[0], time[1], fc, ink), { roughness: .5 })), 0, 0, .0306, g); d.castShadow = false;
+  const tex = canvasTex(512, 512, (ctx, w) => drawClockCanvas(ctx, w, time[0], time[1], fc, ink));
+  Cz(r, .03, fm, 0, 0, .015, g, 40); const d = mesh(memo(GEO, 'circ' + f4(r), () => new THREE.CircleGeometry(r * .9, 48)), texMat(tex, { roughness: .5 }), 0, 0, .0306, g); d.castShadow = false;
   ns(mesh(memo(GEO, 'tor' + f4(r), () => new THREE.TorusGeometry(r * .94, r * .06, 10, 48)), fm, 0, 0, .03, g));
+  g.userData.clock = { tex, face: fc, ink, hr: time[0], mn: time[1] };
   return done(g, 2 * r, 2 * r, .04, {});
+}
+export function updateWallClock(clockGroup, hr, mn) {
+  const st = clockGroup?.userData?.clock;
+  if (!st?.tex?.image) return;
+  if (st.hr === hr && st.mn === mn) return;
+  st.hr = hr; st.mn = mn;
+  const c = st.tex.image;
+  drawClockCanvas(c.getContext('2d'), c.width, hr, mn, st.face, st.ink);
+  st.tex.needsUpdate = true;
 }
 /** cheap stand-in for a reflection: soft "ceiling / wall / floor" gradient with two diagonal sheen streaks */
 function mirrorTex() { return memo(TEX, 'mirrorFake', () => canvasTex(256, 512, (g, w, h) => {
@@ -1045,7 +1062,7 @@ export function fireExtinguisher(o = {}) {
   C(.022, .026, .04, metalM(BRASS, .35), 0, .465, 0, b, 12); B(.03, .012, .13, blk, 0, .492, .04, b, .004); const lv = B(.03, .01, .13, rm, 0, .522, .045, b, .004); lv.rotation.x = -.22; ns(Cz(.016, .012, M('#f1f1f1', .4), 0, .465, .027, b, 12));
   ns(mesh(memo(GEO, 'fxHose', () => new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-.02, .465, 0], [-.07, .47, .01], [-.088, .38, .02], [-.08, .2, .02], [-.078, .1, .02]].map(p => new THREE.Vector3(...p))), 16, .009, 6)), blk, 0, 0, 0, b)); C(.012, .016, .05, blk, -.078, .08, .02, b, 8);
   if (wall) { B(.05, .3, .008, metalM(STEEL, .4), 0, y0 + .3, .004, g); B(.15, .025, .07, metalM(STEEL, .4), 0, y0 + .3, .04, g, .004);
-    if (sign) panel(signCanvas('ALAT PEMADAM API', 'Fire extinguisher', { w: .3, h: .12, bg: '#c8201c', color: '#ffffff', accent: '#ffffff' }), .3, .12, { parent: g, y: y0 + .75, z: .004, depth: .006, edge: '#8d1512' }); }
+    if (sign) panel(signCanvas('FIRE EXTINGUISHER', 'Emergency Use Only', { w: .3, h: .12, bg: '#c8201c', color: '#ffffff', accent: '#ffffff' }), .3, .12, { parent: g, y: y0 + .75, z: .004, depth: .006, edge: '#8d1512' }); }
   else C(.075, .08, .012, blk, 0, .006, 0, g, 20);
   return done(g, wall ? .3 : .16, y0 + (wall && sign ? .81 : .53), .16, {});
 }

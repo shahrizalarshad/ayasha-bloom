@@ -100,7 +100,7 @@ const blobs = (g, w, h, n, r0, r1, rgb, a) => { for (let i = 0; i < n; i++) { co
 const GT = { // kind: [metres per tile, roughness, draw]
   grass: [3, .95, (g, w, h) => { g.fillStyle = '#4b6e35'; g.fillRect(0, 0, w, h); blobs(g, w, h, 34, 30, 90, '34,62,28', .2); blobs(g, w, h, 22, 20, 70, '128,132,66', .13); blobs(g, w, h, 40, 6, 18, '30,52,24', .22);
     const cs = ['#3f6a2c', '#5f8a3f', '#6c9446', '#365c27', '#7d9650', '#4a7432', '#56803a', '#8a8f52']; g.lineWidth = 1.2; for (let i = 0; i < 22000; i++) { g.strokeStyle = cs[i % 8]; g.globalAlpha = R(.35, .9); const x = rnd() * w, y = rnd() * h, a = rnd() * TAU, l = R(3, 9); g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); } g.globalAlpha = 1; }],
-  asphalt: [3, .92, (g, w, h) => { g.fillStyle = '#414245'; g.fillRect(0, 0, w, h); blobs(g, w, h, 16, 40, 120, '20,20,22', .12); blobs(g, w, h, 14, 30, 100, '110,108,104', .07);
+  asphalt: [3, .96, (g, w, h) => { g.fillStyle = '#414245'; g.fillRect(0, 0, w, h); blobs(g, w, h, 16, 40, 120, '20,20,22', .12); blobs(g, w, h, 14, 30, 100, '110,108,104', .07);
     dots(g, w, h, 9000, ['#6c6c6f', '#2c2c2e', '#7c7a77', '#1f1f21'], .5, 1.4, .15, .5); g.strokeStyle = 'rgba(15,15,16,.5)'; g.lineWidth = 1;
     for (let i = 0; i < 5; i++) { let x = rnd() * w, y = rnd() * h; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 9; k++) { x += R(-22, 22); y += R(-22, 22); g.lineTo(x, y); } g.stroke(); } }],
   concrete: [3, .9, (g, w, h) => { g.fillStyle = '#b6b2a8'; g.fillRect(0, 0, w, h); blobs(g, w, h, 18, 30, 110, '90,86,78', .16); blobs(g, w, h, 14, 30, 90, '225,222,212', .18);
@@ -160,10 +160,10 @@ export function ground(o = {}) { const { w = 200, d = 200, kind = 'grass', color
 export function road(o = {}) { const { length = 80, lanes = 2, laneW = 3.25, along = 'x', markings = true, shoulder = .4, kerbs = false, color, centre = lanes >= 4 ? 'double' : 'dashed' } = o;
   const g = root(o), q = new THREE.Group(); g.add(q); if (along === 'z') q.rotation.y = -PI / 2; const Wd = lanes * laneW + 2 * shoulder, half = lanes * laneW / 2;
   const geo = new THREE.PlaneGeometry(length, Wd); geo.rotateX(-PI / 2); metricUV(geo, 3); noShadow(mesh(geo, groundMat('asphalt', color), 0, .02, 0, q));
-  const wearT = once('wearTex', () => canvasTex(128, 512, (c, w, h) => { c.clearRect(0, 0, w, h); for (const [u, rgb, a] of [[.27, '190,188,180', .13], [.73, '190,188,180', .13], [.5, '10,10,12', .16]]) { const gr = c.createLinearGradient((u - .14) * w, 0, (u + .14) * w, 0); gr.addColorStop(0, `rgba(${rgb},0)`); gr.addColorStop(.5, `rgba(${rgb},${a})`); gr.addColorStop(1, `rgba(${rgb},0)`); c.fillStyle = gr; c.fillRect((u - .14) * w, 0, .28 * w, h); }
+  const wearT = once('wearTex', () => canvasTex(128, 512, (c, w, h) => { c.clearRect(0, 0, w, h); for (const [u, rgb, a] of [[.27, '165,163,156', .055], [.73, '165,163,156', .055], [.5, '12,12,14', .11]]) { const gr = c.createLinearGradient((u - .14) * w, 0, (u + .14) * w, 0); gr.addColorStop(0, `rgba(${rgb},0)`); gr.addColorStop(.5, `rgba(${rgb},${a})`); gr.addColorStop(1, `rgba(${rgb},0)`); c.fillStyle = gr; c.fillRect((u - .14) * w, 0, .28 * w, h); }
     c.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 60; i++) { c.globalAlpha = R(.2, .7); c.beginPath(); c.ellipse(rnd() * w, rnd() * h, R(6, 20), R(10, 50), 0, 0, TAU); c.fill(); } c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; }, [1, 1]));
   const wg = new THREE.PlaneGeometry(length, half * 2); wg.rotateX(-PI / 2); const uv = wg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * lanes, uv.getX(i) * length / 14);
-  const wm = once('wearMat', () => { const m = new THREE.MeshStandardMaterial({ map: wearT, transparent: true, depthWrite: false, roughness: .85, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); return m; }); noShadow(mesh(wg, wm, 0, .022, 0, q));
+  const wm = once('wearMat', () => { const m = new THREE.MeshStandardMaterial({ map: wearT, transparent: true, depthWrite: false, roughness: .96, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); return m; }); noShadow(mesh(wg, wm, 0, .022, 0, q));
   if (markings) { const r = []; r.push([0, half - .08, length, .12], [0, -half + .08, length, .12]);
     for (let l = 1; l < lanes; l++) { const z = -half + l * laneW, mid = l * 2 === lanes;
       if (mid && centre === 'double') r.push([0, z - .12, length, .11], [0, z + .12, length, .11]); else if (mid && centre === 'solid') r.push([0, z, length, .12]);
@@ -559,8 +559,8 @@ export function lampPost(o = {}) { const { style = 'street', on = false, light =
       gr.addColorStop(1, 'rgba(255, 190, 110, 0)');
       c.fillStyle = gr; c.fillRect(0, 0, w, hh);
     }));
-    const pool = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 11.5), new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-    pool.rotation.x = -PI / 2; pool.position.set(lamp[0], 0.05, lamp[2]); pool.visible = lit; g.add(pool);
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 11.5), new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    pool.rotation.x = -PI / 2; pool.position.set(lamp[0], 0.06, lamp[2]); pool.renderOrder = 2; pool.visible = lit; g.add(pool);
     const halo = new THREE.Mesh(new THREE.SphereGeometry(.42, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffdf9e', transparent: true, opacity: .38, depthWrite: false, blending: THREE.AdditiveBlending }));
     halo.position.set(lamp[0], lamp[1] - .06, lamp[2]); halo.visible = lit; g.add(halo);
     g.userData.lamp = {

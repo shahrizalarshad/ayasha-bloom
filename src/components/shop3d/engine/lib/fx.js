@@ -106,14 +106,14 @@ const P = {
     sunColor: '#bcc4e0',
     sun: 0.22,
     env: 0.14,
-    exposure: 1.08,
+    exposure: 0.94,
     mapSize: 1024,
-    fill: [0.68, '#ffdcb6'],
-    lampBoost: 1.75,
+    fill: [0.58, '#ffdcb6'],
+    lampBoost: 1.25,
     hemi: ['#8a96c0', '#3b3842', 0.14],
     fog: 0.0028,
     clouds: 0.4,
-    bloom: [0.28, 0.58, 0.96],
+    bloom: [0.16, 0.48, 1.12],
     night: true,
     sky: {
       zenith: [0.02, 0.042, 0.15],
@@ -136,14 +136,14 @@ const P = {
     sunColor: '#a9c1ff',
     sun: 0.35,
     env: 0.12,
-    exposure: 1.12,
+    exposure: 0.92,
     mapSize: 1024,
-    fill: [0.62, '#ffd3a4'],
-    lampBoost: 2.15,
+    fill: [0.46, '#ffd8ae'],
+    lampBoost: 1.25,
     hemi: ['#3b4f8c', '#15141c', 0.16],
     fog: 0.0024,
     clouds: 0.26,
-    bloom: [0.34, 0.6, 0.92],
+    bloom: [0.16, 0.46, 1.18],
     night: true,
     stars: 1,
     moon: true,
@@ -161,6 +161,20 @@ const P = {
       opacity: 0.8,
     },
   },
+};
+
+const RAIN_SKY_DAY = {
+  zenith: [0.18, 0.23, 0.31],
+  horizon: [0.44, 0.49, 0.56],
+  away: [0.36, 0.41, 0.48],
+  ground: [0.24, 0.26, 0.29],
+  sunCol: [0.62, 0.66, 0.72],
+  glow: 0.12,
+  disc: 0,
+  lit: [0.56, 0.60, 0.66],
+  dark: [0.22, 0.25, 0.30],
+  grad: 0.48,
+  opacity: 0.96,
 };
 
 const SKY_FS = /* glsl */ `
@@ -208,6 +222,7 @@ let moonMesh = null;
 let cur = null;
 let postState = null;
 let rectInit = false;
+let rainWeather = false;
 
 const skyCache = new Map();
 const fallbackEnv = new Map();
@@ -405,9 +420,58 @@ function tuneFill(g) {
 }
 
 function tuneLamps() {
-  const boost = cur?.p?.lampBoost ?? 1;
+  const boost = (cur?.p?.lampBoost ?? 1) * (rainWeather && !cur?.p?.night ? 1.18 : 1);
   for (const L of lamps) {
     L.intensity = (L.userData.baseIntensity ?? 8) * boost;
+  }
+}
+
+function applySkyAndWeather(st) {
+  const p = st.p;
+  const opts = st.o || {};
+  const overcastDay = rainWeather && !p.night;
+  const skySpec = overcastDay ? RAIN_SKY_DAY : p.sky;
+  const clouds = rainWeather ? Math.max(p.clouds, 0.88) : p.clouds;
+
+  st.skyRT = makeSky(skySpec, st.skyDir, clouds, 3.7);
+  st.horizon = skySpec.horizon.map((v, i) => (v + skySpec.away[i]) / 2);
+  scene.background = st.skyRT.texture;
+  scene.backgroundIntensity = rainWeather && p.night ? 0.82 : 1;
+
+  const envKey = st.skyRT.texture.userData.key;
+  if (!fallbackEnv.has(envKey)) {
+    const rt = getPmrem().fromEquirectangular(st.skyRT.texture);
+    fallbackEnv.set(envKey, rt);
+  }
+  scene.environment = fallbackEnv.get(envKey).texture;
+  scene.environmentIntensity = (opts.envIntensity ?? p.env) * (overcastDay ? 0.78 : 1);
+
+  if (st.sun) {
+    const baseSun = opts.sunIntensity ?? p.sun;
+    st.sun.intensity = overcastDay ? baseSun * 0.34 : rainWeather ? baseSun * 0.6 : baseSun;
+    st.sun.color.set(overcastDay ? '#d8e3f2' : opts.sunColor || p.sunColor);
+  }
+  if (st.ambient) {
+    const hm = p.hemi;
+    st.ambient.color.set(overcastDay ? '#a8b7cc' : hm[0]);
+    st.ambient.groundColor.set(overcastDay ? '#6d7278' : hm[1]);
+    st.ambient.intensity = (opts.ambient ?? hm[2]) * (overcastDay ? 1.45 : 1);
+  }
+  if (st.stars) st.stars.visible = !rainWeather;
+  if (st.moon) st.moon.visible = !rainWeather;
+
+  const fogDensity = rainWeather ? Math.max(p.fog, 0.0052) : p.fog;
+  scene.fog = fogDensity > 0 ? new THREE.FogExp2(new THREE.Color().setRGB(...st.horizon.map((v) => Math.min(v, 1.2))), fogDensity) : null;
+  renderer.toneMappingExposure = (opts.exposure ?? p.exposure) * (overcastDay ? 1.06 : 1);
+  tuneLamps();
+}
+
+export function setRainSky(raining) {
+  const next = !!raining;
+  if (rainWeather === next) return;
+  rainWeather = next;
+  if (cur && scene && renderer) {
+    applySkyAndWeather(cur);
   }
 }
 
@@ -438,19 +502,6 @@ export function atmosphere(preset = 'morning', opts = {}) {
   const amb = (st.ambient = new THREE.HemisphereLight(hm[0], hm[1], opts.ambient ?? hm[2]));
   scene.add(amb);
 
-  st.skyRT = makeSky(p.sky, st.skyDir, p.clouds, 3.7);
-  st.horizon = p.sky.horizon.map((v, i) => (v + p.sky.away[i]) / 2);
-  scene.background = st.skyRT.texture;
-  scene.backgroundIntensity = 1;
-
-  const envKey = st.skyRT.texture.userData.key;
-  if (!fallbackEnv.has(envKey)) {
-    const rt = getPmrem().fromEquirectangular(st.skyRT.texture);
-    fallbackEnv.set(envKey, rt);
-  }
-  scene.environment = fallbackEnv.get(envKey).texture;
-  scene.environmentIntensity = opts.envIntensity ?? p.env;
-
   if (p.stars) {
     st.stars = getStars();
     scene.add(st.stars);
@@ -459,12 +510,10 @@ export function atmosphere(preset = 'morning', opts = {}) {
     st.moon = getMoon();
     scene.add(st.moon);
   }
-  scene.fog = p.fog > 0 ? new THREE.FogExp2(new THREE.Color().setRGB(...st.horizon.map((v) => Math.min(v, 1.2))), p.fog) : null;
-  renderer.toneMappingExposure = opts.exposure ?? p.exposure;
 
+  applySkyAndWeather(st);
   followSkyCamera(camera);
   for (const g of fills) tuneFill(g);
-  tuneLamps();
   return st;
 }
 
@@ -555,7 +604,7 @@ export function post(quality = 'high') {
       const msaa = Math.min(4, renderer.capabilities.maxSamples || 4);
       const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: msaa });
       const composer = (st.composer = new EffectComposer(renderer, rt));
-      composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality === 'ultra' ? 1.5 : 1.75));
+      composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
       composer.setSize(W, H);
       composer.addPass(new RenderPass(scene, camera));
 
@@ -604,7 +653,10 @@ export function post(quality = 'high') {
     const sm = renderer.shadowMap,
       au = sm.autoUpdate;
     try {
-      if (st.gtao) st.gtao.enabled = !st.interacting;
+      if (st.gtao) {
+        st.gtao.enabled = true;
+        st.gtao.blendIntensity = st.interacting ? 0.65 : 0.85;
+      }
       if (st.bloom && cur?.bloom) {
         st.bloom.strength = cur.bloom[0];
         st.bloom.radius = cur.bloom[1];
@@ -724,6 +776,7 @@ export function finalize(o = {}) {
 }
 
 export function disposeFx() {
+  rainWeather = false;
   disposePostOnly();
   clearAtmosphere();
   for (const rt of skyCache.values()) rt?.dispose?.();

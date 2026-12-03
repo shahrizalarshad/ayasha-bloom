@@ -146,7 +146,7 @@ export function initCore(container, { maxDpr = 2 } = {}) {
   envScene.dispose();
   pmrem.dispose();
 
-  camera = new THREE.PerspectiveCamera(56, W / H, 0.1, 420);
+  camera = new THREE.PerspectiveCamera(56, W / H, 0.25, 340);
   reseed(11);
 
   return { renderer, scene, camera };

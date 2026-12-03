@@ -65,6 +65,7 @@ export function Shop3DClient({ initialState }: Props) {
   const demoMenuRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<ShopEngine | null>(null);
   const seenEventIdsRef = useRef<Set<string>>(new Set(initialState.todayEvents.map((e) => e.id)));
+  const recentLocalAdvancesRef = useRef<Map<string, number>>(new Map());
 
   const [shopState, setShopState] = useState<ShopState>(initialState);
   const [loading, setLoading] = useState(true);
@@ -88,6 +89,10 @@ export function Shop3DClient({ initialState }: Props) {
   const [fps, setFps] = useState<number | null>(null);
   const [realtimeLive, setRealtimeLive] = useState(false);
   const [myClock, setMyClock] = useState(() => malaysiaTimePreset().clockLabel);
+
+  // Latest scene toggles ref so switching 2D -> 3D restores user's chosen toggles seamlessly
+  const scenePrefsRef = useRef({ atmoMode, raining, crowdMode, emotesOn });
+  scenePrefsRef.current = { atmoMode, raining, crowdMode, emotesOn };
 
   const [selectedTarget, setSelectedTarget] = useState<ShopStationId | "shah" | "aisyah" | null>(null);
   const [hoveredTarget, setHoveredTarget] = useState<ShopStationId | "shah" | "aisyah" | null>(null);
@@ -119,10 +124,20 @@ export function Shop3DClient({ initialState }: Props) {
   const syncFromServer = useCallback(async () => {
     try {
       const next = await getShopState();
+      const now = Date.now();
+      for (const [k, ts] of recentLocalAdvancesRef.current) {
+        if (now - ts > 45_000) recentLocalAdvancesRef.current.delete(k);
+      }
       const freshEvents: ShopTimelineEvent[] = [];
       for (const ev of next.todayEvents) {
         if (!seenEventIdsRef.current.has(ev.id)) {
           seenEventIdsRef.current.add(ev.id);
+          // Skip replaying server event if this exact (orderId, kind) was just played optimistically by handleAdvanceOrder
+          const localKey = `${ev.orderId}:${ev.kind}`;
+          if (recentLocalAdvancesRef.current.has(localKey)) {
+            recentLocalAdvancesRef.current.delete(localKey);
+            continue;
+          }
           freshEvents.push(ev);
         }
       }
@@ -143,7 +158,14 @@ export function Shop3DClient({ initialState }: Props) {
     setWebglError(null);
 
     const engine = new ShopEngine(host, {
-      onReady: () => setLoading(false),
+      onReady: () => {
+        setLoading(false);
+        const prefs = scenePrefsRef.current;
+        if (prefs.atmoMode !== "auto") engine.setAtmosphereMode(prefs.atmoMode);
+        if (prefs.raining) engine.setRaining(true);
+        if (prefs.crowdMode !== "normal") engine.setCrowdMode(prefs.crowdMode);
+        if (!prefs.emotesOn) engine.setEmotesEnabled(false);
+      },
       onError: (msg) => {
         setLoading(false);
         setWebglError(msg);
@@ -160,6 +182,8 @@ export function Shop3DClient({ initialState }: Props) {
         setFollowedEntity(info);
         if (info) setFollowActive(false);
       },
+      onFollowActiveChange: (enabled) => setFollowActive(enabled),
+      onShopTvChange: (enabled) => setShopTv(enabled),
       onWalkModeChange: (enabled) => setWalkMode(enabled),
       onDirectorUpdate: (snap) => setDirectorSnap(snap),
       onFps: (v) => setFps(v),
@@ -444,11 +468,12 @@ export function Shop3DClient({ initialState }: Props) {
           setActionFeedback({ error: res.error });
         } else {
           setActionFeedback({ ok: `${order.orderNo} → ${t.statusShort[nextStatus]}` });
-          // Immediately play the matching 3D choreography while DB syncs!
+          // Immediately play the matching 3D choreography while DB syncs (and deduplicate against server row)
           const liveEv = buildEventForStatus(nextStatus, order, {
             id: `local-${order.id}-${nextStatus}-${Date.now()}`,
             createdAt: new Date().toISOString(),
           });
+          recentLocalAdvancesRef.current.set(`${liveEv.orderId}:${liveEv.kind}`, Date.now());
           engineRef.current?.playEvents([liveEv], { isReplay: false });
           await syncFromServer();
         }

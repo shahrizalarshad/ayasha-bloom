@@ -1,37 +1,51 @@
 import type * as THREE_NS from "three";
-import { THREE, env, scene } from "./lib/index.js";
+import { THREE, env, fx, scene } from "./lib/index.js";
 
-const RAIN_COUNT_FULL = 900;
+const RAIN_COUNT_FULL = 960;
 const RAIN_COUNT_ECO = 420;
+const SPLASH_COUNT = 44;
 
 // Shop + five-foot way veranda roof shelter bounds so rain never falls through ceiling or walkway
 const SHELTER_MIN_X = -6.45;
 const SHELTER_MAX_X = 6.45;
 const SHELTER_MIN_Z = -16.4;
 const SHELTER_MAX_Z = 2.65;
-const SHELTER_ROOF_Y = 3.85;
+const SHOP_ROOF_Y = 8.2; // Two-storey Ayasha Blooms + parapet
 
-// Neighbor shoplots left & right also shelter rain beneath their roofs
+// Multi-storey building roof occlusion (Ayasha Blooms, neighboring 2-3 storey shoplots, opposite row)
 function isInsideShelter(x: number, y: number, z: number): boolean {
-  if (y > SHELTER_ROOF_Y) return false;
-  // Ayasha Blooms + attached row to the left
-  if (x >= -34 && x <= SHELTER_MAX_X && z >= SHELTER_MIN_Z && z <= SHELTER_MAX_Z) return true;
-  // Opposite shoplot row across side street
-  if (x >= 20.5 && x <= 36 && z >= -36 && z <= 4 && y < 7.5) return true;
+  // Ayasha Blooms two-storey corner shoplot + covered five-foot way
+  if (x >= SHELTER_MIN_X && x <= SHELTER_MAX_X && z >= SHELTER_MIN_Z && z <= SHELTER_MAX_Z) {
+    return y <= SHOP_ROOF_Y;
+  }
+  // Attached neighboring 2-3 storey shoplots to the left + their five-foot way
+  if (x >= -34 && x < SHELTER_MIN_X && z >= SHELTER_MIN_Z && z <= SHELTER_MAX_Z) {
+    return y <= 11.4;
+  }
+  // Opposite shoplot row across the side street
+  if (x >= 20.5 && x <= 36 && z >= -36 && z <= 4) {
+    return y <= 8.2;
+  }
   return false;
 }
 
 /**
  * Tropical Malaysian Rain & Wet Asphalt Controller:
  * - Pre-allocated 3D falling rain streak LineSegments (zero GC allocations per frame)
- * - Roof & five-foot way occlusion so raindrops never pass through the boutique ceiling
- * - Smoothly transitions road/apron/concrete roughness & sheen for wet-road reflections
+ * - Accurate multi-storey roof & five-foot way occlusion
+ * - Overcast monsoon sky & softer lighting modulation via fx.setRainSky
+ * - Subtle animated water splash ripples on exposed outdoor tarmac
+ * - Realistic dark wet-road sheen (low metalness, lowered roughness — never chrome)
  */
 export class ShopWeatherController {
   private rainLines: THREE_NS.LineSegments;
   private positions: Float32Array;
   private speeds: Float32Array;
   private activeCount = RAIN_COUNT_FULL;
+
+  private splashMesh: THREE_NS.InstancedMesh;
+  private splashData: Array<{ x: number; z: number; phase: number; speed: number }> = [];
+  private splashDummy = new THREE.Object3D();
 
   private raining = false;
   private ecoMode = false;
@@ -63,7 +77,7 @@ export class ShopWeatherController {
     const mat = new THREE.LineBasicMaterial({
       color: "#d4e6f5",
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.44,
       depthWrite: false,
     });
 
@@ -71,10 +85,35 @@ export class ShopWeatherController {
     this.rainLines.frustumCulled = false;
     this.rainLines.visible = false;
 
+    const ringGeo = new THREE.RingGeometry(0.03, 0.055, 12);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: "#d4e6f5",
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+    });
+    this.splashMesh = new THREE.InstancedMesh(ringGeo, ringMat, SPLASH_COUNT);
+    this.splashMesh.frustumCulled = false;
+    this.splashMesh.castShadow = false;
+    this.splashMesh.receiveShadow = false;
+    this.splashMesh.visible = false;
+    this.splashMesh.userData.noAO = true;
+    for (let i = 0; i < SPLASH_COUNT; i++) {
+      const pt = this.randomExposedGroundSpot();
+      this.splashData.push({
+        x: pt.x,
+        z: pt.z,
+        phase: this.rand(),
+        speed: 1.6 + this.rand() * 1.4,
+      });
+    }
+
     const host = parent ?? scene;
     host?.add(this.rainLines);
+    host?.add(this.splashMesh);
 
-    // Grab shared exterior ground materials so we can gloss them up seamlessly during rain
+    // Grab shared exterior ground materials for realistic dark wet-tarmac sheen (low metalness avoids metallic chrome look!)
     const registerMat = (kind: string, wetRoughness: number, wetMetalness: number) => {
       const m = env.groundMat(kind) as THREE_NS.MeshStandardMaterial | undefined;
       if (m && typeof m.roughness === "number") {
@@ -87,9 +126,9 @@ export class ShopWeatherController {
         });
       }
     };
-    registerMat("asphalt", 0.22, 0.24);
-    registerMat("paving", 0.28, 0.16);
-    registerMat("concrete", 0.34, 0.12);
+    registerMat("asphalt", 0.24, 0.04);
+    registerMat("paving", 0.30, 0.03);
+    registerMat("concrete", 0.36, 0.02);
   }
 
   private rand(): number {
@@ -97,14 +136,23 @@ export class ShopWeatherController {
     return this.rngState / 4294967296;
   }
 
-  private respawnDrop(i: number, randomY: boolean) {
-    const x = -28 + this.rand() * 56;
-    let z = -22 + this.rand() * 44;
-    let y = randomY ? this.rand() * 17 : 14.5 + this.rand() * 4.5;
+  private randomExposedGroundSpot(): { x: number; z: number } {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const x = -22 + this.rand() * 44;
+      const z = -18 + this.rand() * 38;
+      if (!isInsideShelter(x, 0.5, z)) return { x, z };
+    }
+    return { x: -10 + this.rand() * 24, z: 4.5 + this.rand() * 13 };
+  }
 
-    // If initial spawn lands directly inside sheltered interior, nudge up onto roof height
+  private respawnDrop(i: number, randomY: boolean) {
+    const x = -34 + this.rand() * 68;
+    let z = -26 + this.rand() * 52;
+    let y = randomY ? this.rand() * 18 : 15.0 + this.rand() * 4.5;
+
+    // If initial spawn lands inside a sheltered building volume, nudge above roof or out onto open street
     if (isInsideShelter(x, y, z)) {
-      y = SHELTER_ROOF_Y + 0.6 + this.rand() * 12;
+      y = SHOP_ROOF_Y + 2.8 + this.rand() * 9;
       if (x > SHELTER_MIN_X && x < SHELTER_MAX_X && z > SHELTER_MIN_Z && z < SHELTER_MAX_Z && randomY) {
         z = 4 + this.rand() * 16;
       }
@@ -124,6 +172,8 @@ export class ShopWeatherController {
   setRaining(on: boolean) {
     this.raining = on;
     this.rainLines.visible = on;
+    this.splashMesh.visible = on && !this.ecoMode;
+    fx.setRainSky?.(on);
   }
 
   isRaining(): boolean {
@@ -138,6 +188,7 @@ export class ShopWeatherController {
     this.ecoMode = eco;
     this.activeCount = eco ? RAIN_COUNT_ECO : RAIN_COUNT_FULL;
     this.rainLines.geometry.setDrawRange(0, this.activeCount * 2);
+    this.splashMesh.visible = this.raining && !eco;
   }
 
   update(dt: number) {
@@ -180,5 +231,25 @@ export class ShopWeatherController {
 
     const attr = this.rainLines.geometry.attributes.position as THREE_NS.BufferAttribute;
     attr.needsUpdate = true;
+
+    if (!this.ecoMode) {
+      for (let i = 0; i < SPLASH_COUNT; i++) {
+        const s = this.splashData[i];
+        s.phase += dt * s.speed;
+        if (s.phase >= 1) {
+          s.phase -= 1;
+          const pt = this.randomExposedGroundSpot();
+          s.x = pt.x;
+          s.z = pt.z;
+        }
+        const scale = 0.4 + s.phase * 2.2;
+        const groundY = s.x >= 6.3 && s.x <= 8.85 && s.z <= 3.6 ? 0.092 : s.z >= 2.6 && s.z <= 5.0 && s.x <= 6.3 ? 0.026 : 0.016;
+        this.splashDummy.position.set(s.x, groundY, s.z);
+        this.splashDummy.scale.set(scale, 1, scale);
+        this.splashDummy.updateMatrix();
+        this.splashMesh.setMatrixAt(i, this.splashDummy.matrix);
+      }
+      this.splashMesh.instanceMatrix.needsUpdate = true;
+    }
   }
 }

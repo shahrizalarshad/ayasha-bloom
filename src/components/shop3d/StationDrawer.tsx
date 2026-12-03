@@ -14,58 +14,15 @@ type Props = {
   onClose: () => void;
 };
 
-const STATION_META: Record<
-  ShopStationId | "shah" | "aisyah",
-  { title: string; subtitle: string; stationFilter: ShopStationId; badge: string }
-> = {
-  counter: {
-    title: "COUNTER",
-    subtitle: "Inquiries, quotations, payments & customer pickups",
-    stationFilter: "counter",
-    badge: "Aisyah",
-  },
-  stock: {
-    title: "KIT STOCK",
-    subtitle: "Confirmed orders waiting for brick kit picking",
-    stationFilter: "stock",
-    badge: "Shah",
-  },
-  assembly: {
-    title: "ASSEMBLY",
-    subtitle: "Brick flower construction station",
-    stationFilter: "assembly",
-    badge: "Shah",
-  },
-  wrapping: {
-    title: "WRAPPING",
-    subtitle: "Bouquet wrapping, ribbon & greeting cards",
-    stationFilter: "wrapping",
-    badge: "Aisyah",
-  },
-  ready: {
-    title: "READY SHELF",
-    subtitle: "Finished orders waiting for pickup or delivery rider",
-    stationFilter: "ready",
-    badge: "Aisyah & Shah",
-  },
-  board: {
-    title: "ORDER BOARD",
-    subtitle: "All active workshop orders synced live from Supabase",
-    stationFilter: "board",
-    badge: "Live",
-  },
-  shah: {
-    title: "Shah",
-    subtitle: "Kit Stock · Brick Assembly · Rider Handovers",
-    stationFilter: "assembly",
-    badge: "Maker",
-  },
-  aisyah: {
-    title: "Aisyah",
-    subtitle: "Counter · Payments · Wrapping & Pickup Handovers",
-    stationFilter: "wrapping",
-    badge: "Boutique",
-  },
+const STATION_FILTER: Record<ShopStationId | "shah" | "aisyah", ShopStationId> = {
+  counter: "counter",
+  stock: "stock",
+  assembly: "assembly",
+  wrapping: "wrapping",
+  ready: "ready",
+  board: "board",
+  shah: "assembly",
+  aisyah: "wrapping",
 };
 
 export function StationDrawer({
@@ -79,8 +36,9 @@ export function StationDrawer({
   const { t } = useT();
   if (!target) return null;
 
-  const meta = STATION_META[target];
-  const filtered = filterOrdersForStation(orders, meta.stationFilter);
+  const s = t.shop3d;
+  const meta = s.stations[target];
+  const filtered = filterOrdersForStation(orders, STATION_FILTER[target]);
 
   return (
     <aside
@@ -130,8 +88,8 @@ export function StationDrawer({
       <div className="flex-1 overflow-y-auto px-4 py-3">
         {filtered.length === 0 ? (
           <div className="rounded-xl border border-dashed border-line bg-surface/60 px-4 py-8 text-center">
-            <p className="text-sm font-medium text-ink">{t.shop3d.stationEmpty}</p>
-            <p className="mt-1 text-xs text-faint">{t.shop3d.stationEmptyHint}</p>
+            <p className="text-sm font-medium text-ink">{s.stationEmpty}</p>
+            <p className="mt-1 text-xs text-faint">{s.stationEmptyHint}</p>
           </div>
         ) : (
           <ul className="space-y-2.5">
@@ -184,15 +142,15 @@ export function StationDrawer({
                       }`}
                     >
                       {ord.fulfilment === "pickup"
-                        ? "PICKUP"
+                        ? s.fulfilmentPickup
                         : ord.fulfilment === "kurier"
-                          ? "COURIER"
-                          : "DELIVERY"}
+                          ? s.fulfilmentCourier
+                          : s.fulfilmentDelivery}
                     </span>
                     {ord.isPaid ? (
-                      <span className="rounded-full bg-sage-soft px-2 py-0.5 text-sage">PAID</span>
+                      <span className="rounded-full bg-sage-soft px-2 py-0.5 text-sage">{s.badgePaid}</span>
                     ) : ord.hasDeposit ? (
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900">DEPOSIT</span>
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900">{s.badgeDeposit}</span>
                     ) : null}
                   </div>
 

@@ -240,6 +240,10 @@ type ActiveCustomer = {
   targetFace: number | null;
   animMode: CustomerAnimMode;
   activeSeatH: number;
+  standFromX: number;
+  standFromZ: number;
+  standToX: number;
+  standToZ: number;
   timer: number;
   hasBag: boolean;
   isInsideShop: boolean;
@@ -250,6 +254,19 @@ type ActiveCustomer = {
   baseSpeed: number;
   phaseOffset: number;
 };
+
+function groundYAt(x: number, z: number): number {
+  // Raised concrete sidewalks (h = 0.08) along side street & opposite side
+  if (x >= 6.3 && x <= 8.85 && z <= 3.6 && z >= -50) return 0.08;
+  if (x >= 16.35 && x <= 18.85 && z <= 10 && z >= -50) return 0.08;
+  if (z >= 17.6 && z <= 20.2) return 0.08;
+  // Interior marble shop floor
+  if (z < 0.1 && Math.abs(x) < 6.2) return 0.01;
+  // Front five-foot-way tile / front apron paving
+  if (z >= 0.1 && z <= 5.0 && x >= -34 && x <= 6.3) return 0.02;
+  // Asphalt road & parking bays
+  return 0.0;
+}
 
 function normalizeAngle(a: number): number {
   let out = a;
@@ -321,6 +338,10 @@ export class CustomerCrowdController {
         targetFace: null,
         animMode: "idle",
         activeSeatH: 0.43,
+        standFromX: 0,
+        standFromZ: 0,
+        standToX: 0,
+        standToZ: 0,
         timer: 0,
         hasBag: false,
         isInsideShop: false,
@@ -843,8 +864,9 @@ export class CustomerCrowdController {
 
   private isExposedToRain(x: number, z: number): boolean {
     if (!this.raining) return false;
-    // Sheltered indoors and under the covered five-foot way veranda (z <= 2.45 && |x| <= 6.3)
-    return z > 2.45 || Math.abs(x) > 6.3;
+    // Sheltered indoors and under the connected covered five-foot way along Ayasha Blooms & left neighbor shoplots
+    if (x >= -34 && x <= 6.3 && z <= 2.45) return false;
+    return true;
   }
 
   setShopClosed(closed: boolean) {
@@ -1148,24 +1170,29 @@ export class CustomerCrowdController {
         }
         agent.timer -= dt;
         if (agent.timer <= 0) {
-          // Smoothly stand up at seat edge before walking away
+          // Smoothly stand up and step forward to seat approach over 0.55s (no 1-frame teleport)
           const step = agent.currentStep;
           const seat = step?.kind === "seat" ? this.seats.find((s) => s.id === step.seatId) : null;
           agent.state = "standing_up";
           agent.animMode = "idle";
           agent.timer = 0.55;
-          if (seat) {
-            // Move gently forward to the seat approach spot as they stand
-            g.position.x = seat.approachX;
-            g.position.z = seat.approachZ;
-          }
+          agent.standFromX = g.position.x;
+          agent.standFromZ = g.position.z;
+          agent.standToX = seat ? seat.approachX : g.position.x;
+          agent.standToZ = seat ? seat.approachZ : g.position.z;
         }
         break;
       }
 
       case "standing_up": {
         agent.timer -= dt;
+        const t = Math.max(0, Math.min(1, 1 - agent.timer / 0.55));
+        const ease = t * t * (3 - 2 * t);
+        g.position.x = agent.standFromX + (agent.standToX - agent.standFromX) * ease;
+        g.position.z = agent.standFromZ + (agent.standToZ - agent.standFromZ) * ease;
         if (agent.timer <= 0) {
+          g.position.x = agent.standToX;
+          g.position.z = agent.standToZ;
           this.advanceAgentToNextStep(agent, false);
         }
         break;
@@ -1204,6 +1231,10 @@ export class CustomerCrowdController {
         break;
       }
     }
+
+    // Match local ground elevation smoothly so feet stay planted on 0.08m sidewalks, 0.02m veranda, 0.01m marble & 0m road
+    const targetGroundY = groundYAt(g.position.x, g.position.z);
+    g.position.y += (targetGroundY - g.position.y) * Math.min(1, dt * 14);
 
     this.updateUmbrella(agent, dt);
     this.updateEmote(agent, dt);

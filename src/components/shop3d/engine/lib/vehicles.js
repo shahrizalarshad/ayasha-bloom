@@ -5,7 +5,7 @@ import { THREE, RoundedBoxGeometry, PLUM, CREAM, FONT_SANS, ASSETS, mat, root, c
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** Typical car colours in Malaysia. `car({ color })` accepts one of these names or any css colour. */
-export const COLORS = { white: '#f1f1ec', silver: '#bfc4c8', grey: '#676c71', black: '#141516', red: '#ad1f28', blue: '#1d3763', maroon: '#5b1824', champagne: '#c7b596' };
+export const COLORS = { white: '#f1f1ec', silver: '#bfc4c8', grey: '#676c71', charcoal: '#2b3036', black: '#141516', red: '#ad1f28', blue: '#1d3763', maroon: '#5b1824', champagne: '#c7b596', sage: '#788e7e' };
 const PLATES = ['WXY 4821', 'BPK 713', 'VDL 5560', 'BQA 2026', 'JTM 918', 'WA 3305 K', 'PKR 2241', 'BRN 6407', 'NDE 1173', 'VHB 8092'];
 
 // ---------------------------------------------------------------- small geometry toolkit (everything is merged per material)
@@ -87,7 +87,7 @@ const MAKE = {
   blackRim: () => mat('#2a2b2e', { roughness: .4, metalness: .7, side: DS }),
   engine: () => mat('#5c6064', { roughness: .5, metalness: .65 }),
   exhaust: () => mat('#3b3c3f', { roughness: .38, metalness: .8 }),
-  glass: () => new THREE.MeshPhysicalMaterial({ color: '#10161b', roughness: .09, metalness: 0, specularIntensity: .45, side: DS }),   // dark tint with a restrained reflection (material.envMapIntensity does not act on scene.environment in r170, so the sheen is limited here; a full-strength pane turns milky white when it faces a bright part of the environment)
+  glass: () => new THREE.MeshPhysicalMaterial({ color: '#1b2834', roughness: .07, metalness: .35, clearcoat: 1, clearcoatRoughness: .06, specularIntensity: .75, side: DS }),
   mirror: () => mat('#dfe6ea', { roughness: .04, metalness: 1 }),
   under: () => mat('#0e0e0f', { roughness: .95 }),
   trim: () => mat('#131416', { roughness: .5 }),
@@ -211,12 +211,12 @@ function mirrors(metalParts, darkParts, glassParts, half, y0, z0, top = .25) {
 // ---------------------------------------------------------------- delivery scooter (hero object)
 /** Modern step-through delivery scooter with rear rack and top box. See lib/API-vehicles.md. */
 export function deliveryScooter(opts = {}) {
-  const o = { color: '#f3f0e8', stand: 'side', headlight: false, light: false, steer: 0, box: {}, plate: 'BQA 2026', ...opts };
+  const o = { color: '#f3f0e8', stand: 'side', headlight: false, light: false, steer: 0, box: {}, plate: 'BQA 2026', dynamic: false, ...opts };
   const g = root(o), lean = o.stand === 'side' ? .12 : 0, b = new THREE.Group(); b.rotation.z = -lean; g.add(b);
   const P = paint(o.color), PD = paint(o.color, true), body = [], dark = [], metal = [], engine = [], amber = [];
   const FA = [.24, .68], RA = [.24, -.62];                                   // axles [y, z]
   const wg = wheelGeo('scoot', .24, .056, .158, 5);
-  wheel(b, wg, 0, RA[0], RA[1], M('alloy'));
+  const rearWheel = wheel(b, wg, 0, RA[0], RA[1], M('alloy'));
   // front apron + leg shield (fixed to the frame), plan-curved nose
   const apron = slab(outline([[.24, .21, .02], [.34, .21, .06], [.415, .33, .1], [.47, .5, .08], [.575, .63, .07], [.53, .82, .1], [.47, .95, .05], [.37, .95, .04], [.335, .8, .1], [.27, .42, .1], [.24, .32]]), .42, { bevel: .035, bevelT: .05, steps: 6, seg: 3 });
   const noseZ = (x, z) => z - sm(.36, .5, z) * .1 * (x / .21) ** 2;
@@ -230,10 +230,16 @@ export function deliveryScooter(opts = {}) {
   // under-seat body and tail
   const rear = slab(outline([[-.13, .21], [-.36, .23, .08], [-.42, .47, .1], [-.62, .535, .2], [-.84, .6, .08], [-.94, .76, .04], [-.86, .8, .05], [-.5, .74, .1], [-.1, .705, .05], [-.035, .6, .08], [-.13, .3]]), .36, { bevel: .04, bevelT: .06, steps: 8, seg: 3 });
   body.push(crease(warp(rear, (v) => { v.x *= (1 - .5 * sm(-.55, -.94, v.z)) * (1 - .12 * sm(-.2, -.03, v.z)); })));
-  const seat = slab(outline([[-.01, .705, .03], [0, .75, .04], [-.1, .778, .08], [-.4, .782, .06], [-.5, .84, .06], [-.8, .85, .05], [-.875, .82, .04], [-.86, .775, .03], [-.5, .72], [-.1, .69]]), .31, { bevel: .035, bevelT: .045, steps: 8, seg: 3 });
+  const seat = slab(outline([[-.01, .705, .03], [0, .75, .04], [-.1, .778, .08], [-.4, .782, .06], [-.5, .84, .06], [-.8, .85, .05], [-.875, .82, .04], [-.86, .775, .03], [-.5, .72], [-.1, .69]]), .31, { bevel: .035, bevelT: .045, steps: 6, seg: 3 });
   put(b, M('seat'), [crease(warp(seat, (v) => { v.x *= (1 - .32 * sm(-.16, 0, v.z)) * (1 - .22 * sm(-.7, -.875, v.z)); }))]);
   // tail lamp, rear indicators, mudguard, plate
-  put(b, M(o.headlight ? 'tailOn' : 'tailOff'), [gBox(.15, .05, .05, 0, .735, -.925, .018)], false);
+  const tailMat = o.dynamic ? M('tailOn').clone() : M(o.headlight ? 'tailOn' : 'tailOff');
+  const headMat = o.dynamic ? M('lensOn').clone() : M(o.headlight ? 'lensOn' : 'lensOff');
+  if (o.dynamic && !o.headlight) {
+    tailMat.emissiveIntensity = 0;
+    headMat.emissiveIntensity = 0;
+  }
+  put(b, tailMat, [gBox(.15, .05, .05, 0, .735, -.925, .018)], false);
   for (const s of [-1, 1]) amber.push(gSph(.028, s * .1, .695, -.9, 1.2, .7, .9));
   put(b, M('darkD'), [gArc(guard(.272, .07), RA[0], RA[1], 1.85, 2.65), gBox(.09, .16, .02, 0, .6, -.93, .006, [-.2])]);
   if (o.plate) panel(plateTex(o.plate, true), .2, .13, { parent: b, x: 0, y: .535, z: -.958, ry: Math.PI, rx: .2, depth: .008, edge: '#111' });
@@ -244,12 +250,16 @@ export function deliveryScooter(opts = {}) {
   // rack + stand
   const rack = o.box || o.rack !== false;
   if (rack) { metal.push(gBox(.3, .014, .34, 0, .868, -.72, .005)); for (const s of [-1, 1]) metal.push(...gPath([[s * .16, .79, -.56], [s * .17, .862, -.66], [s * .17, .862, -.9], [s * .1, .77, -.92]], .011, 8)); }
-  if (o.stand === 'side') metal.push(gTube([.12, .2, -.06], [.305, .045, -.15], .011), gBox(.055, .012, .035, .31, .04, -.15, .004));
+  let kickstand = null;
+  if (o.dynamic) {
+    kickstand = put(b, M('metal'), [gTube([.12, .2, -.06], [.305, .045, -.15], .011), gBox(.055, .012, .035, .31, .04, -.15, .004)]);
+    if (kickstand) kickstand.visible = o.stand === 'side';
+  } else if (o.stand === 'side') metal.push(gTube([.12, .2, -.06], [.305, .045, -.15], .011), gBox(.055, .012, .035, .31, .04, -.15, .004));
   else if (o.stand === 'centre') { for (const s of [-1, 1]) metal.push(gTube([s * .09, .19, -.3], [s * .15, .012, -.37], .012)); metal.push(gTube([-.16, .012, -.37], [.16, .012, -.37], .012)); }
   else metal.push(gTube([.13, .17, -.06], [.15, .19, -.34], .011));
   // steering group: wheel, fork, mudguard, handlebar, cowl, dash, mirrors
   const st = steerRig(b, .62, .5438, .297, o.steer || 0), sPaint = [], sDark = [], sMetal = [], sGlass = [];
-  wheel(st, wg, 0, FA[0], FA[1], M('alloy'));
+  const frontWheel = wheel(st, wg, 0, FA[0], FA[1], M('alloy'));
   for (const s of [-1, 1]) { sMetal.push(gTube([s * .078, .24, .68], [s * .078, .6, .57], .017, 10)); sDark.push(gTube([s * .078, .22, .686], [s * .078, .4, .631], .026, 10)); }
   put(st, PD, [gArc(guard(.274, .072), FA[0], FA[1], .3, 2.45)]);
   sDark.push(gTube([0, .9, .458], [0, 1, .4277], .04, 12));
@@ -261,7 +271,7 @@ export function deliveryScooter(opts = {}) {
   mirrors(sDark, sDark, sGlass, .2, 1.04, .43, .17);
   put(st, P, sPaint); put(st, M('dark'), sDark); put(st, M('metal'), sMetal); put(st, M('mirror'), sGlass, false);
   // head lamp (in the apron)
-  put(b, M(o.headlight ? 'lensOn' : 'lensOff'), [lampG(.067, .8, .3, .007)], false);
+  put(b, headMat, [lampG(.067, .8, .3, .007)], false);
   if (o.light) { const L = new THREE.SpotLight('#fff0cf', 40, 16, .5, .6, 1.4); L.position.set(0, .73, .6); L.target.position.set(0, 0, 6); b.add(L, L.target); }
   put(b, P, body); put(b, M('dark'), dark); put(b, M('metal'), metal); put(b, M('engine'), engine); put(b, M('amber'), amber, false);
   // delivery top box
@@ -281,6 +291,23 @@ export function deliveryScooter(opts = {}) {
   g.userData.size = { w: .7, h: o.box ? 1.33 : 1.24, d: 1.92 };
   g.userData.anchors = { ...leanAnchors(A, lean), gripHalf: .28 };
   g.userData.lean = lean;
+  g.userData.scooter = {
+    body: b,
+    steerPivot: st.userData.steerPivot,
+    frontWheel,
+    rearWheel,
+    wheelRadius: 0.24,
+    kickstand,
+    headMat,
+    tailMat,
+    setKickstand(down) {
+      if (kickstand) kickstand.visible = Boolean(down);
+    },
+    setLights(on, night = false) {
+      headMat.emissiveIntensity = on ? (night ? 4.0 : 2.2) : 0;
+      tailMat.emissiveIntensity = on ? (night ? 2.8 : 1.4) : 0;
+    },
+  };
   return g;
 }
 function boxLabelTex(kind, color) {
@@ -380,7 +407,7 @@ export function kapcai(opts = {}) {
   if (o.dynamic) {
     if (o.basket) {
       basketHelmet = new THREE.Group();
-      basketHelmet.position.set(0, .82, .575);
+      basketHelmet.position.set(0, .855, .575);
       basketHelmet.rotation.set(.18, .22, -.12);
       const hShell = new THREE.Mesh(new THREE.SphereGeometry(.108, 16, 12), paint(o.helmetColor || '#26262a'));
       hShell.scale.set(1, .94, 1.08);
@@ -581,10 +608,18 @@ function carGeo(style) {
   let liner = null;
   if (S.bed) { const z1 = cRB[0] - .06, z2 = R + .08, zm = (z1 + z2) / 2, len = z1 - z2; liner = gBox(W - .3, .02, len - .08, 0, hr - .004, zm);
     for (const s of [-1, 1]) pbits.push(gBox(.07, .045, len, s * (hw - .115), hr + .02, zm, .015)); pbits.push(gBox(W - .16, .045, .07, 0, hr + .02, z2 + .035, .015), gBox(W - .16, .045, .07, 0, hr + .02, z1 - .035, .015)); }
+  // ---- body-hugging warped turn-signal & reverse overlays aligned with TEX.head / TEX.tail compartments
+  const fH = hy1 - hy0, tH = ty1 - ty0;
+  const sigFL = skF(hy0 + fH * .40, hy0 + fH * .80, xo - lw + lw * .76, xo - lw + lw * .94, .0085);
+  const sigFR = skF(hy0 + fH * .40, hy0 + fH * .80, -(xo - lw + lw * .76), -(xo - lw + lw * .94), .0085);
+  const sigRL = skR(ty0 + tH * .14, ty0 + tH * .38, xo - tw2 + tw2 * .54, xo - tw2 + tw2 * .88, .0085);
+  const sigRR = skR(ty0 + tH * .14, ty0 + tH * .38, -(xo - tw2 + tw2 * .54), -(xo - tw2 + tw2 * .88), .0085);
+  const revL = skR(ty0 + tH * .14, ty0 + tH * .38, xo - tw2 + tw2 * .12, xo - tw2 + tw2 * .48, .0085);
+  const revR = skR(ty0 + tH * .14, ty0 + tH * .38, -(xo - tw2 + tw2 * .12), -(xo - tw2 + tw2 * .48), .0085);
   const merged = (a, w) => { a = a.filter(Boolean); if (!a.length) return null; const m = mergeGeometries(a.map(prep)); if (w) { warp(m, bodyWarp); m.computeVertexNormals(); } return m; };
   const skins = (a) => { a = a.filter(Boolean); if (!a.length) return null; const m = a.length > 1 ? mergeGeometries(a) : a[0]; warp(m, bodyWarp); m.computeVertexNormals(); return m; };   // indexed → smooth normals
   const under = gBox(W - 2 * (tw + .07), wr + ra - gc, zf - zr + 2 * ra + .2, 0, gc + .03 + (wr + ra - gc) / 2, (zf + zr) / 2);
-  return (CACHE[key] = { S, F, R, hw, zf, zr, zc, hwc, body, cabin, glass: glassGeo, trim: merged(trim, true), chrome: merged(chrome, true), lampF: skins(lampF), lampR: skins(lampR), grille: skins(grille), intake: skins(intake), pbits: merged(pbits, false), liner, under,
+  return (CACHE[key] = { S, F, R, hw, zf, zr, zc, hwc, body, cabin, glass: glassGeo, trim: merged(trim, true), chrome: merged(chrome, true), lampF: skins(lampF), lampR: skins(lampR), sigL: skins([sigFL, sigRL]), sigR: skins([sigFR, sigRR]), rev: skins([revL, revR]), grille: skins(grille), intake: skins(intake), pbits: merged(pbits, false), liner, under,
     wheel: wheelGeo(S.steel ? 'steel' : 'car', wr, tw / 2, wr * .66, S.n), seams, zE });
 }
 function buildCar(style, o) {
@@ -615,18 +650,20 @@ function buildCar(style, o) {
   let sigLMat = null;
   let sigRMat = null;
   let revMat = null;
+  let sigLMesh = null;
+  let sigRMesh = null;
+  let revMesh = null;
   let beam = null;
   if (o.dynamic) {
-    sigLMat = mat('#b3680e', { emissive: '#ff9d00', emissiveIntensity: 0, roughness: .22 });
-    sigRMat = mat('#b3680e', { emissive: '#ff9d00', emissiveIntensity: 0, roughness: .22 });
-    revMat = mat('#d9e0e6', { emissive: '#ffffff', emissiveIntensity: 0, roughness: .2 });
-    const sx = hw - .12;
-    const yf = S.hb - .13;
-    const yr = S.hr - (S.deck ? .25 : .32);
-    // Vehicle LEFT side is +x, RIGHT side is -x; front is +z (F), rear is -z (R)
-    put(g, sigLMat, [gBox(.11, .065, .045, sx, yf, F - .02, .01), gBox(.11, .065, .045, sx, yr, R + .02, .01)], false);
-    put(g, sigRMat, [gBox(.11, .065, .045, -sx, yf, F - .02, .01), gBox(.11, .065, .045, -sx, yr, R + .02, .01)], false);
-    put(g, revMat, [gBox(.14, .055, .035, hw - .34, yr - .02, R + .01, .008), gBox(.14, .055, .035, -(hw - .34), yr - .02, R + .01, .008)], false);
+    sigLMat = mat('#ffaa18', { emissive: '#ff9d00', emissiveIntensity: 3.6, roughness: .18, side: DS });
+    sigRMat = mat('#ffaa18', { emissive: '#ff9d00', emissiveIntensity: 3.6, roughness: .18, side: DS });
+    revMat = mat('#f5f8fc', { emissive: '#ffffff', emissiveIntensity: 3.2, roughness: .18, side: DS });
+    sigLMesh = put(g, sigLMat, [C.sigL], false);
+    sigRMesh = put(g, sigRMat, [C.sigR], false);
+    revMesh = put(g, revMat, [C.rev], false);
+    if (sigLMesh) sigLMesh.visible = false;
+    if (sigRMesh) sigRMesh.visible = false;
+    if (revMesh) revMesh.visible = false;
 
     const bTex = cm('carBeamTex', () => canvasTex(256, 256, (c, w, h) => {
       c.clearRect(0, 0, w, h);
@@ -665,11 +702,17 @@ function buildCar(style, o) {
       if (sigLMat && sigRMat) {
         const sig = ext?.signal || 'none';
         const blink = ext?.blinkOn ?? false;
-        sigLMat.emissiveIntensity = blink && (sig === 'left' || sig === 'hazard') ? 4.0 : 0;
-        sigRMat.emissiveIntensity = blink && (sig === 'right' || sig === 'hazard') ? 4.0 : 0;
+        const leftOn = Boolean(blink && (sig === 'left' || sig === 'hazard'));
+        const rightOn = Boolean(blink && (sig === 'right' || sig === 'hazard'));
+        sigLMat.emissiveIntensity = leftOn ? 3.6 : 0;
+        sigRMat.emissiveIntensity = rightOn ? 3.6 : 0;
+        if (sigLMesh) sigLMesh.visible = leftOn;
+        if (sigRMesh) sigRMesh.visible = rightOn;
       }
       if (revMat) {
-        revMat.emissiveIntensity = ext?.reverse ? 3.6 : 0;
+        const revOn = Boolean(ext?.reverse);
+        revMat.emissiveIntensity = revOn ? 3.4 : 0;
+        if (revMesh) revMesh.visible = revOn;
       }
     },
   };
@@ -703,4 +746,6 @@ export function parkedRow(opts = {}) {
   g.userData.anchors = { slots: Array.from({ length: o.n }, (_, i) => [(i - (o.n - 1) / 2) * o.spacing, 0, 0]) };
   return g;
 }
-export function resetCaches() {}
+export function resetCaches() {
+  for (const key of Object.keys(CACHE)) delete CACHE[key];
+}

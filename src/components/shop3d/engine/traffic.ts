@@ -132,8 +132,8 @@ const LANE_CAR_EAST_Z = 12.1; // +X (closer to shop)
 const LANE_CAR_WEST_Z = 15.7; // -X (farther side)
 const LANE_MOTO_EAST_Z = 11.25; // +X kerbside
 const LANE_MOTO_WEST_Z = 16.45; // -X kerbside
-const ROAD_MIN_X = -46;
-const ROAD_MAX_X = 46;
+const ROAD_MIN_X = -68;
+const ROAD_MAX_X = 68;
 
 type ActiveCar = {
   pool: PooledCustomerCar;
@@ -877,8 +877,9 @@ export class ShopTrafficController {
         const dist = Math.hypot(pt.x - moto.prevX, pt.z - moto.prevZ);
         const yaw = Math.atan2(pt.dx, pt.dz);
         const dYaw = normalizeAngle(yaw - moto.prevYaw);
+        const yawRate = dYaw / Math.max(dt, 0.001);
         const steer = clamp((dYaw / Math.max(dist, 0.03)) * 0.9, -0.45, 0.45);
-        const lean = moto.curveT > 0.8 ? 0.13 : clamp(-dYaw * 2.2, -0.16, 0.16);
+        const lean = moto.curveT > 0.8 ? 0.13 : clamp(-yawRate * 0.11, -0.17, 0.17);
 
         g.position.set(pt.x, 0.015, pt.z);
         g.rotation.y = yaw;
@@ -937,9 +938,9 @@ export class ShopTrafficController {
           const laneBlocked = this.isNearLaneBusy(moto.bay.x - 10, moto.bay.x + 5, undefined, moto.pool.id);
           if (laneBlocked && moto.timer > -4.0) return;
 
-          // Phase 1: Straight duck-walk reverse clear of adjacent parked bikes, then pivot nose right toward road
+          // Phase 1: Gradual duck-walk reverse clear of adjacent parked bikes, then smooth pivot toward road
           moto.curveT = 0;
-          moto.curveDuration = 1.25;
+          moto.curveDuration = 1.85;
           moto.prevX = moto.bay.x;
           moto.prevZ = moto.bay.z;
           moto.prevYaw = moto.bay.ry;
@@ -952,14 +953,15 @@ export class ShopTrafficController {
         if (!moto.bay) return;
         moto.curveT = Math.min(1, moto.curveT + dt / moto.curveDuration);
         const targetExitYaw = Math.atan2(0.35, 1.65); // ~0.209 rad, matches pulling_out Bezier tangent at t=0
-        const backEase = 1 - Math.pow(1 - Math.min(1, moto.curveT / 0.72), 2);
-        const z = moto.bay.z + (6.35 - moto.bay.z) * backEase;
-        const turnU = clamp((moto.curveT - 0.35) / 0.65, 0, 1);
+        const backU = clamp(moto.curveT / 0.78, 0, 1);
+        const backEase = backU * backU * (3 - 2 * backU);
+        const z = moto.bay.z + (6.65 - moto.bay.z) * backEase;
+        const turnU = clamp((moto.curveT - 0.28) / 0.72, 0, 1);
         const turnEase = turnU * turnU * (3 - 2 * turnU);
         // Rotate clockwise from PI through +PI/2 down to targetExitYaw (~0.21 rad)
         const yaw = moto.bay.ry + (targetExitYaw - moto.bay.ry) * turnEase;
         const distBack = Math.abs(z - moto.prevZ);
-        const steer = turnU > 0 ? 0.34 * (1 - turnU * 0.4) : 0;
+        const steer = turnU > 0 ? 0.32 * Math.sin(turnU * PI) : 0;
 
         g.position.set(moto.bay.x, 0.015, z);
         g.rotation.y = yaw;
@@ -973,8 +975,8 @@ export class ShopTrafficController {
         if (moto.curveT >= 1) {
           // Phase 2: Smooth forward pull-out arc down open east apron gap onto eastbound kerb lane
           moto.curve = [
-            { x: moto.bay.x, z: 6.35 },
-            { x: moto.bay.x + 0.35, z: 8.0 },
+            { x: moto.bay.x, z: 6.65 },
+            { x: moto.bay.x + 0.35, z: 8.2 },
             { x: moto.bay.x + 1.1, z: LANE_MOTO_EAST_Z },
             { x: moto.bay.x + 4.2, z: LANE_MOTO_EAST_Z },
           ];
@@ -993,8 +995,9 @@ export class ShopTrafficController {
         const dist = Math.hypot(pt.x - moto.prevX, pt.z - moto.prevZ);
         const yaw = Math.atan2(pt.dx, pt.dz);
         const dYaw = normalizeAngle(yaw - moto.prevYaw);
+        const yawRate = dYaw / Math.max(dt, 0.001);
         const steer = clamp((dYaw / Math.max(dist, 0.03)) * 0.85, -0.45, 0.45);
-        const lean = clamp(-dYaw * 1.8, -0.15, 0.15);
+        const lean = clamp(-yawRate * 0.10, -0.16, 0.16);
 
         g.position.set(pt.x, 0.015, pt.z);
         g.rotation.y = yaw;

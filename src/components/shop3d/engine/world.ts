@@ -118,6 +118,7 @@ export type BuiltShopWorld = {
   pickupCustomer: THREE_NS.Group;
   pickupBag: THREE_NS.Group;
   riderScooter: THREE_NS.Group;
+  riderMounted: THREE_NS.Group;
   riderPerson: THREE_NS.Group;
   pooledCustomers: PooledCustomer[];
   loungeSeats: LoungeSeatAnchor[];
@@ -128,11 +129,13 @@ export type BuiltShopWorld = {
   roadVehicles: PooledRoadVehicle[];
   orderBoard: THREE_NS.Group;
   orderScreen: THREE_NS.Group;
+  wallClock: THREE_NS.Group;
   aFrame: THREE_NS.Group;
   readyWall: THREE_NS.Group;
   readyItemsGroup: THREE_NS.Group;
   upperStorey: THREE_NS.Group;
   exteriorSigns: THREE_NS.Group;
+  ceilingFixtures: THREE_NS.Group;
   ceiling: THREE_NS.Object3D | null;
   hitMeshes: THREE_NS.Mesh[];
   entityHitMeshes: THREE_NS.Mesh[];
@@ -145,13 +148,17 @@ export type BuiltShopWorld = {
   setCutaway: (enabled: boolean) => void;
   setAtmosphere: (preset: ShopAtmospherePreset) => void;
   setDoorOpen: (open: number) => void;
+  setSideDoorOpen: (open: number) => void;
   syncOrders: (orders: ShopOrderCard[], clockLabel: string) => void;
+  syncClock: (hour: number, minute: number) => void;
   syncOpenStatus: (isClosed: boolean, reason: string | null) => void;
   syncPosters: (products: ShopProductPoster[]) => void;
   setHoverStation: (station: ShopStationId | null) => void;
   showFloatingToast: (text: string, worldPos: [number, number, number], accentHex?: string) => void;
   updateVisualEffects: (time: number, dt: number, sparklePos: [number, number, number] | null) => void;
+  updateTagVisibility: (cam: THREE_NS.Camera) => void;
   setHeldItem: (who: "shah" | "aisyah", item: "none" | "kit" | "bouquet" | "bag", variant?: ShopBouquetVariant) => void;
+  markDisposed: () => void;
 };
 
 type ReadySlotWorld = {
@@ -212,6 +219,7 @@ function attachEntityHitbox(
 function buildBoutiqueUmbrella(color: string): THREE_NS.Group {
   const u = new THREE.Group();
   // Aligned so when attached to joints.wristL (arm raised forward in rain), shaft points straight up
+  // Raised canopy clearance (+0.16m) so tall customers' heads never touch the rim
   u.rotation.x = PI / 2;
   const poleMat = mat("#2a2a2e", { roughness: 0.4, metalness: 0.7 });
   const handleMat = mat("#5e3e28", { roughness: 0.65 });
@@ -221,17 +229,17 @@ function buildBoutiqueUmbrella(color: string): THREE_NS.Group {
   handle.position.y = 0.02;
   u.add(handle);
 
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.82, 8), poleMat);
-  shaft.position.y = 0.44;
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.96, 8), poleMat);
+  shaft.position.y = 0.52;
   u.add(shaft);
 
-  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.49, 10, 6, 0, PI * 2, 0, PI * 0.44), canopyMat);
-  canopy.position.y = 0.39;
+  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 7, 0, PI * 2, 0, PI * 0.42), canopyMat);
+  canopy.position.y = 0.56;
   canopy.castShadow = true;
   u.add(canopy);
 
   const tip = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.06, 6), poleMat);
-  tip.position.y = 0.9;
+  tip.position.y = 1.08;
   u.add(tip);
 
   u.scale.setScalar(0.1);
@@ -350,8 +358,13 @@ function disposeGroupChildren(g: THREE_NS.Group) {
   while (g.children.length > 0) {
     const child = g.children[0];
     g.remove(child);
-    // Note: product.js shares cached geometries/materials in module Maps, so we remove cleanly from scene graph
-    // without disposing shared geometries.
+    // Dispose per-instance geometries explicitly flagged as disposable while keeping shared module caches intact
+    child.traverse((obj) => {
+      const m = obj as THREE_NS.Mesh;
+      if (m.geometry && m.geometry.userData?.disposable === true) {
+        m.geometry.dispose();
+      }
+    });
   }
 }
 
@@ -388,7 +401,7 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     table: "#efe9df",
     signMetal: "#c9a24b",
     track: "#f3efe8",
-    fill: 0.62,
+    fill: 0.56,
     fillColor: "#fff3e6",
   };
 
@@ -413,7 +426,7 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
       right: {
         openings: [
           { type: "window", at: 4.0, w: 5.6, h: 2.1, sill: 0.8, style: "fixed", cols: 3, rows: 1 },
-          { type: "door", at: 11.8, w: 1.2, h: 2.2, leaf: "glass", open: 1, swing: "out", hinge: "left" },
+          { type: "door", at: 11.8, w: 1.2, h: 2.2, leaf: "glass", open: 0, swing: "out", hinge: "left" },
         ],
       },
       back: { inner: T.back, openings: [] },
@@ -422,8 +435,9 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
   const P = shop.userData.parts;
   const entityHitMeshes: THREE_NS.Mesh[] = [];
 
-  // Front double glass door leaves (animated automatically as staff/customers approach)
+  // Front double glass door leaves + side RIDER glass door leaf (animated smoothly as actors approach)
   const frontDoorLeaves = ((P.front?.userData?.openings?.[0]?.userData?.leaves ?? []) as THREE_NS.Group[]);
+  const sideDoorLeaf = ((P.right?.userData?.openings?.[1]?.userData?.leaves?.[0] ?? null) as THREE_NS.Group | null);
 
   // Hanging boutique glowing OPEN / CLOSED neon sign mounted inside front glass window
   const neonOpenTex = createNeonSignTex(false);
@@ -432,7 +446,7 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     map: neonOpenTex,
     emissiveMap: neonOpenTex,
     emissive: new THREE.Color("#ffffff"),
-    emissiveIntensity: initialPreset === "night" || initialPreset === "dusk" ? 1.85 : 0.95,
+    emissiveIntensity: initialPreset === "night" || initialPreset === "dusk" ? 1.55 : 0.95,
     roughness: 0.25,
   });
   const neonSignGroup = group(-2.2, 2.04, 0.04, 0, scene!);
@@ -445,16 +459,22 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     box(0.008, 0.36, 0.008, mat(GOLD, { metalness: 0.8, roughness: 0.3 }), sx, 0.32, -0.005, neonSignGroup);
   }
 
-  // Two signature brushed-gold cylindrical columns
+  // Two signature brushed-gold cylindrical columns with architectural base plinth & top capital collars
+  const goldColMat = mat("#c9a24b", { metalness: 0.85, roughness: 0.28 });
+  const goldTrimMat = mat("#b38b39", { metalness: 0.88, roughness: 0.24 });
   const cols = [-5.33, -10.67].map((z) => {
     const g = group(0, 0, z, 0, scene!);
-    const c = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.24, 0.24, CY, 32),
-      mat("#c9a24b", { metalness: 0.85, roughness: 0.28 }),
-    );
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, CY, 32), goldColMat);
     c.position.y = CY / 2;
     c.castShadow = true;
     g.add(c);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.265, 0.295, 0.09, 32), goldTrimMat);
+    base.position.y = 0.055;
+    base.castShadow = true;
+    g.add(base);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.285, 0.255, 0.075, 32), goldTrimMat);
+    cap.position.y = CY - 0.038;
+    g.add(cap);
     return g;
   });
 
@@ -511,15 +531,18 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
   box(0.03, 0.78, 11.0, blushMat, 6.315, 0.39, -5.7);
   box(0.03, 0.78, 3.7, blushMat, 6.315, 0.39, -14.3);
   arch.awning({ x: 6.3, y: 3.3, z: -4.0, ry: PI / 2, w: 6.2, depth: 1.3, style: "striped", color: PLUM });
-  arch.awning({ x: 6.3, y: 2.55, z: -11.8, ry: PI / 2, w: 1.9, depth: 1.0, style: "metal", color: PLUM_DARK });
-  panel(textTex("RIDER", { w: 512, h: 160, bg: PLUM, color: CREAM }), 1.1, 0.34, { x: 6.33, y: 3.0, z: -11.8, ry: PI / 2 });
+  arch.awning({ x: 6.3, y: 2.78, z: -11.8, ry: PI / 2, w: 1.9, depth: 1.0, style: "metal", color: PLUM_DARK });
+  panel(textTex("RIDER", { w: 512, h: 160, bg: PLUM, color: CREAM }), 1.1, 0.34, { x: 6.33, y: 3.16, z: -11.8, ry: PI / 2 });
   arch.airconCompressor({ x: 6.3, y: 2.9, z: -14.6, ry: PI / 2 });
-  arch.downpipe({ x: 6.3, z: -15.9, ry: PI / 2, h: 7.5 });
+  // Split downpipe at ceiling height so cutaway Top View hides the upper half cleanly
+  arch.downpipe({ x: 6.3, z: -15.9, ry: PI / 2, h: 3.74 });
+  arch.downpipe({ parent: upperStorey, x: 6.3, y: 3.74, z: -15.9, ry: PI / 2, h: 3.76 });
 
   // ------------------------------------------------------------------ MALAYSIAN TOWN & STREET
   env.ground({ kind: "asphalt", w: 260, d: 260 });
   town.shoplotRow({ z: -6.4, units: [{}, { storeys: 3 }, {}, {}], gapFor: { at: 4, w: 12.6 } });
-  env.ground({ kind: "paving", w: 46, d: 2.3, x: -11, z: 3.8, y: 0.015 });
+  // Trim front paving cleanly at x = 6.3 so it never spills onto the side road or fights the side sidewalk
+  env.ground({ kind: "paving", w: 40.3, d: 2.3, x: -13.85, z: 3.8, y: 0.015 });
   const pk = env.parking({ bays: 10, x: -8.2, z: 7.6 });
   // Bays 0-4 belong to neighbouring shoplots (static parked cars); Bays 5-9 right in front of Ayasha Blooms are dynamic!
   const STATIC_NEIGHBOR_CARS: ([string, string] | null)[] = [
@@ -565,7 +588,7 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
   ];
   const customerCars: PooledCustomerCar[] = customerCarSpecs.map((spec, id) => {
     const g = vehicles.car({
-      x: -46,
+      x: -68,
       z: 12.1,
       ry: PI / 2,
       style: spec.style,
@@ -578,11 +601,11 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     return { id, group: g, style: spec.style, color: spec.color, plate: spec.plate };
   });
 
-  // 3 live kapcai parking spots on the open front-right apron (completely unobstructed driveway from main road!)
+  // 3 live kapcai parking spots on the open front-right apron (well clear of the raised side sidewalk x >= 6.3, z <= 3.6 and A-frame sign!)
   const motoBays: MotoParkingBay[] = [
-    { id: "moto_bay_0", x: 4.85, z: 4.25, ry: PI - 0.14, dismountX: 4.25, dismountZ: 3.85, walkwayX: 4.1, walkwayZ: 3.6 },
-    { id: "moto_bay_1", x: 5.8, z: 4.25, ry: PI + 0.06, dismountX: 5.2, dismountZ: 3.85, walkwayX: 4.4, walkwayZ: 3.6 },
-    { id: "moto_bay_2", x: 6.7, z: 4.25, ry: PI + 0.18, dismountX: 6.1, dismountZ: 3.85, walkwayX: 4.7, walkwayZ: 3.6 },
+    { id: "moto_bay_0", x: 4.55, z: 4.75, ry: PI - 0.12, dismountX: 4.05, dismountZ: 4.2, walkwayX: 3.9, walkwayZ: 3.85 },
+    { id: "moto_bay_1", x: 5.35, z: 4.75, ry: PI + 0.04, dismountX: 4.85, dismountZ: 4.2, walkwayX: 4.2, walkwayZ: 3.85 },
+    { id: "moto_bay_2", x: 6.15, z: 4.75, ry: PI + 0.14, dismountX: 5.65, dismountZ: 4.2, walkwayX: 4.5, walkwayZ: 3.85 },
   ];
 
   // Pre-allocated pool of 3 dynamic customer kapcai motorcycles with outfit-matched helmeted riders
@@ -593,7 +616,7 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
   ];
   const customerMotos: PooledCustomerMoto[] = customerMotoSpecs.map((spec, id) => {
     const g = vehicles.kapcai({
-      x: -44,
+      x: -66,
       z: 11.25,
       ry: PI / 2,
       color: spec.color,
@@ -689,44 +712,64 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
   env.sidewalk({ from: [-80, 18.9], to: [60, 18.9], w: 2.6, h: 0.08, kerb: -1 });
   env.ground({ kind: "paving", w: 140, d: 8, x: -10, z: 24.2, y: 0.015 });
   town.shoplotRow({ x: 28.2, z: -16, ry: -PI / 2, units: 4, signOffset: 5 });
-  town.mosque({ x: 12.6, z: -78 });
+  // Offset mosque slightly east of the side-road axis with landscaped greenery framing the backdrop
+  town.mosque({ x: 23.5, z: -76 });
   town.apartmentBlock({ x: -30, z: -95, floors: 14, haze: 0.35 });
   town.apartmentBlock({ x: -80, z: -70, floors: 10, ry: 0.5, haze: 0.4, color: "#e9ded6" });
   town.skyline({ radius: 210, arc: [-180, 180], count: 40, style: "suburb" });
+  // Back-alley landscaped lawn & perimeter wall cleanly west of the side street (x <= 6.15) so the side road stays completely open
+  env.ground({ kind: "grass", w: 76, d: 34, x: -31.85, z: -41.5, y: 0.008 });
+  const alleyWallMat = mat("#dfd7cc", { roughness: 0.88 });
+  box(66, 1.9, 0.24, alleyWallMat, -26.85, 0.95, -24.5);
+  box(0.36, 2.08, 0.36, alleyWallMat, 6.12, 1.04, -24.5);
   [
     [17.7, -9],
     [17.7, -22],
     [17.7, -36],
     [7.6, -24],
     [7.6, -38],
+    [-4, -29],
+    [-16, -28],
+    [-28, -31],
+    [-42, -26],
+    [-44, -8],
     [-36, 4.5],
     [-34, 19.4],
     [-12, 19.6],
     [42, 19.4],
-  ].forEach(([x, z], i) => env.tree({ kind: i % 3 === 2 ? "ketapang" : "angsana", x, z, h: 9.5 + (i % 3) }));
+    [10, -55],
+    [18, -54],
+  ].forEach(([x, z], i) => env.tree({ kind: i % 3 === 2 ? "ketapang" : "angsana", x, z, h: 9.2 + (i % 3) }));
   const isInitialNight = initialPreset === "dusk" || initialPreset === "night";
+  town.setTownNight(isInitialNight);
   const streetLamps = [
     env.lampPost({ style: "street", x: 17.3, z: 3.5, ry: -PI / 2, dynamic: true, on: isInitialNight }) as THREE_NS.Group,
     env.lampPost({ style: "street", x: -14, z: 18.3, ry: PI, dynamic: true, on: isInitialNight }) as THREE_NS.Group,
     env.lampPost({ style: "street", x: 17.3, z: -28, ry: -PI / 2, dynamic: true, on: isInitialNight }) as THREE_NS.Group,
     env.lampPost({ style: "street", x: 3.5, z: 18.3, ry: PI, dynamic: true, on: isInitialNight }) as THREE_NS.Group,
   ];
-  // Warm upper-storey window glow backdrops (subtle cozy office/studio glow at Dusk/Night)
-  const upperWindowGlowMat = new THREE.MeshBasicMaterial({
-    color: "#ffdfaa",
+  // Accurately aligned upper-storey window glass/curtain backdrops (y = 3.95 + 1.8 + 0.7 = 6.45)
+  const upperWindowGlowMat = new THREE.MeshStandardMaterial({
+    color: isInitialNight ? "#ffdfaa" : "#4b5a68",
+    emissive: new THREE.Color("#ffd394"),
+    emissiveIntensity: isInitialNight ? 0.95 : 0.0,
+    roughness: 0.35,
+    metalness: 0.15,
     transparent: true,
-    opacity: isInitialNight ? 0.46 : 0,
+    opacity: isInitialNight ? 0.78 : 0.42,
     depthWrite: false,
   });
-  for (const wx of [-3.2, 3.2]) {
-    const pane = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 1.5), upperWindowGlowMat);
-    pane.position.set(wx, 5.7, 2.38);
+  for (const wx of [-4.5, -1.5, 1.5, 4.5]) {
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.78, 1.28), upperWindowGlowMat);
+    pane.position.set(wx, 6.45, 2.42);
     upperStorey.add(pane);
   }
-  const sidePane = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.5), upperWindowGlowMat);
-  sidePane.rotation.y = PI / 2;
-  sidePane.position.set(6.1, 5.7, -3.5);
-  upperStorey.add(sidePane);
+  for (const at of [2.6, 6.6, 10.6, 14.6]) {
+    const sidePane = new THREE.Mesh(new THREE.PlaneGeometry(1.78, 1.28), upperWindowGlowMat);
+    sidePane.rotation.y = PI / 2;
+    sidePane.position.set(6.12, 6.45, 2.6 - 0.2 - at);
+    upperStorey.add(sidePane);
+  }
   env.powerLines({ points: [[-70, 20.3], [-40, 20.3], [-10, 20.3]] });
   vehicles.parkedRow({ x: -14, z: 24.5, n: 9, seed: 4, gaps: 0.3 });
 
@@ -738,10 +781,34 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
   env.bollard({ x: 8.65, y: 0.08, z: -10.9 });
   env.bollard({ x: 8.65, y: 0.08, z: -15.4 });
 
-  // Dynamic delivery scooter + rider (parked off-stage until rider_handover event, or parked nicely at bay)
-  const riderScooter = vehicles.deliveryScooter({ x: 8.0, y: 0.08, z: -13.6, ry: 0, steer: 0.25 }) as THREE_NS.Group;
+  // Dynamic delivery scooter + mounted helmeted rider + dismounted rider (drives along side road lane x=10.2, pulls beside RIDER bay!)
+  const riderScooter = vehicles.deliveryScooter({
+    x: 10.2,
+    y: 0.02,
+    z: -30,
+    ry: 0,
+    steer: 0,
+    stand: "none",
+    dynamic: true,
+  }) as THREE_NS.Group;
+  const scooterBody = (riderScooter.userData.scooter?.body as THREE_NS.Group) ?? riderScooter;
+  const riderMounted = people.rider(0, {
+    parent: scooterBody,
+    x: 0,
+    y: 0,
+    z: -0.25,
+    pose: "ride",
+    seatH: 0.78,
+    gripH: 1.02,
+    gripF: 0.67,
+    gripHalf: 0.28,
+    footH: 0.3,
+    footF: 0.35,
+    bag: "none",
+  }) as THREE_NS.Group;
   const riderPerson = people.rider(0, { x: 7.45, y: 0.08, z: -12.0, ry: -PI / 2 + 0.2, pose: "stand" }) as THREE_NS.Group;
   riderScooter.visible = false;
+  riderMounted.visible = false;
   riderPerson.visible = false;
 
   // Static kapcai parked outside neighbouring kopitiam/restaurant
@@ -751,7 +818,8 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
   const aFrame = props.aFrameSign({ x: 2.3, y: 0.02, z: 2.9, ry: 0.25 }) as THREE_NS.Group;
   env.pottedPlant({ kind: "ficus", pot: "white", x: -1.7, y: 0.02, z: 0.75 });
   env.pottedPlant({ kind: "ficus", pot: "white", x: 1.7, y: 0.02, z: 0.75 });
-  env.pottedPlant({ kind: "bougainvillea", pot: "terracotta", x: 5.6, y: 0.02, z: 1.0 });
+  // Moved clear of the corner pillar (6.1, 2.4) & side glass wall so foliage never clips
+  env.pottedPlant({ kind: "bougainvillea", pot: "terracotta", x: 5.1, y: 0.02, z: 1.45, s: 0.85 });
   env.bin({ style: "park", x: -5.4, y: 0.02, z: 2.0 });
   env.planterBox({ x: 6.75, y: 0.08, z: -4, ry: PI / 2, w: 4.6, plants: "flowers" });
 
@@ -786,7 +854,7 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
   props.trolley({ parent: I, x: -4.6, z: -11.6, ry: 0.4, load: 3 });
   props.cartonStack({ parent: I, x: -5.5, z: -15.3, n: 7 });
   props.cartonStack({ parent: I, x: 5.4, z: -15.4, n: 4 });
-  props.wallClock({ parent: I, x: -3.2, y: 2.9, z: -15.98 });
+  const wallClock = props.wallClock({ parent: I, x: -3.2, y: 2.9, z: -15.98 }) as THREE_NS.Group;
   props.aircon({ parent: I, x: 3.0, y: 3.2, z: -15.98 });
   props.fireExtinguisher({ parent: I, x: 5.2, z: -15.98 });
 
@@ -816,18 +884,29 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
       ? product.flowerBox({ parent: pl2, x, y, z, variant: "petite" })
       : product.bouquet({ parent: pl2, x, y, z, stand: true, variant: "wild", detail: 2 }),
   );
+  // Fully stocked front-left gondola (both sides across all 3 shelf levels!)
   const gd = props.gondola({ parent: I, x: -4.3, z: -0.75, ry: 0, w: 1.6, h: 1.1 });
-  product.kitStack({ parent: gd, n: 3, x: -0.4, y: gd.userData.anchors.levels[0], z: gd.userData.anchors.sides[1] });
+  const gdLevels = gd.userData.anchors.levels as number[];
+  const gdSides = gd.userData.anchors.sides as number[];
+  // Back (-z, facing shop interior) & front (+z, facing window)
+  product.kitStack({ parent: gd, n: 3, x: -0.42, y: gdLevels[0], z: gdSides[1] });
+  product.kitStack({ parent: gd, n: 3, x: 0.32, y: gdLevels[0], z: gdSides[1] });
+  product.kitStack({ parent: gd, n: 3, x: -0.35, y: gdLevels[0], z: gdSides[0] });
+  props.giftBoxes({ parent: gd, n: 2, x: 0.38, y: gdLevels[0], z: gdSides[0] });
+  if (gdLevels[1] != null) {
+    [1, 2, 5].forEach((p, i) =>
+      product.kitBox({ parent: gd, product: p, size: "S", x: -0.48 + i * 0.48, y: gdLevels[1], z: gdSides[1], ry: PI }),
+    );
+    product.flowerBox({ parent: gd, variant: "petite", s: 0.72, x: -0.4, y: gdLevels[1], z: gdSides[0] });
+    product.bouquet({ parent: gd, variant: "pink", stand: true, s: 0.65, x: 0.12, y: gdLevels[1], z: gdSides[0] });
+    product.paperBag({ parent: gd, size: "S", stand: true, x: 0.5, y: gdLevels[1], z: gdSides[0] });
+  }
+  const gdTop = gdLevels[2] ?? 1.1;
   [0, 3, 4].forEach((p, i) =>
-    product.kitBox({
-      parent: gd,
-      product: p,
-      x: -0.45 + i * 0.45,
-      y: gd.userData.anchors.levels[2] ?? 1.1,
-      z: gd.userData.anchors.sides[1],
-      ry: PI,
-    }),
+    product.kitBox({ parent: gd, product: p, x: -0.46 + i * 0.46, y: gdTop, z: gdSides[1], ry: PI }),
   );
+  product.bouquet({ parent: gd, variant: "rose", stand: true, s: 0.75, x: -0.38, y: gdTop, z: gdSides[0] });
+  product.flowerBox({ parent: gd, variant: "flower-box", s: 0.75, x: 0.25, y: gdTop, z: gdSides[0] });
 
   // Waiting lounge by side windows
   props.rug({ parent: I, x: 3.9, z: -3.7, w: 3.4, d: 2.6, pattern: T.rug[0], color: T.rug[1], accent: T.rug[2] });
@@ -844,9 +923,52 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
   props.doormat({ parent: I, x: 0, z: -0.75 });
   const posterGroup = props.posterRow({ parent: I, x: -6.09, y: 2.0, z: -4.9, ry: PI / 2, n: 2, w: 0.5 }) as THREE_NS.Group;
 
-  // Hanging station signs & brass lighting
+  // Soft baked floor contact shadows beneath interior furniture so pieces sit firmly on marble across all quality tiers
+  const floorShadowTex = canvasTex(128, 128, (g: CanvasRenderingContext2D, w: number, h: number) => {
+    const gr = g.createRadialGradient(w / 2, h / 2, w * 0.14, w / 2, h / 2, w * 0.5);
+    gr.addColorStop(0, "rgba(38, 22, 30, 0.22)");
+    gr.addColorStop(0.6, "rgba(38, 22, 30, 0.10)");
+    gr.addColorStop(1, "rgba(38, 22, 30, 0)");
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, h);
+  });
+  const floorShadowMat = new THREE.MeshBasicMaterial({
+    map: floorShadowTex,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
+  const floorShadowGeo = new THREE.PlaneGeometry(1, 1);
+  const addFurnitureShadow = (x: number, z: number, sx: number, sz: number) => {
+    const m = new THREE.Mesh(floorShadowGeo, floorShadowMat);
+    m.rotation.x = -PI / 2;
+    m.position.set(x, 0.011, z);
+    m.scale.set(sx, sz, 1);
+    m.castShadow = false;
+    m.receiveShadow = false;
+    m.userData.noAO = true;
+    I.add(m);
+  };
+  addFurnitureShadow(-2.7, -2.2, 1.85, 1.85);
+  addFurnitureShadow(-3.9, -4.7, 1.55, 1.55);
+  addFurnitureShadow(-1.3, -4.6, 1.45, 1.3);
+  addFurnitureShadow(-4.3, -0.75, 2.0, 1.25);
+  addFurnitureShadow(2.6, -8.3, 3.2, 1.25);
+  addFurnitureShadow(-1.65, -7.35, 1.25, 0.8);
+  addFurnitureShadow(-2.75, -7.35, 1.25, 0.8);
+  addFurnitureShadow(-3.9, -13.6, 2.5, 1.3);
+  addFurnitureShadow(-1.3, -13.6, 2.5, 1.3);
+  addFurnitureShadow(1.9, -13.6, 2.5, 1.3);
+  addFurnitureShadow(4.25, -13.6, 2.5, 1.3);
+  addFurnitureShadow(1.3, -6.9, 0.75, 1.8);
+  addFurnitureShadow(0, -5.33, 0.95, 0.95);
+  addFurnitureShadow(0, -10.67, 0.95, 0.95);
+
+  // All ceiling-mounted fixtures grouped together so cutaway Top View hides them cleanly (zero floating bars!)
+  const ceilingFixtures = group(0, 0, 0, 0, I);
   const hs = (text: string, sub: string, x: number, z: number, ry = 0) =>
-    props.hangingSign({ parent: I, text, sub, x, y: CY, z, ry, drop: CY - 2.55 - 0.42, metal: T.signMetal });
+    props.hangingSign({ parent: ceilingFixtures, text, sub, x, y: CY, z, ry, drop: CY - 2.55 - 0.42, metal: T.signMetal });
   hs("KIT STOCK", "Brick kit boxes", -4.5, -9.4, PI / 2);
   hs("ASSEMBLY", "Build station", -2.6, -12.4);
   hs("WRAPPING", "Wrap & ribbon", 2.75, -12.4);
@@ -857,42 +979,67 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     [-3.9, -4.7],
     [-2.7, -2.4],
     [-1.3, -4.6],
-  ].forEach(([x, z]) => props.pendant({ parent: I, x, y: CY, z, drop: 1.25, shade: T.pend[0], color: T.pend[1] }));
+  ].forEach(([x, z]) => props.pendant({ parent: ceilingFixtures, x, y: CY, z, drop: 1.15, shade: T.pend[0], color: T.pend[1] }));
   [
     [3.3, -3.0],
     [4.5, -4.4],
-  ].forEach(([x, z]) => props.pendant({ parent: I, x, y: CY, z, drop: 1.35, shade: T.pend2[0], color: T.pend2[1] }));
-  [1.7, 2.6, 3.5].forEach((x) => props.pendant({ parent: I, x, y: CY, z: -8.3, drop: 1.55, shade: T.pend3[0], color: T.pend3[1] }));
+  ].forEach(([x, z]) => props.pendant({ parent: ceilingFixtures, x, y: CY, z, drop: 1.2, shade: T.pend2[0], color: T.pend2[1] }));
+  [1.7, 2.6, 3.5].forEach((x) => props.pendant({ parent: ceilingFixtures, x, y: CY, z: -8.3, drop: 1.35, shade: T.pend3[0], color: T.pend3[1] }));
   [-3.9, -1.3, 1.9, 4.25].forEach((x) =>
-    props.pendant({ parent: I, x, y: CY, z: -13.5, drop: 1.3, shade: T.pend3[0], color: T.pend3[1] }),
+    props.pendant({ parent: ceilingFixtures, x, y: CY, z: -13.5, drop: 1.25, shade: T.pend3[0], color: T.pend3[1] }),
   );
-  props.trackLight({ parent: I, x: -4.2, y: CY, z: -9.4, ry: -PI / 2, len: 6, heads: 6, color: T.track });
-  props.trackLight({ parent: I, x: 4.4, y: CY, z: -9.05, ry: PI / 2, len: 3.2, heads: 4, color: T.track });
-  props.trackLight({ parent: I, x: -3, y: CY, z: -1.6, len: 4, heads: 5, aim: -0.5, color: T.track });
+  props.trackLight({ parent: ceilingFixtures, x: -4.2, y: CY, z: -9.4, ry: -PI / 2, len: 6, heads: 6, color: T.track });
+  props.trackLight({ parent: ceilingFixtures, x: 4.4, y: CY, z: -9.05, ry: PI / 2, len: 3.2, heads: 4, color: T.track });
+  props.trackLight({ parent: ceilingFixtures, x: -3, y: CY, z: -1.6, len: 4, heads: 5, aim: -0.5, color: T.track });
 
-  // Interior B luxe signature touches: warm cove lighting, plum marble floor inlay, downlights, glass display cabinets, cluster globes
+  // Interior B luxe signature touches: seamless cove lighting, non-overlapping plum floor inlay, downlights, curated glass cabinets
   const coveMat = new THREE.MeshStandardMaterial({
     color: "#fff4e2",
     emissive: "#ffe9c8",
-    emissiveIntensity: 1.5,
+    emissiveIntensity: isInitialNight ? 1.35 : 1.15,
   });
-  box(11.6, 0.05, 0.14, coveMat, 0, CY - 0.03, -0.4, I);
-  box(11.6, 0.05, 0.14, coveMat, 0, CY - 0.03, -15.8, I);
-  box(0.14, 0.05, 15.2, coveMat, -5.9, CY - 0.03, -8, I);
-  box(0.14, 0.05, 15.2, coveMat, 5.9, CY - 0.03, -8, I);
+  box(11.94, 0.05, 0.14, coveMat, 0, CY - 0.03, -0.4, ceilingFixtures);
+  box(11.94, 0.05, 0.14, coveMat, 0, CY - 0.03, -15.8, ceilingFixtures);
+  box(0.14, 0.05, 15.26, coveMat, -5.9, CY - 0.03, -8.1, ceilingFixtures);
+  box(0.14, 0.05, 15.26, coveMat, 5.9, CY - 0.03, -8.1, ceilingFixtures);
+  // Plum floor inlay sits cleanly at top y = 0.013 (above 0.010 marble, strictly BELOW 0.019 rug top) with exact corner joins
   const inlay = mat(PLUM, { roughness: 0.35 });
-  box(11.2, 0.012, 0.12, inlay, 0, 0.017, -0.7, I);
-  box(11.2, 0.012, 0.12, inlay, 0, 0.017, -15.4, I);
-  box(0.12, 0.012, 14.7, inlay, -5.6, 0.017, -8.05, I);
-  box(0.12, 0.012, 14.7, inlay, 5.6, 0.017, -8.05, I);
-  for (let x = -4.5; x <= 4.5; x += 3) for (let z = -2; z >= -14.5; z -= 3.1) props.downlight({ parent: I, x, y: CY, z });
-  props.glassCabinet({ parent: I, x: -1.2, z: -7.3 });
-  props.glassCabinet({ parent: I, x: -2.4, z: -7.3 });
+  box(11.32, 0.003, 0.12, inlay, 0, 0.0115, -0.7, I);
+  box(11.32, 0.003, 0.12, inlay, 0, 0.0115, -15.4, I);
+  box(0.12, 0.003, 14.58, inlay, -5.6, 0.0115, -8.05, I);
+  box(0.12, 0.003, 14.58, inlay, 5.6, 0.0115, -8.05, I);
+  for (let x = -4.5; x <= 4.5; x += 3) for (let z = -2; z >= -14.5; z -= 3.1) props.downlight({ parent: ceilingFixtures, x, y: CY, z });
+
+  // Populate BOTH boutique glass display cabinets with curated bouquets, flower boxes, vases & gift boxes
+  const cab1 = props.glassCabinet({ parent: I, x: -1.65, z: -7.35 });
+  const cab2 = props.glassCabinet({ parent: I, x: -2.75, z: -7.35 });
+  const fillCabinet = (cab: THREE_NS.Group, seed: number) => {
+    const lv = (cab.userData.anchors.levels as number[]) ?? [0.5, 0.84, 1.18, 1.52];
+    const variants = ["rose", "pink", "wild", "flower"];
+    lv.forEach((y, idx) => {
+      if (idx === 0) {
+        props.giftBoxes({ parent: cab, n: 2, x: -0.14, y, z: 0.02, s: 0.8 });
+        product.flowerBox({ parent: cab, variant: seed % 2 ? "petite" : "flower-box", s: 0.56, x: 0.2, y, z: 0 });
+      } else if (idx === 1) {
+        product.bouquet({ parent: cab, variant: variants[(seed + idx) % 4], stand: true, s: 0.56, x: -0.18, y, z: 0 });
+        product.bouquet({ parent: cab, variant: variants[(seed + idx + 1) % 4], stand: true, s: 0.56, x: 0.18, y, z: 0 });
+      } else if (idx === 2) {
+        product.flowerBox({ parent: cab, variant: "wild-flower-box", s: 0.56, x: -0.18, y, z: 0 });
+        props.vases({ parent: cab, n: 2, x: 0.18, y, z: 0, s: 0.72, start: seed });
+      } else {
+        product.bouquet({ parent: cab, variant: variants[(seed + 2) % 4], stand: true, s: 0.56, x: 0, y, z: 0 });
+      }
+    });
+  };
+  fillCabinet(cab1, 0);
+  fillCabinet(cab2, 1);
+
+  // Shortened cluster globe drops so pendants clear every shopper's head comfortably (>= 2.39m bottom)
   [
-    [-2.3, -2.5, 1.7],
-    [-3.1, -2.0, 2.0],
-    [-2.9, -2.9, 1.4],
-  ].forEach(([x, z, d]) => props.pendant({ parent: I, x, y: CY, z, drop: d, shade: "globe", color: "#c9a24b" }));
+    [-2.3, -2.5, 1.15],
+    [-3.1, -2.0, 1.35],
+    [-2.9, -2.9, 1.05],
+  ].forEach(([x, z, d]) => props.pendant({ parent: ceilingFixtures, x, y: CY, z, drop: d, shade: "globe", color: "#c9a24b" }));
 
   // ------------------------------------------------------------------ CAST (Shah, Aisyah, ambient shoppers, dynamic pickup guest)
   const shah = people.SHAH({
@@ -972,7 +1119,7 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
 
     const umbParent = (g.userData.joints?.wristL as THREE_NS.Object3D | undefined) ?? g.userData.joints.spine;
     const umbrella = buildBoutiqueUmbrella(umbrellaColors[id % umbrellaColors.length]);
-    umbrella.position.set(0.01, -0.05, 0.02);
+    umbrella.position.set(0.01, -0.04, 0.02);
     umbParent.add(umbrella);
 
     const emoteMat = new THREE.SpriteMaterial({
@@ -1009,8 +1156,18 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
   });
 
   // Dynamic pickup customer (enters through front glass door during pickup_handover scenes!)
-  const pickupCustomer = people.customer(0, { x: 0, z: 4.6, ry: PI, pose: "stand" }) as THREE_NS.Group;
-  const pickupBag = product.paperBag({ parent: pickupCustomer.userData.joints.spine, x: 0.22, y: -0.1, z: 0.2, size: "M" }) as THREE_NS.Group;
+  const pickupCustomer = people.customer(0, { x: 0.78, z: 4.4, ry: PI, pose: "stand" }) as THREE_NS.Group;
+  const pickupBagParent =
+    (pickupCustomer.userData.joints?.wristR as THREE_NS.Object3D | undefined) ?? pickupCustomer.userData.joints.spine;
+  const pickupBag = product.paperBag({
+    parent: pickupBagParent,
+    x: -0.02,
+    y: -0.08,
+    z: 0.01,
+    ry: PI / 2,
+    size: "S",
+    stand: false,
+  }) as THREE_NS.Group;
   pickupBag.visible = false;
   pickupCustomer.visible = false;
 
@@ -1061,14 +1218,14 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
   // Floating 3D event notification toast container (overlay layer)
   const toastGroup = group(0, 0, 0, 0, scene!);
 
-  // Interior lighting
+  // Interior lighting (balanced warm boutique ambience without night highlight blowout)
   fx.interiorFill({ x: 0, z: -8, w: 12.2, d: 16, h: CY, intensity: T.fill, color: T.fillColor });
   fx.indoors([I, P.floor, P.ceiling, ...cols], 0.5);
-  fx.lamp({ x: -2.7, y: 2.4, z: -3.6, intensity: 9 });
-  fx.lamp({ x: 3.9, y: 2.3, z: -3.7, intensity: 7 });
-  fx.lamp({ x: 2.6, y: 2.1, z: -8.1, intensity: 7 });
-  fx.lamp({ x: -2.6, y: 2.4, z: -13.2, intensity: 10 });
-  fx.lamp({ x: 2.75, y: 2.4, z: -13.2, intensity: 10 });
+  fx.lamp({ x: -2.7, y: 2.4, z: -3.6, intensity: 7.2 });
+  fx.lamp({ x: 3.9, y: 2.3, z: -3.7, intensity: 5.8 });
+  fx.lamp({ x: 2.6, y: 2.1, z: -8.1, intensity: 5.8 });
+  fx.lamp({ x: -2.6, y: 2.4, z: -13.2, intensity: 7.6 });
+  fx.lamp({ x: 2.75, y: 2.4, z: -13.2, intensity: 7.6 });
 
   fx.finalize();
 
@@ -1093,15 +1250,20 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
   // Prefer eye-level middle shelves first (level 1, then level 2, then level 0)
   readySlots.sort((a, b) => Math.abs(a.y - 1.05) - Math.abs(b.y - 1.05));
 
-  // Track active floating toast animation
+  // Track active floating toast animation & lifecycle state
   let activeToast: { sprite: THREE_NS.Sprite; startY: number; age: number; maxAge: number } | null = null;
   let hoverTarget: ShopStationId | null = null;
   let lastReadyKey = "";
+  let cutawayActive = false;
+  let disposed = false;
+  const customPosterTextures = new WeakMap<THREE_NS.MeshStandardMaterial, THREE_NS.Texture>();
   const heldState = { shah: "", aisyah: "" };
 
   function setCutaway(enabled: boolean) {
+    cutawayActive = enabled;
     upperStorey.visible = !enabled;
     exteriorSigns.visible = !enabled;
+    ceilingFixtures.visible = !enabled;
     if (P.ceiling) P.ceiling.visible = !enabled;
   }
 
@@ -1112,17 +1274,42 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     if (frontDoorLeaves[1]) frontDoorLeaves[1].rotation.y = -clamped * (PI / 2);
   }
 
+  function setSideDoorOpen(open: number) {
+    const clamped = Math.max(0, Math.min(1, open));
+    // Side RIDER glass door: hinge=left, swing=out -> rotates -open * PI/2
+    if (sideDoorLeaf) sideDoorLeaf.rotation.y = -clamped * (PI / 2);
+  }
+
   function setAtmosphere(preset: ShopAtmospherePreset) {
     fx.atmosphere(preset, { focus: [0.5, 0, -6], radius: 28 });
     const isNight = preset === "dusk" || preset === "night";
-    coveMat.emissiveIntensity = isNight ? 2.4 : preset === "golden" ? 1.8 : 1.45;
+    coveMat.emissiveIntensity = isNight ? 1.35 : preset === "golden" ? 1.25 : 1.15;
     if (frontSignMat) frontSignMat.emissiveIntensity = isNight ? 0.95 : preset === "golden" ? 0.35 : 0.14;
     if (sideSignMat) sideSignMat.emissiveIntensity = isNight ? 0.9 : preset === "golden" ? 0.35 : 0.14;
-    neonMat.emissiveIntensity = isNight ? 2.0 : preset === "golden" ? 1.35 : 0.95;
-    upperWindowGlowMat.opacity = isNight ? 0.46 : preset === "golden" ? 0.16 : 0;
+    neonMat.emissiveIntensity = isNight ? 1.6 : preset === "golden" ? 1.25 : 0.95;
+    upperWindowGlowMat.color.set(isNight ? "#ffdfaa" : preset === "golden" ? "#f2cfa6" : "#4b5a68");
+    upperWindowGlowMat.emissiveIntensity = isNight ? 0.95 : preset === "golden" ? 0.35 : 0.0;
+    upperWindowGlowMat.opacity = isNight ? 0.78 : preset === "golden" ? 0.52 : 0.42;
+    town.setTownNight(isNight);
     for (const lamp of streetLamps) {
       (lamp.userData.lamp as { setNight?: (on: boolean) => void } | undefined)?.setNight?.(isNight);
     }
+  }
+
+  function syncClock(hour: number, minute: number) {
+    props.updateWallClock(wallClock, hour, minute);
+  }
+
+  function updateTagVisibility(cam: THREE_NS.Camera) {
+    const p = cam.position;
+    // Show Shah & Aisyah interior tags whenever viewing from inside the shop or in top-down cutaway plan view;
+    // hide them when outside the building walls so they never X-ray bleed onto exterior signage.
+    const camInside = p.x >= -6.4 && p.x <= 6.4 && p.z >= -16.4 && p.z <= 1.2 && p.y <= 4.1;
+    people.updateTagVisibility(cam, cutawayActive || camInside);
+  }
+
+  function markDisposed() {
+    disposed = true;
   }
 
   function syncOrders(orders: ShopOrderCard[], clockLabel: string) {
@@ -1202,6 +1389,7 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
       const img = new Image();
       img.crossOrigin = "anonymous";
       img.onload = () => {
+        if (disposed) return;
         const tex = canvasTex(512, 728, (g: CanvasRenderingContext2D, w: number, h: number) => {
           g.fillStyle = "#fbf8f3";
           g.fillRect(0, 0, w, h);
@@ -1221,6 +1409,9 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
           g.drawImage(img, mx + (iw - dw) / 2, my + (ih - dh) / 2, dw, dh);
           g.restore();
         });
+        const prevCustom = customPosterTextures.get(matRef);
+        if (prevCustom && prevCustom !== tex) prevCustom.dispose();
+        customPosterTextures.set(matRef, tex);
         matRef.map = tex;
         matRef.needsUpdate = true;
       };
@@ -1358,6 +1549,7 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     pickupCustomer,
     pickupBag,
     riderScooter,
+    riderMounted,
     riderPerson,
     pooledCustomers,
     loungeSeats,
@@ -1368,11 +1560,13 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     roadVehicles,
     orderBoard,
     orderScreen,
+    wallClock,
     aFrame,
     readyWall,
     readyItemsGroup,
     upperStorey,
     exteriorSigns,
+    ceilingFixtures,
     ceiling: P.ceiling ?? null,
     hitMeshes,
     entityHitMeshes,
@@ -1385,12 +1579,16 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     setCutaway,
     setAtmosphere,
     setDoorOpen,
+    setSideDoorOpen,
     syncOrders,
+    syncClock,
     syncOpenStatus,
     syncPosters,
     setHoverStation,
     showFloatingToast,
     updateVisualEffects,
+    updateTagVisibility,
     setHeldItem,
+    markDisposed,
   };
 }

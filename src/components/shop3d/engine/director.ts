@@ -10,6 +10,7 @@ const PI = Math.PI;
 
 type NodeId =
   | "assembly_back"
+  | "back_wall_l"
   | "board_spot"
   | "wrapping_back"
   | "back_aisle_l"
@@ -21,6 +22,7 @@ type NodeId =
   | "rider_inside"
   | "lounge_pass"
   | "counter_front"
+  | "counter_approach"
   | "center_hall"
   | "display_spot"
   | "entrance_in"
@@ -29,8 +31,9 @@ type NodeId =
 type Waypoint = { x: number; z: number; face?: number };
 
 const NODES: Record<NodeId, Waypoint> = {
-  assembly_back: { x: -1.35, z: -14.42, face: 0 },
-  board_spot: { x: 0.35, z: -14.7, face: PI },
+  assembly_back: { x: -1.55, z: -14.42, face: 0 },
+  back_wall_l: { x: -1.55, z: -15.15 },
+  board_spot: { x: 0.25, z: -15.15, face: PI },
   wrapping_back: { x: 1.95, z: -14.42, face: 0 },
   back_aisle_l: { x: -3.2, z: -11.75 },
   back_aisle_mid: { x: 0.35, z: -11.75 },
@@ -41,14 +44,16 @@ const NODES: Record<NodeId, Waypoint> = {
   rider_inside: { x: 5.32, z: -11.8, face: PI / 2 },
   lounge_pass: { x: 4.45, z: -6.9 },
   counter_front: { x: 2.35, z: -7.15, face: PI },
-  center_hall: { x: 0.9, z: -6.1 },
+  counter_approach: { x: 2.35, z: -5.65 },
+  center_hall: { x: 0.85, z: -5.55 },
   display_spot: { x: -0.75, z: -3.3, face: -PI / 2 },
-  entrance_in: { x: 0.45, z: -1.5 },
-  entrance_out: { x: 0.35, z: 4.4 },
+  entrance_in: { x: 0.65, z: -1.5 },
+  entrance_out: { x: 0.78, z: 4.4 },
 };
 
 const EDGES: [NodeId, NodeId][] = [
-  ["assembly_back", "board_spot"],
+  ["assembly_back", "back_wall_l"],
+  ["back_wall_l", "board_spot"],
   ["board_spot", "wrapping_back"],
   ["board_spot", "back_aisle_mid"],
   ["back_aisle_mid", "back_aisle_l"],
@@ -59,7 +64,8 @@ const EDGES: [NodeId, NodeId][] = [
   ["ready_spot", "counter_back"],
   ["ready_spot", "lounge_pass"],
   ["lounge_pass", "counter_front"],
-  ["counter_front", "center_hall"],
+  ["counter_front", "counter_approach"],
+  ["counter_approach", "center_hall"],
   ["center_hall", "display_spot"],
   ["display_spot", "entrance_in"],
   ["center_hall", "entrance_in"],
@@ -127,7 +133,7 @@ type ActorState = {
   path: Waypoint[];
   targetFace: number | null;
   mode: ActorAnimMode;
-  carrying: "none" | "box" | "bouquet";
+  carrying: "none" | "box" | "bouquet" | "bag";
   phaseOffset: number;
   baseSpeed: number;
   statusSub: string | null;
@@ -164,6 +170,16 @@ export type ResolvedFollowTarget = {
   height: number;
 };
 
+type ScooterRig = {
+  body: THREE_NS.Group;
+  steerPivot: THREE_NS.Group | null;
+  frontWheel: THREE_NS.Group;
+  rearWheel: THREE_NS.Group;
+  wheelRadius: number;
+  setKickstand: (down: boolean) => void;
+  setLights: (on: boolean) => void;
+};
+
 export class ShopDirector {
   private world: BuiltShopWorld;
   private shah: ActorState;
@@ -174,7 +190,8 @@ export class ShopDirector {
   private crowd: CustomerCrowdController;
 
   private scooterState: "hidden" | "arriving" | "parked" | "leaving" = "hidden";
-  private scooterZ = -30;
+  private scooterX = 10.3;
+  private scooterZ = -32;
 
   private eventQueue: ShopTimelineEvent[] = [];
   private activeEvent: ShopTimelineEvent | null = null;
@@ -190,6 +207,7 @@ export class ShopDirector {
   private hasOverdue = false;
   private shopClosed = false;
   private doorOpen = 0;
+  private sideDoorOpen = 0;
   private ambientTimer = 4.5;
   private ambientCursor = 0;
   private aisyahWaveTimer = 0;
@@ -272,6 +290,10 @@ export class ShopDirector {
         },
       },
     );
+  }
+
+  private getScooterRig(): ScooterRig | undefined {
+    return this.world.riderScooter.userData?.scooter as ScooterRig | undefined;
   }
 
   setHasOverdue(overdue: boolean) {
@@ -399,9 +421,11 @@ export class ShopDirector {
     this.world.setHeldItem("aisyah", "none");
     this.shah.carrying = "none";
     this.aisyah.carrying = "none";
+    this.guest.carrying = "none";
     this.world.pickupCustomer.visible = false;
     this.world.pickupBag.visible = false;
     this.world.riderPerson.visible = false;
+    this.world.riderMounted.visible = false;
     this.world.riderScooter.visible = false;
     this.scooterState = "hidden";
     this.crowd.setPickupCounterBusy(false);
@@ -548,7 +572,8 @@ export class ShopDirector {
               // Customer walks in through front glass doors; Aisyah fetches order from READY shelf
               this.world.pickupCustomer.visible = true;
               this.world.pickupBag.visible = false;
-              this.world.pickupCustomer.position.set(0.35, 0, 4.4);
+              this.guest.carrying = "none";
+              this.world.pickupCustomer.position.set(0.78, 0.02, 4.4);
               this.world.pickupCustomer.rotation.y = PI;
               this.sendActorTo(this.guest, "counter_front", "idle", null);
 
@@ -573,6 +598,7 @@ export class ShopDirector {
               this.aisyah.carrying = "none";
               this.aisyah.mode = "wave";
               this.world.pickupBag.visible = true;
+              this.guest.carrying = "bag";
               this.world.showFloatingToast(`Handed Over · ${ev.orderNo}`, [2.6, 2.4, -8.3], "#2e8b57");
             },
           },
@@ -587,6 +613,7 @@ export class ShopDirector {
             onStart: () => {
               this.world.pickupCustomer.visible = false;
               this.world.pickupBag.visible = false;
+              this.guest.carrying = "none";
               this.crowd.setPickupCounterBusy(false);
             },
           },
@@ -597,13 +624,21 @@ export class ShopDirector {
           {
             duration: dur(3.4),
             onStart: () => {
-              // Delivery scooter pulls into the yellow RIDER bay on the side street!
-              this.scooterZ = -29;
+              // Delivery scooter with mounted rider cruises down the side road lane (x = 10.3) and pulls up curbside!
+              const rig = this.getScooterRig();
+              this.scooterX = 10.3;
+              this.scooterZ = -32;
               this.scooterState = "arriving";
               this.world.riderScooter.visible = true;
-              this.world.riderScooter.position.set(8.0, 0.08, this.scooterZ);
+              this.world.riderScooter.position.set(this.scooterX, 0.02, this.scooterZ);
               this.world.riderScooter.rotation.y = 0;
+              this.world.riderMounted.visible = true;
               this.world.riderPerson.visible = false;
+              if (rig) {
+                rig.body.rotation.z = 0;
+                rig.setKickstand(false);
+                rig.setLights(true);
+              }
 
               this.world.setHeldItem("shah", "none");
               this.shah.carrying = "none";
@@ -614,11 +649,23 @@ export class ShopDirector {
           {
             duration: dur(2.8),
             onStart: () => {
+              const rig = this.getScooterRig();
               this.scooterState = "parked";
-              this.world.riderScooter.position.set(8.0, 0.08, -13.6);
+              this.scooterX = 9.45;
+              this.scooterZ = -13.6;
+              this.world.riderScooter.position.set(this.scooterX, 0.02, this.scooterZ);
+              this.world.riderScooter.rotation.y = 0.08;
+              this.world.riderMounted.visible = false;
+              if (rig) {
+                rig.body.rotation.z = -0.12;
+                if (rig.steerPivot) rig.steerPivot.rotation.y = 0.22;
+                rig.setKickstand(true);
+                rig.setLights(false);
+              }
               this.world.riderPerson.visible = true;
-              this.world.riderPerson.position.set(7.05, 0.08, -11.8);
-              this.world.riderPerson.rotation.y = -PI / 2;
+              this.world.riderPerson.position.set(8.15, 0.08, -13.1);
+              this.rider.path = [{ x: 7.15, z: -11.8, face: -PI / 2 }];
+              this.rider.targetFace = -PI / 2;
               this.rider.mode = "idle";
 
               this.world.setHeldItem("shah", "bag", v);
@@ -639,7 +686,15 @@ export class ShopDirector {
           {
             duration: dur(3.0),
             onStart: () => {
+              const rig = this.getScooterRig();
               this.world.riderPerson.visible = false;
+              this.world.riderMounted.visible = true;
+              if (rig) {
+                rig.body.rotation.z = 0;
+                if (rig.steerPivot) rig.steerPivot.rotation.y = 0;
+                rig.setKickstand(false);
+                rig.setLights(true);
+              }
               this.scooterState = "leaving";
             },
           },
@@ -648,6 +703,7 @@ export class ShopDirector {
             onStart: () => {
               this.scooterState = "hidden";
               this.world.riderScooter.visible = false;
+              this.world.riderMounted.visible = false;
             },
           },
         ];
@@ -801,13 +857,37 @@ export class ShopDirector {
       }
     }
 
-    // Animate delivery scooter smoothly along the side street
+    // Animate delivery scooter along the side street road lane (x = 10.3 -> curbside x = 9.45) with real wheel spin!
+    const scooterRig = this.getScooterRig();
     if (this.scooterState === "arriving") {
+      const prevZ = this.scooterZ;
+      const prevX = this.scooterX;
       this.scooterZ = Math.min(-13.6, this.scooterZ + dt * 5.8);
-      this.world.riderScooter.position.set(8.0, 0.08, this.scooterZ);
+      // Smoothly pull curbside beside the yellow RIDER bay in the last 6m
+      const pullProgress = Math.max(0, Math.min(1, (this.scooterZ + 19.6) / 6.0));
+      const targetX = 10.3 - pullProgress * 0.85;
+      this.scooterX += (targetX - this.scooterX) * Math.min(1, dt * 6);
+      const stepDist = Math.hypot(this.scooterX - prevX, this.scooterZ - prevZ);
+      this.world.riderScooter.position.set(this.scooterX, 0.02, this.scooterZ);
+      this.world.riderScooter.rotation.y = stepDist > 0.001 ? Math.atan2(this.scooterX - prevX, this.scooterZ - prevZ) : 0;
+      if (scooterRig) {
+        const spin = stepDist / Math.max(scooterRig.wheelRadius, 0.15);
+        scooterRig.frontWheel.rotation.x += spin;
+        scooterRig.rearWheel.rotation.x += spin;
+      }
     } else if (this.scooterState === "leaving") {
+      const prevZ = this.scooterZ;
+      const prevX = this.scooterX;
       this.scooterZ += dt * 7.2;
-      this.world.riderScooter.position.set(8.0, 0.08, this.scooterZ);
+      this.scooterX += (10.3 - this.scooterX) * Math.min(1, dt * 3.5);
+      const stepDist = Math.hypot(this.scooterX - prevX, this.scooterZ - prevZ);
+      this.world.riderScooter.position.set(this.scooterX, 0.02, this.scooterZ);
+      this.world.riderScooter.rotation.y = stepDist > 0.001 ? Math.atan2(this.scooterX - prevX, this.scooterZ - prevZ) : 0;
+      if (scooterRig) {
+        const spin = stepDist / Math.max(scooterRig.wheelRadius, 0.15);
+        scooterRig.frontWheel.rotation.x += spin;
+        scooterRig.rearWheel.rotation.x += spin;
+      }
     }
 
     // Return Aisyah gently to counter pose after waving goodbye to an ambient customer
@@ -842,6 +922,15 @@ export class ShopDirector {
     const targetDoor = closestDoor < doorThreshold ? 1 : 0;
     this.doorOpen += (targetDoor - this.doorOpen) * Math.min(1, dt * 5.8);
     this.world.setDoorOpen(this.doorOpen);
+
+    // Automatic side RIDER glass door at (6.3, -11.8): opens smoothly during rider handover
+    const shahSideDist = Math.hypot(this.shah.group.position.x - 6.3, this.shah.group.position.z + 11.8);
+    const riderSideDist = this.world.riderPerson.visible
+      ? Math.hypot(this.world.riderPerson.position.x - 6.3, this.world.riderPerson.position.z + 11.8)
+      : Infinity;
+    const targetSideDoor = Math.min(shahSideDist, riderSideDist) < 1.85 ? 1 : 0;
+    this.sideDoorOpen += (targetSideDoor - this.sideDoorOpen) * Math.min(1, dt * 5.5);
+    this.world.setSideDoorOpen(this.sideDoorOpen);
 
     // Update sparkles & floating toasts
     this.world.updateVisualEffects(this.elapsed, dt, this.sparklePos);

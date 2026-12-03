@@ -620,16 +620,16 @@ export function photoHair(sh, name) {
   const strandTex = hairStrandTex();
   const underMat = new THREE.MeshPhysicalMaterial({
     map: strandTex,
-    color: new THREE.Color('#c8c0bc'),
-    emissive: new THREE.Color('#352a25'),
+    color: new THREE.Color('#8e847e'),
+    emissive: new THREE.Color('#221b18'),
     emissiveMap: strandTex,
-    emissiveIntensity: 0.35,
-    roughness: 0.46,
-    sheen: 0.42,
-    sheenRoughness: 0.46,
-    sheenColor: new THREE.Color('#5a463c'),
+    emissiveIntensity: 0.24,
+    roughness: 0.56,
+    sheen: 0.22,
+    sheenRoughness: 0.58,
+    sheenColor: new THREE.Color('#44352d'),
     bumpMap: strandTex,
-    bumpScale: 0.08,
+    bumpScale: 0.05,
     side: THREE.DoubleSide,
   });
   const under = new THREE.Mesh(
@@ -660,14 +660,15 @@ export function photoHair(sh, name) {
       ],
       Math.abs(az),
     );
-  // Smoothly tuck the outer side edge (|az| > 0.88) slightly INSIDE the 3D scalp shell so front photo bangs
-  // flow organically into the side/back hair volume with ZERO vertical wall seam from 3/4 views!
+  // Smoothly tuck both outer side edges and the top crown edge into the 3D scalp shell so front photo bangs
+  // flow organically into the side/back/crown hair volume with ZERO horizontal or vertical seam!
   const liftCore = (yRel, az) => {
     const a = Math.abs(az);
     const front = Math.exp(-Math.pow(a / 0.88, 2));
     const sideTuck = sstep(0.84, 1.16, a);
+    const crownTuck = sstep(0.76, 0.98, yRel);
     const uLift = underLift(yRel, az);
-    const frontLift = uLift + 0.0058 + 0.0032 * front * (yRel < 0.75 ? 1 : 0.82);
+    const frontLift = uLift + (0.0046 + 0.0028 * front) * (1 - 0.78 * crownTuck);
     return frontLift * (1 - sideTuck) + (uLift - 0.0018) * sideTuck;
   };
   const liftFringe = (yRel, az) => liftCore(yRel, az) + 0.00045 * (1 - sstep(0.84, 1.12, Math.abs(az)));
@@ -681,12 +682,12 @@ export function photoHair(sh, name) {
       color: new THREE.Color('#c0c0c0'),
       emissive: new THREE.Color('#ffffff'),
       emissiveMap: tex,
-      emissiveIntensity: 0.22,
+      emissiveIntensity: 0.20,
       alphaTest: 0.62,
-      roughness: 0.48,
-      sheen: 0.38,
-      sheenRoughness: 0.48,
-      sheenColor: new THREE.Color('#5a463c'),
+      roughness: 0.54,
+      sheen: 0.24,
+      sheenRoughness: 0.56,
+      sheenColor: new THREE.Color('#4a3930'),
       side: THREE.DoubleSide,
     }),
   );
