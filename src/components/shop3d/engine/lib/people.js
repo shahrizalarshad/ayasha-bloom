@@ -772,6 +772,49 @@ export function animatePerson(personGroup, mode, t, dt = 0.016, opts = {}) {
     spineX = 0.03; headX = 0.08;
     shRX = -0.62; shRZ = 0.12; elRX = -0.84;
     shLX = -0.62; shLZ = -0.12; elLX = -0.84;
+  } else if (mode === 'water') {
+    // Gently leaning forward & pouring brass watering can onto indoor plants
+    const pour = Math.sin(t * 2.2 + (opts.phaseOffset || 0));
+    spineX = 0.11 + breath * 0.015;
+    spineY = Math.sin(t * 0.9 + (opts.phaseOffset || 0)) * 0.06;
+    headX = 0.24;
+    headY = Math.sin(t * 0.8 + (opts.phaseOffset || 0)) * 0.1;
+    shRX = -0.78 + pour * 0.12; shRY = 0.14; shRZ = 0.12; elRX = -0.62 + pour * 0.16;
+    shLX = 0.08; shLZ = 0.14; elLX = -0.34;
+  } else if (mode === 'tidy') {
+    // Softly fluffing bouquet petals or aligning kit boxes on display shelves
+    const s1 = Math.sin(t * 2.8 + (opts.phaseOffset || 0));
+    const s2 = Math.cos(t * 2.1 + (opts.phaseOffset || 0));
+    spineX = 0.06 + breath * 0.012;
+    spineY = s2 * 0.08;
+    headX = 0.14; headY = s1 * 0.14;
+    shRX = -0.68 + s1 * 0.14; shRY = 0.12; shRZ = 0.14; elRX = -0.88 + s2 * 0.16;
+    shLX = -0.58 - s2 * 0.12; shLY = -0.10; shLZ = -0.14; elLX = -0.82 - s1 * 0.14;
+  } else if (mode === 'tea' || mode === 'tea_sit') {
+    // Cozy boutique tea break: relaxed chat + periodic warm sip from ceramic mug
+    const phaseT = t * 0.85 + (opts.phaseOffset || 0);
+    const sip = Math.pow(Math.max(0, Math.sin(phaseT)), 4);
+    const chat = Math.sin(t * 1.45 + (opts.phaseOffset || 0));
+    if (mode === 'tea_sit') {
+      const pk = meta.k ?? 1;
+      const hipY = meta.hipY ?? 0.88 * pk;
+      const seatH = opts.seatH ?? 0.43;
+      bodyY = seatH + 0.088 * pk - hipY;
+      hipRX = -1.48; hipLX = -1.48;
+      kneeRX = 1.44; kneeLX = 1.44;
+      spineX = -0.03 + breath * 0.012;
+      shLX = -0.26; shLZ = -0.08; elLX = -0.78;
+    } else {
+      spineX = 0.02 + breath * 0.012;
+      spineZ = Math.sin(t * 0.7 + (opts.phaseOffset || 0)) * 0.02;
+      shLX = -0.14; shLZ = -0.06; elLX = -0.55;
+    }
+    headX = 0.04 - sip * 0.08;
+    headY = chat * 0.14 * (1 - sip * 0.7);
+    shRX = -0.56 - sip * 0.52;
+    shRY = 0.24 + sip * 0.22;
+    shRZ = 0.18 + sip * 0.1;
+    elRX = -1.12 - sip * 0.52;
   } else {
     // Cohesive living idle (gentle weight shift + natural head glances)
     spineZ = Math.sin(t * 0.9 + (opts.phaseOffset || 0)) * 0.022;
@@ -786,7 +829,7 @@ export function animatePerson(personGroup, mode, t, dt = 0.016, opts = {}) {
   }
 
   // Holding rain umbrella upright in left hand while walking/standing outdoors
-  if (opts.umbrella && mode !== 'sit' && mode !== 'sit_phone') {
+  if (opts.umbrella && mode !== 'sit' && mode !== 'sit_phone' && mode !== 'tea_sit') {
     shLX = -0.52;
     shLY = 0.04;
     shLZ = 0.08;
@@ -797,7 +840,7 @@ export function animatePerson(personGroup, mode, t, dt = 0.016, opts = {}) {
     personGroup.userData.phoneProp.visible = mode === 'photo' || mode === 'sit_phone';
   }
   if (personGroup.userData.contactShadow) {
-    personGroup.userData.contactShadow.visible = mode !== 'sit' && mode !== 'sit_phone';
+    personGroup.userData.contactShadow.visible = mode !== 'sit' && mode !== 'sit_phone' && mode !== 'tea_sit';
   }
 
   if (J.body) J.body.position.y = lerp(J.body.position.y, bodyY, k);

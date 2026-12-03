@@ -333,6 +333,7 @@ export class ShopEngine {
 
   private handleVisibility = () => {
     this.paused = document.hidden;
+    shopSound.setSuspended(this.paused);
     if (this.paused) {
       this.stopLoop();
     } else {
@@ -602,14 +603,20 @@ export class ShopEngine {
     const target = mode === "auto" ? malaysiaTimePreset().preset : mode;
     if (target !== this.lastAppliedAtmosphere) {
       this.lastAppliedAtmosphere = target;
+      const isNight = target === "night" || target === "dusk";
       this.world.setAtmosphere(target);
-      this.director?.setNightMode(target === "night" || target === "dusk");
+      this.director?.setNightMode(isNight);
+      shopSound.setNight(isNight);
     }
   }
 
-  setRaining(on: boolean) {
-    this.weather?.setRaining(on);
+  setRaining(on: boolean, opts?: { intensity?: number; thunder?: boolean }) {
+    this.weather?.setRaining(on, opts);
     this.director?.setRaining(on);
+  }
+
+  triggerCozyActivity(kind: "tea" | "water" | "tidy") {
+    this.director?.triggerCozyActivity(kind);
   }
 
   setCrowdMode(mode: CrowdDensityMode) {
@@ -857,6 +864,7 @@ export class ShopEngine {
     window.removeEventListener("keyup", this.handleWalkKeyUp);
     window.removeEventListener("blur", this.handleWindowBlur);
     this.controls?.dispose();
+    shopSound.dispose();
     this.world?.markDisposed();
     resetAllLibCaches();
     disposeCore();

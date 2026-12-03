@@ -386,6 +386,27 @@ export class CustomerCrowdController {
     }
   }
 
+  /** Lets Shah reserve a free lounge armchair/sofa seat during a cozy tea break so customers won't sit on him. */
+  reserveStaffSeat(preferredIds: string[] = ["armchair_2", "armchair_1", "sofa_2", "sofa_1"]): LoungeSeatAnchor | null {
+    for (const id of preferredIds) {
+      const seat = this.seats.find((s) => s.id === id && !this.reservedSlots.has(s.id));
+      if (seat) {
+        this.reservedSlots.add(seat.id);
+        return seat;
+      }
+    }
+    const fallback = this.seats.find((s) => !this.reservedSlots.has(s.id));
+    if (fallback) {
+      this.reservedSlots.add(fallback.id);
+      return fallback;
+    }
+    return null;
+  }
+
+  releaseStaffSeat(seatId: string | null) {
+    if (seatId) this.reservedSlots.delete(seatId);
+  }
+
   /** Populates an immediately lively shop on load (2 parked car owners + 1 parked moto owner + 1 walk-in + 1 passerby). */
   private seedInitialLivingScene() {
     // 1. Seated lounge customer who arrived in a parked car (Bay 7 — dead center in front of shop!)

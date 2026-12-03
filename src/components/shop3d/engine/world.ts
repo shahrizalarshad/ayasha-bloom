@@ -155,9 +155,21 @@ export type BuiltShopWorld = {
   syncPosters: (products: ShopProductPoster[]) => void;
   setHoverStation: (station: ShopStationId | null) => void;
   showFloatingToast: (text: string, worldPos: [number, number, number], accentHex?: string) => void;
-  updateVisualEffects: (time: number, dt: number, sparklePos: [number, number, number] | null) => void;
+  updateVisualEffects: (
+    time: number,
+    dt: number,
+    sparklePos: [number, number, number] | null,
+    cozyFx?: {
+      waterAt?: [number, number, number] | null;
+      teaSteamAt?: Array<[number, number, number]>;
+    },
+  ) => void;
   updateTagVisibility: (cam: THREE_NS.Camera) => void;
-  setHeldItem: (who: "shah" | "aisyah", item: "none" | "kit" | "bouquet" | "bag", variant?: ShopBouquetVariant) => void;
+  setHeldItem: (
+    who: "shah" | "aisyah",
+    item: "none" | "kit" | "bouquet" | "bag" | "watering_can" | "tea_mug",
+    variant?: ShopBouquetVariant,
+  ) => void;
   markDisposed: () => void;
 };
 
@@ -245,6 +257,84 @@ function buildBoutiqueUmbrella(color: string): THREE_NS.Group {
   u.scale.setScalar(0.1);
   u.visible = false;
   return u;
+}
+
+function markDisposable(mesh: THREE_NS.Mesh): THREE_NS.Mesh {
+  mesh.geometry.userData.disposable = true;
+  return mesh;
+}
+
+function buildWateringCan(): THREE_NS.Group {
+  const w = new THREE.Group();
+  // Oriented for wristR when arm is raised forward: +Y -> world UP, +Z -> spout forward
+  w.rotation.x = PI / 2;
+  w.position.set(0.01, -0.08, -0.02);
+
+  const bodyMat = mat("#3b6b54", { roughness: 0.38, metalness: 0.15 });
+  const brassMat = mat("#c9a24b", { roughness: 0.28, metalness: 0.78 });
+
+  const pot = markDisposable(new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.082, 0.16, 14), bodyMat));
+  pot.position.set(0, -0.06, 0.08);
+  pot.castShadow = true;
+  w.add(pot);
+
+  const rim = markDisposable(new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.008, 8, 16), brassMat));
+  rim.rotation.x = PI / 2;
+  rim.position.set(0, 0.02, 0.08);
+  w.add(rim);
+
+  // Curved brass handle right where the fingers grip
+  const handle = markDisposable(new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.008, 8, 14, PI * 1.15), brassMat));
+  handle.rotation.y = PI / 2;
+  handle.rotation.z = -0.35;
+  handle.position.set(0, -0.02, 0.015);
+  w.add(handle);
+
+  // Long angled pouring spout + golden rose sprinkler head
+  const spout = markDisposable(new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.015, 0.22, 10), brassMat));
+  spout.rotation.x = 0.88;
+  spout.position.set(0, -0.03, 0.21);
+  spout.castShadow = true;
+  w.add(spout);
+
+  const rose = markDisposable(new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.012, 0.026, 12), brassMat));
+  rose.rotation.x = 1.05;
+  rose.position.set(0, 0.04, 0.30);
+  w.add(rose);
+
+  return w;
+}
+
+function buildTeaMug(cupColor: string): THREE_NS.Group {
+  const m = new THREE.Group();
+  // Oriented upright in wristR when elbow is bent (~90deg): +Y -> UP, +Z -> forward
+  m.rotation.x = PI / 2;
+  m.position.set(0.012, -0.078, 0.028);
+
+  const ceramicMat = mat(cupColor, { roughness: 0.24, metalness: 0.04 });
+  const teaMat = mat("#7b4622", { roughness: 0.16, metalness: 0.08 });
+  const goldTrim = mat("#c9a24b", { roughness: 0.3, metalness: 0.72 });
+
+  const cup = markDisposable(new THREE.Mesh(new THREE.CylinderGeometry(0.041, 0.036, 0.095, 14), ceramicMat));
+  cup.castShadow = true;
+  m.add(cup);
+
+  const rim = markDisposable(new THREE.Mesh(new THREE.TorusGeometry(0.041, 0.003, 6, 14), goldTrim));
+  rim.rotation.x = PI / 2;
+  rim.position.y = 0.047;
+  m.add(rim);
+
+  const tea = markDisposable(new THREE.Mesh(new THREE.CircleGeometry(0.036, 12), teaMat));
+  tea.rotation.x = -PI / 2;
+  tea.position.y = 0.038;
+  m.add(tea);
+
+  const ear = markDisposable(new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0055, 6, 12, PI * 1.15), ceramicMat));
+  ear.rotation.z = -PI / 2;
+  ear.position.set(-0.038, 0.002, 0);
+  m.add(ear);
+
+  return m;
 }
 
 function createEmoteTextures(): Record<CustomerEmoteKind, THREE_NS.CanvasTexture> {
@@ -1060,6 +1150,9 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
   // Dedicated carry slots attached to Shah & Aisyah's spine so carried kit boxes / bouquets sway naturally
   const shahCarry = group(0, 0.05, 0.36, 0, shah.userData.joints.spine);
   const aisyahCarry = group(0, 0.04, 0.35, 0, aisyah.userData.joints.spine);
+  // Dedicated right-hand slots for handheld cozy props (brass watering can, warm ceramic tea mugs)
+  const shahHand = group(0, 0, 0, 0, shah.userData.joints.wristR ?? shah.userData.joints.spine);
+  const aisyahHand = group(0, 0, 0, 0, aisyah.userData.joints.wristR ?? aisyah.userData.joints.spine);
 
   // Exact world-space seating anchors computed from the sofa (3 seats) and both armchairs
   const sofaSeatsLocal = (sofa.userData.anchors.seats as [number, number, number][]) ?? [[0, 0.43, 0.1]];
@@ -1214,6 +1307,44 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
   );
   sparklePoints.visible = false;
   I.add(sparklePoints);
+
+  // Shimmering watering droplet stream for indoor plant care
+  const wdCount = 18;
+  const wdPos = new Float32Array(wdCount * 3);
+  for (let i = 0; i < wdCount; i++) wdPos[i * 3 + 1] = -10;
+  const wdGeo = new THREE.BufferGeometry();
+  wdGeo.setAttribute("position", new THREE.BufferAttribute(wdPos, 3));
+  const waterDropPoints = new THREE.Points(
+    wdGeo,
+    new THREE.PointsMaterial({
+      color: "#a8dcff",
+      size: 0.045,
+      transparent: true,
+      opacity: 0.82,
+      depthWrite: false,
+    }),
+  );
+  waterDropPoints.visible = false;
+  I.add(waterDropPoints);
+
+  // Soft warm steam wisps rising gently above ceramic tea mugs during tea break
+  const tsCount = 16;
+  const tsPos = new Float32Array(tsCount * 3);
+  for (let i = 0; i < tsCount; i++) tsPos[i * 3 + 1] = -10;
+  const tsGeo = new THREE.BufferGeometry();
+  tsGeo.setAttribute("position", new THREE.BufferAttribute(tsPos, 3));
+  const teaSteamPoints = new THREE.Points(
+    tsGeo,
+    new THREE.PointsMaterial({
+      color: "#fff8f0",
+      size: 0.06,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+    }),
+  );
+  teaSteamPoints.visible = false;
+  I.add(teaSteamPoints);
 
   // Floating 3D event notification toast container (overlay layer)
   const toastGroup = group(0, 0, 0, 0, scene!);
@@ -1476,12 +1607,18 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     activeToast = { sprite: sp, startY: worldPos[1], age: 0, maxAge: 3.6 };
   }
 
-  function setHeldItem(who: "shah" | "aisyah", item: "none" | "kit" | "bouquet" | "bag", variant: ShopBouquetVariant = "rose-bouquet") {
+  function setHeldItem(
+    who: "shah" | "aisyah",
+    item: "none" | "kit" | "bouquet" | "bag" | "watering_can" | "tea_mug",
+    variant: ShopBouquetVariant = "rose-bouquet",
+  ) {
     const key = `${item}:${variant}`;
     if (heldState[who] === key) return;
     heldState[who] = key;
     const holder = who === "shah" ? shahCarry : aisyahCarry;
+    const handHolder = who === "shah" ? shahHand : aisyahHand;
     disposeGroupChildren(holder);
+    disposeGroupChildren(handHolder);
     if (item === "kit") {
       product.kitBox({ parent: holder, product: variant, size: "S", flat: true, x: 0, y: -0.02, z: 0.02 });
     } else if (item === "bouquet") {
@@ -1492,10 +1629,22 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
       }
     } else if (item === "bag") {
       product.paperBag({ parent: holder, size: "M", stand: true, x: 0, y: -0.14, z: 0.04 });
+    } else if (item === "watering_can") {
+      handHolder.add(buildWateringCan());
+    } else if (item === "tea_mug") {
+      handHolder.add(buildTeaMug(who === "aisyah" ? "#f4d7e0" : "#f5efe6"));
     }
   }
 
-  function updateVisualEffects(time: number, dt: number, sparklePos: [number, number, number] | null) {
+  function updateVisualEffects(
+    time: number,
+    dt: number,
+    sparklePos: [number, number, number] | null,
+    cozyFx?: {
+      waterAt?: [number, number, number] | null;
+      teaSteamAt?: Array<[number, number, number]>;
+    },
+  ) {
     // Gentle pulse on hovered station ring
     if (hoverTarget && hoverRing.visible) {
       const m = hoverRing.material as THREE_NS.MeshBasicMaterial;
@@ -1522,6 +1671,43 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
       attr.needsUpdate = true;
     } else {
       sparklePoints.visible = false;
+    }
+
+    // Shimmering water droplet shower over plant being watered
+    const waterAt = cozyFx?.waterAt ?? null;
+    if (waterAt) {
+      waterDropPoints.visible = true;
+      const attr = waterDropPoints.geometry.attributes.position as THREE_NS.BufferAttribute;
+      for (let i = 0; i < wdCount; i++) {
+        const phase = (time * 1.9 + i / wdCount) % 1;
+        const spread = 0.05 + phase * 0.14;
+        const ang = i * 2.399;
+        attr.setXYZ(
+          i,
+          waterAt[0] + Math.cos(ang) * spread,
+          waterAt[1] - phase * phase * 0.52,
+          waterAt[2] + Math.sin(ang) * spread,
+        );
+      }
+      attr.needsUpdate = true;
+    } else {
+      waterDropPoints.visible = false;
+    }
+
+    // Gentle rising warm tea steam wisps above ceramic mugs
+    const steamPts = cozyFx?.teaSteamAt ?? [];
+    if (steamPts.length > 0) {
+      teaSteamPoints.visible = true;
+      const attr = teaSteamPoints.geometry.attributes.position as THREE_NS.BufferAttribute;
+      for (let i = 0; i < tsCount; i++) {
+        const src = steamPts[i % steamPts.length];
+        const phase = (time * 0.55 + i / tsCount) % 1;
+        const drift = Math.sin(time * 1.8 + i * 1.7) * 0.028 * phase;
+        attr.setXYZ(i, src[0] + drift, src[1] + phase * 0.26, src[2] + Math.cos(time * 1.5 + i) * 0.02 * phase);
+      }
+      attr.needsUpdate = true;
+    } else {
+      teaSteamPoints.visible = false;
     }
 
     // Floating event toast drift + fade

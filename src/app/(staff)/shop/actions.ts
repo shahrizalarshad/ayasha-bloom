@@ -22,6 +22,7 @@ import {
   type ShopTimelineEvent,
 } from "@/lib/shop3d";
 import { createClient } from "@/lib/supabase/server";
+import { BANGI_COORDS, mapWmoWeather, type BangiWeather } from "@/lib/weather";
 
 type RawOrderRow = {
   id: string;
@@ -210,4 +211,51 @@ export async function getShopState(): Promise<ShopState> {
     doneTodayCount,
     fetchedAt: new Date().toISOString(),
   };
+}
+
+type OpenMeteoCurrent = {
+  temperature_2m?: number;
+  relative_humidity_2m?: number;
+  rain?: number;
+  showers?: number;
+  weather_code?: number;
+};
+
+/**
+ * Fetches live current weather for Bandar Baru Bangi, Selangor (Open-Meteo, no API key required).
+ * Cached for 10 minutes on the server and returns null safely on network/timeout errors.
+ */
+export async function getBangiWeather(): Promise<BangiWeather | null> {
+  try {
+    const url =
+      `https://api.open-meteo.com/v1/forecast?latitude=${BANGI_COORDS.latitude}&longitude=${BANGI_COORDS.longitude}` +
+      `&current=temperature_2m,relative_humidity_2m,rain,showers,weather_code&timezone=Asia%2FKuala_Lumpur`;
+    const res = await fetch(url, {
+      next: { revalidate: 600 },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { current?: OpenMeteoCurrent };
+    const cur = data?.current;
+    if (!cur || typeof cur.temperature_2m !== "number") return null;
+
+    const weatherCode = Number(cur.weather_code ?? 0);
+    const precip = Number(cur.rain ?? 0) + Number(cur.showers ?? 0);
+    const mapped = mapWmoWeather(weatherCode, precip);
+
+    return {
+      location: "Bangi",
+      tempC: Math.round(cur.temperature_2m),
+      humidity: Math.round(Number(cur.relative_humidity_2m ?? 75)),
+      weatherCode,
+      category: mapped.category,
+      isRaining: mapped.isRaining,
+      isThunder: mapped.isThunder,
+      rainIntensity: mapped.rainIntensity,
+      fetchedAt: new Date().toISOString(),
+      source: "open-meteo",
+    };
+  } catch {
+    return null;
+  }
 }

@@ -21,10 +21,13 @@ type NodeId =
   | "counter_back"
   | "rider_inside"
   | "lounge_pass"
+  | "plant_palm"
+  | "lounge_tea"
   | "counter_front"
   | "counter_approach"
   | "center_hall"
   | "display_spot"
+  | "plant_monstera"
   | "entrance_in"
   | "entrance_out";
 
@@ -43,10 +46,13 @@ const NODES: Record<NodeId, Waypoint> = {
   counter_back: { x: 2.6, z: -9.15, face: 0 },
   rider_inside: { x: 5.32, z: -11.8, face: PI / 2 },
   lounge_pass: { x: 4.45, z: -6.9 },
+  plant_palm: { x: 4.58, z: -6.25, face: PI / 2 },
+  lounge_tea: { x: 3.55, z: -5.15, face: -2.2 },
   counter_front: { x: 2.35, z: -7.15, face: PI },
   counter_approach: { x: 2.35, z: -5.65 },
   center_hall: { x: 0.85, z: -5.55 },
   display_spot: { x: -0.75, z: -3.3, face: -PI / 2 },
+  plant_monstera: { x: -4.45, z: -5.4, face: -PI / 2 },
   entrance_in: { x: 0.65, z: -1.5 },
   entrance_out: { x: 0.78, z: 4.4 },
 };
@@ -63,10 +69,15 @@ const EDGES: [NodeId, NodeId][] = [
   ["back_aisle_r", "rider_inside"],
   ["ready_spot", "counter_back"],
   ["ready_spot", "lounge_pass"],
+  ["lounge_pass", "plant_palm"],
+  ["lounge_pass", "lounge_tea"],
   ["lounge_pass", "counter_front"],
+  ["lounge_tea", "counter_approach"],
   ["counter_front", "counter_approach"],
   ["counter_approach", "center_hall"],
   ["center_hall", "display_spot"],
+  ["display_spot", "plant_monstera"],
+  ["stock_spot", "plant_monstera"],
   ["display_spot", "entrance_in"],
   ["center_hall", "entrance_in"],
   ["entrance_in", "entrance_out"],
@@ -126,7 +137,22 @@ function normalizeAngle(a: number): number {
   return out;
 }
 
-type ActorAnimMode = "idle" | "walk" | "work" | "wrap" | "counter" | "handover" | "wave" | "celebrate" | "carry";
+export type CozyActivityKind = "tea" | "water" | "tidy";
+
+type ActorAnimMode =
+  | "idle"
+  | "walk"
+  | "work"
+  | "wrap"
+  | "counter"
+  | "handover"
+  | "wave"
+  | "celebrate"
+  | "carry"
+  | "water"
+  | "tidy"
+  | "tea"
+  | "tea_sit";
 
 type ActorState = {
   group: THREE_NS.Group;
@@ -207,11 +233,23 @@ export class ShopDirector {
   private hasOverdue = false;
   private shopClosed = false;
   private doorOpen = 0;
+  private doorChimeArmed = true;
   private sideDoorOpen = 0;
   private ambientTimer = 4.5;
   private ambientCursor = 0;
   private aisyahWaveTimer = 0;
   private elapsed = 0;
+
+  // Cozy idle routine state (watering plants, tidying shelves, lounge tea break)
+  private shahSeatId: string | null = null;
+  private shahSeatH = 0.43;
+  private shahStandAnchor: { x: number; z: number } | null = null;
+  private activeWaterAt: [number, number, number] | null = null;
+  private activeWaterWho: "shah" | "aisyah" | null = null;
+  private waterSfxPlayed = false;
+  private activeTeaBreak = false;
+  private teaClinkPlayed = false;
+
   private onChange?: (snap: DirectorSnapshot) => void;
   private lastSnapKey = "";
 
@@ -742,7 +780,117 @@ export class ShopDirector {
     }
   }
 
+  private clearCozyRoutine() {
+    if (this.shahSeatId) {
+      this.crowd.releaseStaffSeat(this.shahSeatId);
+      this.shahSeatId = null;
+      if (this.shahStandAnchor) {
+        this.shah.group.position.set(this.shahStandAnchor.x, 0, this.shahStandAnchor.z);
+        this.shahStandAnchor = null;
+      }
+    }
+    if (this.activeWaterWho) {
+      this.world.setHeldItem(this.activeWaterWho, "none");
+    }
+    if (this.activeTeaBreak) {
+      this.world.setHeldItem("shah", "none");
+      this.world.setHeldItem("aisyah", "none");
+    }
+    this.activeWaterAt = null;
+    this.activeWaterWho = null;
+    this.waterSfxPlayed = false;
+    this.activeTeaBreak = false;
+    this.teaClinkPlayed = false;
+  }
+
+  /** Trigger a cozy idle routine immediately (e.g. from Test Scenes menu or ambient cycle). */
+  triggerCozyActivity(kind: CozyActivityKind) {
+    if (this.activeEvent) {
+      this.stopReplay();
+    }
+    this.clearCozyRoutine();
+    this.ambientTimer = 18;
+
+    if (kind === "water") {
+      // Alternate who waters & which plant (Aisyah waters monstera, Shah waters palm beside lounge)
+      const useMonstera = this.ambientCursor % 2 === 0;
+      this.ambientCursor += 1;
+      if (useMonstera) {
+        this.activeWaterWho = "aisyah";
+        this.activeWaterAt = [-5.22, 0.92, -5.4];
+        this.world.setHeldItem("aisyah", "watering_can");
+        this.sendActorTo(this.aisyah, "plant_monstera", "water", "Watering Plants");
+        this.sendActorTo(this.shah, "stock_spot", "tidy", "Tidying Kit Stock");
+      } else {
+        this.activeWaterWho = "shah";
+        this.activeWaterAt = [5.32, 0.96, -6.28];
+        this.world.setHeldItem("shah", "watering_can");
+        this.sendActorTo(this.shah, "plant_palm", "water", "Watering Palm");
+        this.sendActorTo(this.aisyah, "display_spot", "tidy", "Arranging Bouquets");
+      }
+      return;
+    }
+
+    if (kind === "tea") {
+      this.activeTeaBreak = true;
+      this.teaClinkPlayed = false;
+      this.world.setHeldItem("shah", "tea_mug");
+      this.world.setHeldItem("aisyah", "tea_mug");
+
+      // Reserve a free lounge seat for Shah so he never overlaps a sitting customer
+      const seat = this.crowd.reserveStaffSeat(["armchair_2", "armchair_1", "sofa_2", "sofa_1"]);
+      if (seat) {
+        this.shahSeatId = seat.id;
+        this.shahSeatH = seat.seatH;
+        this.shahStandAnchor = { x: seat.approachX, z: seat.approachZ };
+        const approach = findPath(this.shah.group.position.x, this.shah.group.position.z, "lounge_tea");
+        approach.push({ x: seat.approachX, z: seat.approachZ });
+        approach.push({ x: seat.x, z: seat.z, face: seat.face });
+        this.shah.path = approach;
+        this.shah.targetFace = seat.face;
+        this.shah.mode = "tea_sit";
+        this.shah.statusSub = "Tea Break";
+        people.setTagSub(this.shah.group.userData.tag, "Tea Break ☕");
+
+        // Aisyah stands cozily beside the coffee table facing Shah
+        const ax = seat.x < 4 ? 3.55 : 4.25;
+        const az = seat.z < -3.7 ? -5.15 : -2.35;
+        const faceShah = Math.atan2(seat.x - ax, seat.z - az);
+        const aPath = findPath(this.aisyah.group.position.x, this.aisyah.group.position.z, "lounge_tea");
+        aPath.push({ x: ax, z: az, face: faceShah });
+        this.aisyah.path = aPath;
+        this.aisyah.targetFace = faceShah;
+        this.aisyah.mode = "tea";
+        this.aisyah.statusSub = "Tea Break";
+        people.setTagSub(this.aisyah.group.userData.tag, "Tea Break ☕");
+      } else {
+        // Fallback when all lounge seats are occupied by guests: cozy standing tea chat by lounge corner
+        const sPath = findPath(this.shah.group.position.x, this.shah.group.position.z, "lounge_tea");
+        sPath.push({ x: 3.35, z: -5.45, face: 0.72 });
+        this.shah.path = sPath;
+        this.shah.targetFace = 0.72;
+        this.shah.mode = "tea";
+        this.shah.statusSub = "Tea Break";
+        people.setTagSub(this.shah.group.userData.tag, "Tea Break ☕");
+
+        const aPath = findPath(this.aisyah.group.position.x, this.aisyah.group.position.z, "lounge_tea");
+        aPath.push({ x: 4.1, z: -4.95, face: -2.42 });
+        this.aisyah.path = aPath;
+        this.aisyah.targetFace = -2.42;
+        this.aisyah.mode = "tea";
+        this.aisyah.statusSub = "Tea Break";
+        people.setTagSub(this.aisyah.group.userData.tag, "Tea Break ☕");
+      }
+      return;
+    }
+
+    // "tidy": Tidying shelves & fluffing display bouquets
+    this.sendActorTo(this.shah, "stock_spot", "tidy", "Tidying Kit Stock");
+    this.sendActorTo(this.aisyah, "display_spot", "tidy", "Tidying Display");
+  }
+
   private startNextEvent() {
+    this.clearCozyRoutine();
     const next = this.eventQueue.shift() ?? null;
     this.activeEvent = next;
     this.sparklePos = null;
@@ -767,27 +915,36 @@ export class ShopDirector {
   }
 
   private runAmbientBeat() {
+    this.clearCozyRoutine();
     const beats: Array<() => void> = [
       () => {
         this.sendActorTo(this.shah, "assembly_back", "work", "At Assembly");
         this.sendActorTo(this.aisyah, "wrapping_back", "wrap", "At Wrapping");
       },
       () => {
+        // Cozy plant care + shelf tidying
+        this.triggerCozyActivity("water");
+      },
+      () => {
         this.sendActorTo(this.aisyah, "counter_back", "counter", "At Counter");
+        this.sendActorTo(this.shah, "stock_spot", "tidy", "Tidying Kit Stock");
       },
       () => {
-        this.sendActorTo(this.shah, "stock_spot", "idle", "Checking Stock");
-      },
-      () => {
-        this.sendActorTo(this.aisyah, "ready_spot", "idle", "Checking Ready");
+        // Cozy tea break together in the lounge when no overdue rush!
+        if (!this.hasOverdue) {
+          this.triggerCozyActivity("tea");
+        } else {
+          this.sendActorTo(this.shah, "assembly_back", "work", "Rush Assembly");
+          this.sendActorTo(this.aisyah, "wrapping_back", "wrap", "Rush Wrapping");
+        }
       },
       () => {
         this.sendActorTo(this.shah, "board_spot", "idle", "Checking Board");
-        this.sendActorTo(this.aisyah, "wrapping_back", "wrap", "Tidying Ribbon");
+        this.sendActorTo(this.aisyah, "ready_spot", "tidy", "Checking Ready");
       },
       () => {
         this.sendActorTo(this.shah, "assembly_back", "work", "Building Bricks");
-        this.sendActorTo(this.aisyah, "display_spot", "idle", "Arranging Display");
+        this.sendActorTo(this.aisyah, "display_spot", "tidy", "Arranging Display");
       },
     ];
     const fn = beats[this.ambientCursor % beats.length];
@@ -826,6 +983,7 @@ export class ShopDirector {
       carrying: actor.carrying,
       hurry: this.hasOverdue,
       phaseOffset: actor.phaseOffset,
+      seatH: actor === this.shah ? this.shahSeatH : 0.43,
     });
   }
 
@@ -852,7 +1010,7 @@ export class ShopDirector {
     } else {
       this.ambientTimer -= dt;
       if (this.ambientTimer <= 0) {
-        this.ambientTimer = this.hasOverdue ? 7 : 10.5;
+        this.ambientTimer = this.hasOverdue ? 7 : 12.5;
         this.runAmbientBeat();
       }
     }
@@ -920,8 +1078,15 @@ export class ShopDirector {
     checkActorDoor(this.aisyah.group);
     const doorThreshold = this.shopClosed ? 1.5 : 2.35;
     const targetDoor = closestDoor < doorThreshold ? 1 : 0;
+    const prevDoor = this.doorOpen;
     this.doorOpen += (targetDoor - this.doorOpen) * Math.min(1, dt * 5.8);
     this.world.setDoorOpen(this.doorOpen);
+    if (this.doorChimeArmed && prevDoor < 0.32 && this.doorOpen >= 0.32) {
+      this.doorChimeArmed = false;
+      shopSound.playDoorChime();
+    } else if (!this.doorChimeArmed && this.doorOpen < 0.12) {
+      this.doorChimeArmed = true;
+    }
 
     // Automatic side RIDER glass door at (6.3, -11.8): opens smoothly during rider handover
     const shahSideDist = Math.hypot(this.shah.group.position.x - 6.3, this.shah.group.position.z + 11.8);
@@ -932,8 +1097,46 @@ export class ShopDirector {
     this.sideDoorOpen += (targetSideDoor - this.sideDoorOpen) * Math.min(1, dt * 5.5);
     this.world.setSideDoorOpen(this.sideDoorOpen);
 
-    // Update sparkles & floating toasts
-    this.world.updateVisualEffects(this.elapsed, dt, this.sparklePos);
+    // Compute live cozy visual + sound cues (water droplets & warm tea steam)
+    let waterAt: [number, number, number] | null = null;
+    if (this.activeWaterAt && this.activeWaterWho) {
+      const actor = this.activeWaterWho === "shah" ? this.shah : this.aisyah;
+      if (actor.path.length === 0) {
+        waterAt = this.activeWaterAt;
+        if (!this.waterSfxPlayed) {
+          this.waterSfxPlayed = true;
+          shopSound.playWaterSprinkle();
+        }
+      }
+    }
+
+    const teaSteamAt: Array<[number, number, number]> = [];
+    if (this.activeTeaBreak) {
+      const shahReady = this.shah.path.length === 0;
+      const aisyahReady = this.aisyah.path.length === 0;
+      if (shahReady) {
+        const sy = this.shah.mode === "tea_sit" ? 0.96 : 1.24;
+        teaSteamAt.push([
+          this.shah.group.position.x + Math.sin(this.shah.group.rotation.y) * 0.28,
+          sy,
+          this.shah.group.position.z + Math.cos(this.shah.group.rotation.y) * 0.28,
+        ]);
+      }
+      if (aisyahReady) {
+        teaSteamAt.push([
+          this.aisyah.group.position.x + Math.sin(this.aisyah.group.rotation.y) * 0.26,
+          1.16,
+          this.aisyah.group.position.z + Math.cos(this.aisyah.group.rotation.y) * 0.26,
+        ]);
+      }
+      if (shahReady && aisyahReady && !this.teaClinkPlayed) {
+        this.teaClinkPlayed = true;
+        shopSound.playTeaClink();
+      }
+    }
+
+    // Update sparkles, cozy droplets/steam & floating toasts
+    this.world.updateVisualEffects(this.elapsed, dt, this.sparklePos, { waterAt, teaSteamAt });
 
     this.emitSnapshot(false);
   }

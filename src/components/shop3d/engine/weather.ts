@@ -1,5 +1,6 @@
 import type * as THREE_NS from "three";
 import { THREE, env, fx, scene } from "./lib/index.js";
+import { shopSound } from "./sound";
 
 const RAIN_COUNT_FULL = 960;
 const RAIN_COUNT_ECO = 420;
@@ -33,12 +34,14 @@ function isInsideShelter(x: number, y: number, z: number): boolean {
  * Tropical Malaysian Rain & Wet Asphalt Controller:
  * - Pre-allocated 3D falling rain streak LineSegments (zero GC allocations per frame)
  * - Accurate multi-storey roof & five-foot way occlusion
+ * - Variable rainfall intensity (drizzle -> heavy monsoon) & subtle distant lightning flash
  * - Overcast monsoon sky & softer lighting modulation via fx.setRainSky
  * - Subtle animated water splash ripples on exposed outdoor tarmac
  * - Realistic dark wet-road sheen (low metalness, lowered roughness — never chrome)
  */
 export class ShopWeatherController {
   private rainLines: THREE_NS.LineSegments;
+  private rainMat: THREE_NS.LineBasicMaterial;
   private positions: Float32Array;
   private speeds: Float32Array;
   private activeCount = RAIN_COUNT_FULL;
@@ -47,7 +50,13 @@ export class ShopWeatherController {
   private splashData: Array<{ x: number; z: number; phase: number; speed: number }> = [];
   private splashDummy = new THREE.Object3D();
 
+  private lightningLight: THREE_NS.DirectionalLight;
+  private thunderEnabled = false;
+  private lightningCooldown = 9.0;
+  private lightningFlash = 0;
+
   private raining = false;
+  private rainIntensity = 0.85;
   private ecoMode = false;
   private wetness = 0;
 
@@ -80,6 +89,7 @@ export class ShopWeatherController {
       opacity: 0.44,
       depthWrite: false,
     });
+    this.rainMat = mat;
 
     this.rainLines = new THREE.LineSegments(geo, mat);
     this.rainLines.frustumCulled = false;
@@ -109,9 +119,15 @@ export class ShopWeatherController {
       });
     }
 
+    // Subtle soft cool sky-flash light for live tropical thunderstorms (never shadows, disabled in Eco)
+    this.lightningLight = new THREE.DirectionalLight("#c8dcff", 0);
+    this.lightningLight.position.set(18, 36, 12);
+    this.lightningLight.castShadow = false;
+
     const host = parent ?? scene;
     host?.add(this.rainLines);
     host?.add(this.splashMesh);
+    host?.add(this.lightningLight);
 
     // Grab shared exterior ground materials for realistic dark wet-tarmac sheen (low metalness avoids metallic chrome look!)
     const registerMat = (kind: string, wetRoughness: number, wetMetalness: number) => {
@@ -169,11 +185,31 @@ export class ShopWeatherController {
     this.positions[idx + 5] = z + 0.05;
   }
 
-  setRaining(on: boolean) {
+  private syncDrawRange() {
+    const base = this.ecoMode ? RAIN_COUNT_ECO : RAIN_COUNT_FULL;
+    const scaled = Math.max(180, Math.round(base * (0.45 + 0.55 * this.rainIntensity)));
+    this.activeCount = Math.min(base, scaled);
+    this.rainLines.geometry.setDrawRange(0, this.activeCount * 2);
+    this.rainMat.opacity = 0.28 + this.rainIntensity * 0.22;
+  }
+
+  setRaining(on: boolean, opts?: { intensity?: number; thunder?: boolean }) {
     this.raining = on;
+    if (typeof opts?.intensity === "number") {
+      this.rainIntensity = Math.max(0.35, Math.min(1.0, opts.intensity));
+    } else if (on && this.rainIntensity < 0.4) {
+      this.rainIntensity = 0.85;
+    }
+    this.thunderEnabled = Boolean(on && opts?.thunder);
+    if (!this.thunderEnabled) {
+      this.lightningFlash = 0;
+      this.lightningLight.intensity = 0;
+    }
+    this.syncDrawRange();
     this.rainLines.visible = on;
     this.splashMesh.visible = on && !this.ecoMode;
     fx.setRainSky?.(on);
+    shopSound.setRaining(on, this.rainIntensity);
   }
 
   isRaining(): boolean {
@@ -186,9 +222,12 @@ export class ShopWeatherController {
 
   setEcoMode(eco: boolean) {
     this.ecoMode = eco;
-    this.activeCount = eco ? RAIN_COUNT_ECO : RAIN_COUNT_FULL;
-    this.rainLines.geometry.setDrawRange(0, this.activeCount * 2);
+    this.syncDrawRange();
     this.splashMesh.visible = this.raining && !eco;
+    if (eco) {
+      this.lightningFlash = 0;
+      this.lightningLight.intensity = 0;
+    }
   }
 
   update(dt: number) {
@@ -202,11 +241,30 @@ export class ShopWeatherController {
       }
     }
 
-    if (!this.raining) return;
+    if (!this.raining) {
+      if (this.lightningLight.intensity > 0) this.lightningLight.intensity = 0;
+      return;
+    }
 
-    const windVx = 1.65;
-    const windVz = 0.65;
-    const streakLen = 0.54;
+    // Subtle distant lightning sky pulse during live Bangi thunderstorms
+    if (this.thunderEnabled && !this.ecoMode) {
+      this.lightningCooldown -= dt;
+      if (this.lightningCooldown <= 0) {
+        this.lightningFlash = 1.0;
+        this.lightningCooldown = 14 + this.rand() * 11;
+      }
+      if (this.lightningFlash > 0) {
+        this.lightningFlash = Math.max(0, this.lightningFlash - dt * 3.8);
+        const flicker = this.lightningFlash > 0.45 && this.lightningFlash < 0.62 ? 0.35 : 1.0;
+        this.lightningLight.intensity = this.lightningFlash * flicker * 1.45;
+      } else if (this.lightningLight.intensity !== 0) {
+        this.lightningLight.intensity = 0;
+      }
+    }
+
+    const windVx = 1.35 + this.rainIntensity * 0.6;
+    const windVz = 0.55 + this.rainIntensity * 0.25;
+    const streakLen = 0.46 + this.rainIntensity * 0.16;
     const pos = this.positions;
 
     for (let i = 0; i < this.activeCount; i++) {
@@ -235,14 +293,14 @@ export class ShopWeatherController {
     if (!this.ecoMode) {
       for (let i = 0; i < SPLASH_COUNT; i++) {
         const s = this.splashData[i];
-        s.phase += dt * s.speed;
+        s.phase += dt * s.speed * (0.75 + this.rainIntensity * 0.4);
         if (s.phase >= 1) {
           s.phase -= 1;
           const pt = this.randomExposedGroundSpot();
           s.x = pt.x;
           s.z = pt.z;
         }
-        const scale = 0.4 + s.phase * 2.2;
+        const scale = 0.4 + s.phase * (1.8 + this.rainIntensity * 0.6);
         const groundY = s.x >= 6.3 && s.x <= 8.85 && s.z <= 3.6 ? 0.092 : s.z >= 2.6 && s.z <= 5.0 && s.x <= 6.3 ? 0.026 : 0.016;
         this.splashDummy.position.set(s.x, groundY, s.z);
         this.splashDummy.scale.set(scale, 1, scale);

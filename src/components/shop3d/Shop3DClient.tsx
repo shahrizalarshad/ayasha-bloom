@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { advanceOrderStatus } from "@/app/(staff)/orders/actions";
-import { getShopState } from "@/app/(staff)/shop/actions";
+import { getBangiWeather, getShopState } from "@/app/(staff)/shop/actions";
 import { BrandEmblem } from "@/components/BrandMark";
 import { useT } from "@/lib/i18n/client";
 import type { OrderStatus } from "@/lib/orders";
@@ -17,6 +17,7 @@ import {
   type ShopTimelineEvent,
 } from "@/lib/shop3d";
 import { createClient as createBrowserSupabase } from "@/lib/supabase/client";
+import { weatherIconFor, type BangiWeather, type WeatherMode } from "@/lib/weather";
 import type { DirectorSnapshot } from "./engine/director";
 import {
   ShopEngine,
@@ -82,17 +83,23 @@ export function Shop3DClient({ initialState }: Props) {
   const [navHidden, setNavHidden] = useState(false);
   const [quality, setQuality] = useState<GraphicsQuality>("high");
   const [atmoMode, setAtmoMode] = useState<ShopAtmospherePreset | "auto">("auto");
-  const [raining, setRaining] = useState(false);
+  const [weatherMode, setWeatherMode] = useState<WeatherMode>("live");
+  const [bangiWeather, setBangiWeather] = useState<BangiWeather | null>(null);
   const [crowdMode, setCrowdMode] = useState<CrowdDensityMode>("normal");
   const [emotesOn, setEmotesOn] = useState(true);
   const [soundOn, setSoundOn] = useState(false);
+  const [musicOn, setMusicOn] = useState(true);
   const [fps, setFps] = useState<number | null>(null);
   const [realtimeLive, setRealtimeLive] = useState(false);
   const [myClock, setMyClock] = useState(() => malaysiaTimePreset().clockLabel);
 
+  const raining = weatherMode === "rain" ? true : weatherMode === "clear" ? false : Boolean(bangiWeather?.isRaining);
+  const rainIntensity = weatherMode === "live" && bangiWeather?.isRaining ? bangiWeather.rainIntensity : 0.85;
+  const rainThunder = weatherMode === "live" && Boolean(bangiWeather?.isThunder);
+
   // Latest scene toggles ref so switching 2D -> 3D restores user's chosen toggles seamlessly
-  const scenePrefsRef = useRef({ atmoMode, raining, crowdMode, emotesOn });
-  scenePrefsRef.current = { atmoMode, raining, crowdMode, emotesOn };
+  const scenePrefsRef = useRef({ atmoMode, raining, rainIntensity, rainThunder, crowdMode, emotesOn });
+  scenePrefsRef.current = { atmoMode, raining, rainIntensity, rainThunder, crowdMode, emotesOn };
 
   const [selectedTarget, setSelectedTarget] = useState<ShopStationId | "shah" | "aisyah" | null>(null);
   const [hoveredTarget, setHoveredTarget] = useState<ShopStationId | "shah" | "aisyah" | null>(null);
@@ -162,7 +169,7 @@ export function Shop3DClient({ initialState }: Props) {
         setLoading(false);
         const prefs = scenePrefsRef.current;
         if (prefs.atmoMode !== "auto") engine.setAtmosphereMode(prefs.atmoMode);
-        if (prefs.raining) engine.setRaining(true);
+        if (prefs.raining) engine.setRaining(true, { intensity: prefs.rainIntensity, thunder: prefs.rainThunder });
         if (prefs.crowdMode !== "normal") engine.setCrowdMode(prefs.crowdMode);
         if (!prefs.emotesOn) engine.setEmotesEnabled(false);
       },
@@ -207,6 +214,30 @@ export function Shop3DClient({ initialState }: Props) {
     }, 15_000);
     return () => window.clearInterval(id);
   }, []);
+
+  // Live Bangi weather sync (fetches immediately + refreshes every 15 minutes)
+  useEffect(() => {
+    let active = true;
+    const pullWeather = async () => {
+      try {
+        const next = await getBangiWeather();
+        if (active && next) setBangiWeather(next);
+      } catch {}
+    };
+    void pullWeather();
+    const id = window.setInterval(() => {
+      if (!document.hidden) void pullWeather();
+    }, 15 * 60 * 1000);
+    return () => {
+      active = false;
+      window.clearInterval(id);
+    };
+  }, []);
+
+  // Push effective rain & thunder state into the 3D engine whenever mode or live Bangi weather changes
+  useEffect(() => {
+    engineRef.current?.setRaining(raining, { intensity: rainIntensity, thunder: rainThunder });
+  }, [raining, rainIntensity, rainThunder]);
 
   // Supabase Realtime subscription + 15s polling safety net
   useEffect(() => {
@@ -496,10 +527,12 @@ export function Shop3DClient({ initialState }: Props) {
     engineRef.current?.setAtmosphereMode(mode);
   };
 
+  const handleWeatherModeChange = (mode: WeatherMode) => {
+    setWeatherMode(mode);
+  };
+
   const handleToggleRain = () => {
-    const next = !raining;
-    setRaining(next);
-    engineRef.current?.setRaining(next);
+    setWeatherMode(raining ? "clear" : "rain");
   };
 
   const handleCrowdChange = (mode: CrowdDensityMode) => {
@@ -516,8 +549,30 @@ export function Shop3DClient({ initialState }: Props) {
   const handleToggleSound = () => {
     const next = !soundOn;
     setSoundOn(next);
+    shopSound.setMusicEnabled(musicOn);
     shopSound.setEnabled(next);
-    if (next) shopSound.playClick();
+    if (next) {
+      shopSound.setRaining(raining, rainIntensity);
+      shopSound.playClick();
+    }
+  };
+
+  const handleToggleMusic = () => {
+    const next = !musicOn;
+    setMusicOn(next);
+    shopSound.setMusicEnabled(next);
+    if (next && !soundOn) {
+      setSoundOn(true);
+      shopSound.setEnabled(true);
+      shopSound.setRaining(raining, rainIntensity);
+    }
+  };
+
+  const handleTriggerCozy = (kind: "tea" | "water") => {
+    setShowDemoMenu(false);
+    setShowControlsMenu(false);
+    engineRef.current?.flyToPreset(kind === "tea" ? "lounge" : "overview", 0.9);
+    engineRef.current?.triggerCozyActivity(kind);
   };
 
   if (view2D || webglError) {
@@ -590,6 +645,23 @@ export function Shop3DClient({ initialState }: Props) {
                 <span className="tabular-nums">{myClock}</span>
               </div>
 
+              {bangiWeather && (
+                <button
+                  type="button"
+                  onClick={() => handleWeatherModeChange("live")}
+                  title={`${bangiWeather.location} · ${bangiWeather.tempC}°C · ${s.weatherConds[bangiWeather.category]} · ${bangiWeather.humidity}% RH`}
+                  className={`hidden shrink-0 cursor-pointer items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap transition sm:inline-flex ${
+                    weatherMode === "live"
+                      ? "bg-canvas text-ink"
+                      : "bg-canvas/60 text-muted hover:text-ink"
+                  }`}
+                >
+                  <span>{weatherIconFor(bangiWeather.category, atmoMode === "night")}</span>
+                  <span className="tabular-nums">{bangiWeather.tempC}°C</span>
+                  <span className="hidden text-muted xl:inline">{bangiWeather.location}</span>
+                </button>
+              )}
+
               <div className="h-3.5 w-px shrink-0 bg-line" />
 
               {/* Live KPI pills */}
@@ -652,12 +724,28 @@ export function Shop3DClient({ initialState }: Props) {
               </div>
             </div>
 
-            {/* Top-Right: Compact Controls Popover Trigger, Quick Rain, Shop TV, Hide HUD */}
+            {/* Top-Right: Compact Controls Popover Trigger, Quick Audio & Rain, Shop TV, Hide HUD */}
             {!shopTv ? (
               <div
                 ref={controlsMenuRef}
                 className="pointer-events-auto relative flex shrink-0 items-center gap-1 rounded-xl border border-white/45 bg-[#fbf8f4]/82 p-1 shadow-md backdrop-blur-md"
               >
+                {/* Quick Audio Toggle */}
+                <button
+                  type="button"
+                  onClick={handleToggleSound}
+                  title={soundOn ? s.soundOn : s.soundOff}
+                  aria-label={soundOn ? s.soundOn : s.soundOff}
+                  aria-pressed={soundOn}
+                  className={`cursor-pointer rounded-lg px-2 py-1 text-[11px] font-semibold transition ${
+                    soundOn
+                      ? "bg-brand-soft text-brand shadow-xs"
+                      : "text-muted hover:bg-canvas hover:text-ink"
+                  }`}
+                >
+                  {soundOn ? "♪" : "♪̸"}
+                </button>
+
                 {/* Quick Rain Toggle */}
                 <button
                   type="button"
@@ -792,19 +880,36 @@ export function Shop3DClient({ initialState }: Props) {
 
                     <div className="border-t border-line-soft" />
 
-                    {/* Weather */}
+                    {/* Weather (Live Bangi / Clear / Rain) */}
                     <div>
-                      <p className="mb-1.5 text-[10px] font-bold tracking-wider text-muted uppercase">
-                        {s.weather}
-                      </p>
-                      <div className="grid grid-cols-2 gap-1">
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <p className="text-[10px] font-bold tracking-wider text-muted uppercase">
+                          {s.weather}
+                        </p>
+                        {bangiWeather && (
+                          <span className="text-[10px] font-medium text-muted">
+                            {weatherIconFor(bangiWeather.category, atmoMode === "night")} {bangiWeather.tempC}°C ·{" "}
+                            {s.weatherConds[bangiWeather.category]}
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-3 gap-1">
                         <button
                           type="button"
-                          onClick={() => {
-                            if (raining) handleToggleRain();
-                          }}
-                          className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition ${
-                            !raining
+                          onClick={() => handleWeatherModeChange("live")}
+                          className={`cursor-pointer rounded-lg px-2 py-1.5 text-[11px] font-medium transition ${
+                            weatherMode === "live"
+                              ? "bg-sage text-white shadow-xs"
+                              : "bg-canvas/85 text-ink/80 hover:bg-canvas"
+                          }`}
+                        >
+                          {s.weatherLive}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleWeatherModeChange("clear")}
+                          className={`cursor-pointer rounded-lg px-2 py-1.5 text-[11px] font-medium transition ${
+                            weatherMode === "clear"
                               ? "bg-brand text-white shadow-xs"
                               : "bg-canvas/85 text-ink/80 hover:bg-canvas"
                           }`}
@@ -813,11 +918,9 @@ export function Shop3DClient({ initialState }: Props) {
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            if (!raining) handleToggleRain();
-                          }}
-                          className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition ${
-                            raining
+                          onClick={() => handleWeatherModeChange("rain")}
+                          className={`cursor-pointer rounded-lg px-2 py-1.5 text-[11px] font-medium transition ${
+                            weatherMode === "rain"
                               ? "bg-[#2c5e8a] text-white shadow-xs"
                               : "bg-canvas/85 text-ink/80 hover:bg-canvas"
                           }`}
@@ -873,12 +976,12 @@ export function Shop3DClient({ initialState }: Props) {
                         )}
                       </div>
 
-                      <div className="grid grid-cols-3 gap-1">
+                      <div className="grid grid-cols-4 gap-1">
                         <button
                           type="button"
                           onClick={handleToggleEmotes}
                           title={s.emotes}
-                          className={`cursor-pointer rounded-lg px-2 py-1.5 text-[11px] font-medium transition ${
+                          className={`cursor-pointer rounded-lg px-1.5 py-1.5 text-[10px] font-semibold transition ${
                             emotesOn
                               ? "bg-brand-soft text-brand"
                               : "bg-canvas/85 text-muted hover:text-ink"
@@ -890,13 +993,25 @@ export function Shop3DClient({ initialState }: Props) {
                           type="button"
                           onClick={handleToggleSound}
                           title={soundOn ? s.soundOn : s.soundOff}
-                          className={`cursor-pointer rounded-lg px-2 py-1.5 text-[11px] font-medium transition ${
+                          className={`cursor-pointer rounded-lg px-1.5 py-1.5 text-[10px] font-semibold transition ${
                             soundOn
                               ? "bg-brand-soft text-brand"
                               : "bg-canvas/85 text-muted hover:text-ink"
                           }`}
                         >
-                          {soundOn ? "♪ On" : "♪ Off"}
+                          ♪ {s.sfxLabel}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleToggleMusic}
+                          title={s.musicLabel}
+                          className={`cursor-pointer rounded-lg px-1.5 py-1.5 text-[10px] font-semibold transition ${
+                            soundOn && musicOn
+                              ? "bg-brand-soft text-brand"
+                              : "bg-canvas/85 text-muted hover:text-ink"
+                          }`}
+                        >
+                          ♫ {s.musicLabel}
                         </button>
                         <button
                           type="button"
@@ -904,7 +1019,7 @@ export function Shop3DClient({ initialState }: Props) {
                             setShowControlsMenu(false);
                             setView2D(true);
                           }}
-                          className="cursor-pointer rounded-lg bg-canvas/85 px-2 py-1.5 text-[11px] font-medium text-ink/80 transition hover:bg-canvas hover:text-brand"
+                          className="cursor-pointer rounded-lg bg-canvas/85 px-1.5 py-1.5 text-[10px] font-semibold text-ink/80 transition hover:bg-canvas hover:text-brand"
                         >
                           2D
                         </button>
@@ -1161,6 +1276,21 @@ export function Shop3DClient({ initialState }: Props) {
                     className="block w-full cursor-pointer rounded-xl px-2.5 py-1.5 text-left text-xs text-ink hover:bg-canvas"
                   >
                     6. Delivery → Rider scooter arrives
+                  </button>
+                  <div className="my-1 border-t border-line-soft" />
+                  <button
+                    type="button"
+                    onClick={() => handleTriggerCozy("tea")}
+                    className="block w-full cursor-pointer rounded-xl px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:bg-brand-soft/45 hover:text-brand"
+                  >
+                    {s.demoTeaBreak}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleTriggerCozy("water")}
+                    className="block w-full cursor-pointer rounded-xl px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:bg-sage-soft/60 hover:text-sage"
+                  >
+                    {s.demoWaterPlants}
                   </button>
                 </div>
               )}
