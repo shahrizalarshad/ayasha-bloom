@@ -172,6 +172,7 @@ export function Shop3DClient({ initialState }: Props) {
         if (prefs.raining) engine.setRaining(true, { intensity: prefs.rainIntensity, thunder: prefs.rainThunder });
         if (prefs.crowdMode !== "normal") engine.setCrowdMode(prefs.crowdMode);
         if (!prefs.emotesOn) engine.setEmotesEnabled(false);
+        if (shopSound.isEnabled()) shopSound.setEnabled(true);
       },
       onError: (msg) => {
         setLoading(false);
@@ -550,11 +551,8 @@ export function Shop3DClient({ initialState }: Props) {
     const next = !soundOn;
     setSoundOn(next);
     shopSound.setMusicEnabled(musicOn);
-    shopSound.setEnabled(next);
-    if (next) {
-      shopSound.setRaining(raining, rainIntensity);
-      shopSound.playClick();
-    }
+    if (next) shopSound.setRaining(raining, rainIntensity);
+    shopSound.setEnabled(next, { announce: next });
   };
 
   const handleToggleMusic = () => {
@@ -563,8 +561,8 @@ export function Shop3DClient({ initialState }: Props) {
     shopSound.setMusicEnabled(next);
     if (next && !soundOn) {
       setSoundOn(true);
-      shopSound.setEnabled(true);
       shopSound.setRaining(raining, rainIntensity);
+      shopSound.setEnabled(true, { announce: true });
     }
   };
 

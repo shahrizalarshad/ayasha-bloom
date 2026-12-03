@@ -11,11 +11,12 @@ const LOFI_MELODY = [523.25, 587.33, 659.25, 783.99, 880.0, 659.25, 587.33, 523.
 
 /**
  * Full procedural Web Audio boutique soundscape (zero external audio files):
+ * - Studio-balanced gain staging with built-in DynamicsCompressor limiter
  * - Soft event chimes (doorbell, payment sparkle, brick click, completion chord)
  * - Live foley cues (brass customer doorbell, plant watering sprinkle, ceramic tea mug clink)
  * - Continuous filtered tropical rain ambience synced to 3D rainfall intensity
  * - Optional cozy Rhodes lo-fi boutique background loop (independently toggleable)
- * - Respects browser autoplay rules (muted by default) and auto-pauses when tab is hidden
+ * - Properly awaits AudioContext.resume() on first user gesture (Chrome, Safari, iOS)
  */
 class ShopSoundEngine {
   private ctx: AudioContext | null = null;
@@ -41,23 +42,38 @@ class ShopSoundEngine {
   private lastDoorChimeAt = 0;
   private lastSprinkleAt = 0;
 
-  setEnabled(on: boolean) {
+  setEnabled(on: boolean, { announce = false } = {}) {
     this.enabled = on;
     if (typeof window === "undefined") return;
     if (on) {
+      this.suspended = false;
       const ctx = this.ensureCtx();
-      if (ctx && this.masterGain) {
-        const now = ctx.currentTime;
+      if (!ctx) return;
+
+      const startAll = () => {
+        if (!this.enabled || this.suspended || !this.ctx || !this.masterGain) return;
+        const now = this.ctx.currentTime;
         this.masterGain.gain.cancelScheduledValues(now);
-        this.masterGain.gain.setTargetAtTime(1.0, now, 0.08);
+        this.masterGain.gain.setValueAtTime(Math.max(0.05, this.masterGain.gain.value), now);
+        this.masterGain.gain.linearRampToValueAtTime(1.0, now + 0.06);
+        if (announce) this.playWelcomeChime();
+        this.syncRainLoop();
+        this.syncMusicLoop();
+      };
+
+      if (ctx.state === "running") {
+        startAll();
+      } else {
+        ctx
+          .resume()
+          .then(startAll)
+          .catch(() => {});
       }
-      this.syncRainLoop();
-      this.syncMusicLoop();
     } else {
       if (this.ctx && this.masterGain) {
         const now = this.ctx.currentTime;
         this.masterGain.gain.cancelScheduledValues(now);
-        this.masterGain.gain.setTargetAtTime(0.0001, now, 0.08);
+        this.masterGain.gain.setTargetAtTime(0.0001, now, 0.06);
       }
       this.stopMusicTimer();
       this.syncRainLoop();
@@ -96,11 +112,16 @@ class ShopSoundEngine {
         this.ctx.suspend().catch(() => {});
       }
     } else if (this.enabled) {
+      const resumeAll = () => {
+        if (!this.enabled || this.suspended) return;
+        this.syncRainLoop();
+        this.syncMusicLoop();
+      };
       if (this.ctx.state === "suspended") {
-        this.ctx.resume().catch(() => {});
+        this.ctx.resume().then(resumeAll).catch(() => {});
+      } else {
+        resumeAll();
       }
-      this.syncRainLoop();
-      this.syncMusicLoop();
     }
   }
 
@@ -124,7 +145,17 @@ class ShopSoundEngine {
       this.ctx = new AC();
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.enabled ? 1.0 : 0.0001;
-      this.masterGain.connect(this.ctx.destination);
+
+      // Soft safety compressor prevents clipping when chords + rain + chimes overlap
+      const limiter = this.ctx.createDynamicsCompressor();
+      limiter.threshold.value = -10;
+      limiter.knee.value = 18;
+      limiter.ratio.value = 6;
+      limiter.attack.value = 0.005;
+      limiter.release.value = 0.15;
+
+      this.masterGain.connect(limiter);
+      limiter.connect(this.ctx.destination);
     }
     if (this.ctx.state === "suspended" && !this.suspended && this.enabled) {
       this.ctx.resume().catch(() => {});
@@ -136,7 +167,7 @@ class ShopSoundEngine {
     if (this.noiseBuffer && this.noiseBuffer.sampleRate === ctx.sampleRate) {
       return this.noiseBuffer;
     }
-    // 4-second seamless pink-tinted noise buffer for organic rain & water sprinkle foley
+    // 4-second normalized seamless pink-tinted noise buffer for organic rain & water foley
     const length = ctx.sampleRate * 4;
     const buf = ctx.createBuffer(2, length, ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
@@ -156,11 +187,12 @@ class ShopSoundEngine {
         b3 = 0.8665 * b3 + white * 0.3104856;
         b4 = 0.55 * b4 + white * 0.5329522;
         b5 = -0.7616 * b5 - white * 0.016898;
-        out[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.045;
+        // Normalized to ~0.18 RMS (audible warm texture without needing huge downstream gain)
+        out[i] = Math.max(-0.9, Math.min(0.9, (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.16));
         b6 = white * 0.115926;
       }
-      // Crossfade last 256 samples into start for seamless zero-click loop
-      const fade = 256;
+      // Crossfade last 512 samples into start for seamless zero-click loop
+      const fade = 512;
       for (let i = 0; i < fade; i++) {
         const t = i / fade;
         out[length - fade + i] = out[length - fade + i] * (1 - t) + out[i] * t;
@@ -211,15 +243,15 @@ class ShopSoundEngine {
       src.buffer = this.getNoiseBuffer(ctx);
       src.loop = true;
 
-      // Warm boutique awning rain filter (soft mid-band patter without harsh hiss)
+      // Warm boutique awning rain filter (lush natural patter without harsh hiss)
       const hp = ctx.createBiquadFilter();
       hp.type = "highpass";
       hp.frequency.value = 180;
 
       const lp = ctx.createBiquadFilter();
       lp.type = "lowpass";
-      lp.frequency.value = 950 + this.rainIntensity * 700;
-      lp.Q.value = 0.7;
+      lp.frequency.value = 1150 + this.rainIntensity * 950;
+      lp.Q.value = 0.65;
 
       const gain = ctx.createGain();
       gain.gain.value = 0.0001;
@@ -236,10 +268,10 @@ class ShopSoundEngine {
     }
 
     const now = ctx.currentTime;
-    const targetGain = 0.045 + this.rainIntensity * 0.085;
-    this.rainFilter.frequency.setTargetAtTime(920 + this.rainIntensity * 720, now, 0.4);
+    const targetGain = 0.16 + this.rainIntensity * 0.22;
+    this.rainFilter.frequency.setTargetAtTime(1150 + this.rainIntensity * 950, now, 0.35);
     this.rainGain.gain.cancelScheduledValues(now);
-    this.rainGain.gain.setTargetAtTime(targetGain, now, 0.45);
+    this.rainGain.gain.setTargetAtTime(targetGain, now, 0.35);
   }
 
   private stopMusicTimer() {
@@ -264,24 +296,33 @@ class ShopSoundEngine {
     }, 3200);
   }
 
-  /** Plays one soft warm Rhodes electric piano chord + delicate pentatonic sparkle */
+  /** Plays one warm Rhodes electric piano chord + delicate pentatonic sparkle */
   private playRhodesBar() {
     const ctx = this.ensureCtx();
-    if (!ctx || !this.masterGain || ctx.state !== "running") return;
+    if (!ctx || !this.masterGain) return;
+    if (ctx.state === "suspended") {
+      ctx
+        .resume()
+        .then(() => {
+          if (this.enabled && this.musicEnabled && !this.suspended) this.playRhodesBar();
+        })
+        .catch(() => {});
+      return;
+    }
 
     const chord = LOFI_CHORDS[this.chordStep % LOFI_CHORDS.length];
-    const now = ctx.currentTime + 0.04;
+    const now = ctx.currentTime + 0.03;
 
     const filter = ctx.createBiquadFilter();
     filter.type = "lowpass";
-    filter.frequency.setValueAtTime(this.isNight ? 1150 : 1550, now);
-    filter.Q.value = 0.6;
+    filter.frequency.setValueAtTime(this.isNight ? 1700 : 2250, now);
+    filter.Q.value = 0.7;
     filter.connect(this.masterGain);
 
-    // Warm electric piano chord voicing with gentle staggered harp-like attack
+    // Warm electric piano chord voicing with staggered harp-like attack & parallel bell overtone
     chord.forEach((freq, idx) => {
       const start = now + idx * 0.045;
-      const dur = 2.85;
+      const dur = 2.95;
       const osc = ctx.createOscillator();
       const overtone = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -291,30 +332,31 @@ class ShopSoundEngine {
       osc.frequency.setValueAtTime(freq, start);
       overtone.type = "triangle";
       overtone.frequency.setValueAtTime(freq * 2, start);
-      overtone.detune.setValueAtTime(idx % 2 === 0 ? 3 : -3, start);
+      overtone.detune.setValueAtTime(idx % 2 === 0 ? 3.5 : -3.5, start);
 
-      const peak = (this.isNight ? 0.011 : 0.013) * (idx === 0 ? 1.15 : 0.85);
+      const peak = (this.isNight ? 0.068 : 0.082) * (idx === 0 ? 1.15 : 0.85);
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(peak, start + 0.03);
-      gain.gain.exponentialRampToValueAtTime(peak * 0.45, start + 0.9);
+      gain.gain.exponentialRampToValueAtTime(peak, start + 0.028);
+      gain.gain.exponentialRampToValueAtTime(peak * 0.48, start + 0.95);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
 
+      // Parallel bell tine attack routed directly into filter (not attenuated by main gain!)
       overGain.gain.setValueAtTime(0.0001, start);
-      overGain.gain.exponentialRampToValueAtTime(peak * 0.22, start + 0.018);
-      overGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.65);
+      overGain.gain.exponentialRampToValueAtTime(peak * 0.28, start + 0.016);
+      overGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.7);
 
       osc.connect(gain);
       overtone.connect(overGain);
-      overGain.connect(gain);
       gain.connect(filter);
+      overGain.connect(filter);
 
       osc.start(start);
       overtone.start(start);
       osc.stop(start + dur + 0.05);
-      overtone.stop(start + 0.72);
+      overtone.stop(start + 0.75);
     });
 
-    // Soft sparse melody bell note on alternating half-bars
+    // Sparse cozy bell melody note on half-bars
     if (this.chordStep % 2 === 0 || this.chordStep % 4 === 3) {
       const noteFreq = LOFI_MELODY[this.chordStep % LOFI_MELODY.length];
       const start = now + 1.45;
@@ -323,12 +365,12 @@ class ShopSoundEngine {
       osc.type = "sine";
       osc.frequency.setValueAtTime(noteFreq, start);
       g.gain.setValueAtTime(0.0001, start);
-      g.gain.exponentialRampToValueAtTime(0.011, start + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, start + 1.35);
+      g.gain.exponentialRampToValueAtTime(0.075, start + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + 1.4);
       osc.connect(g);
       g.connect(filter);
       osc.start(start);
-      osc.stop(start + 1.4);
+      osc.stop(start + 1.45);
     }
 
     this.chordStep += 1;
@@ -338,31 +380,44 @@ class ShopSoundEngine {
     if (!this.enabled || this.suspended) return;
     const ctx = this.ensureCtx();
     if (!ctx || !this.masterGain) return;
-    const now = ctx.currentTime + startOffset;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-    osc.connect(gain);
-    gain.connect(this.masterGain);
-    osc.start(now);
-    osc.stop(now + duration + 0.02);
+    const schedule = () => {
+      if (!this.enabled || this.suspended || !this.ctx || !this.masterGain) return;
+      const now = this.ctx.currentTime + startOffset;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + duration + 0.03);
+    };
+    if (ctx.state === "running") {
+      schedule();
+    } else {
+      ctx.resume().then(schedule).catch(() => {});
+    }
   }
 
-  /** Soft brass shop wind-chime when the front glass door swings open for a customer */
+  /** Instant warm boutique chime when user turns Sound ON */
+  playWelcomeChime() {
+    this.tone(659.25, 0, 0.32, 0.14, "sine");
+    this.tone(987.77, 0.11, 0.45, 0.13, "sine");
+  }
+
+  /** Brass shop wind-chime when the front glass door swings open for a customer */
   playDoorChime() {
     if (!this.enabled || this.suspended) return;
     const nowMs = Date.now();
     if (nowMs - this.lastDoorChimeAt < 4500) return;
     this.lastDoorChimeAt = nowMs;
-    // Warm two-note brass bell (E5 + harmonic shimmer -> B4)
-    this.tone(1318.5, 0, 0.55, 0.024, "sine");
-    this.tone(2637.0, 0, 0.22, 0.008, "sine");
-    this.tone(987.77, 0.17, 0.65, 0.022, "sine");
-    this.tone(1975.5, 0.17, 0.25, 0.007, "sine");
+    this.tone(1318.5, 0, 0.55, 0.13, "sine");
+    this.tone(2637.0, 0, 0.24, 0.04, "sine");
+    this.tone(987.77, 0.17, 0.65, 0.12, "sine");
+    this.tone(1975.5, 0.17, 0.26, 0.035, "sine");
   }
 
   /** Gentle filtered water sprinkle burst when Shah or Aisyah waters an indoor plant */
@@ -374,31 +429,36 @@ class ShopSoundEngine {
     const ctx = this.ensureCtx();
     if (!ctx || !this.masterGain) return;
 
-    const now = ctx.currentTime;
-    const src = ctx.createBufferSource();
-    src.buffer = this.getNoiseBuffer(ctx);
-    const bp = ctx.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.frequency.setValueAtTime(2100, now);
-    bp.frequency.exponentialRampToValueAtTime(1450, now + 0.9);
-    bp.Q.value = 1.6;
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.045, now + 0.15);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.05);
+    const trigger = () => {
+      if (!this.ctx || !this.masterGain) return;
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.getNoiseBuffer(this.ctx);
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(1900, now);
+      bp.frequency.exponentialRampToValueAtTime(1250, now + 0.95);
+      bp.Q.value = 1.4;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.32, now + 0.15);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
 
-    src.connect(bp);
-    bp.connect(gain);
-    gain.connect(this.masterGain);
-    src.start(now, Math.random() * 2.0, 1.1);
+      src.connect(bp);
+      bp.connect(gain);
+      gain.connect(this.masterGain);
+      src.start(now, Math.random() * 2.0, 1.2);
+    };
+    if (ctx.state === "running") trigger();
+    else ctx.resume().then(trigger).catch(() => {});
   }
 
   /** Delicate ceramic mug clink when Shah & Aisyah enjoy their cozy tea break */
   playTeaClink() {
     if (!this.enabled || this.suspended) return;
-    this.tone(2480, 0, 0.11, 0.022, "sine");
-    this.tone(3320, 0.005, 0.09, 0.015, "sine");
-    this.tone(2610, 0.16, 0.14, 0.016, "sine");
+    this.tone(2480, 0, 0.13, 0.11, "sine");
+    this.tone(3320, 0.006, 0.1, 0.075, "sine");
+    this.tone(2610, 0.16, 0.15, 0.085, "sine");
   }
 
   playForEvent(kind: ShopEventKind) {
@@ -406,44 +466,40 @@ class ShopSoundEngine {
     switch (kind) {
       case "new_order":
       case "quotation":
-        // Gentle boutique notification chime
-        this.tone(659.25, 0, 0.28, 0.055, "triangle");
-        this.tone(880, 0.13, 0.44, 0.05, "sine");
-        this.tone(1318.5, 0.14, 0.3, 0.018, "sine");
+        this.tone(659.25, 0, 0.3, 0.16, "triangle");
+        this.tone(880, 0.13, 0.46, 0.16, "sine");
+        this.tone(1318.5, 0.14, 0.32, 0.07, "sine");
         break;
       case "payment":
-        // Bright warm payment sparkle
-        this.tone(783.99, 0, 0.24, 0.045, "sine");
-        this.tone(1046.5, 0.09, 0.36, 0.055, "sine");
-        this.tone(1318.5, 0.18, 0.48, 0.04, "sine");
-        this.tone(1567.98, 0.26, 0.42, 0.022, "sine");
+        this.tone(783.99, 0, 0.25, 0.15, "sine");
+        this.tone(1046.5, 0.09, 0.38, 0.17, "sine");
+        this.tone(1318.5, 0.18, 0.5, 0.14, "sine");
+        this.tone(1567.98, 0.26, 0.44, 0.09, "sine");
         break;
       case "confirmed":
       case "assembly":
-        // Crisp wooden brick snap double-tap
-        this.tone(523.25, 0, 0.11, 0.042, "triangle");
-        this.tone(659.25, 0.09, 0.14, 0.042, "triangle");
+        this.tone(523.25, 0, 0.12, 0.15, "triangle");
+        this.tone(659.25, 0.09, 0.15, 0.15, "triangle");
         break;
       case "ready":
       case "pickup_handover":
       case "rider_handover":
       case "completed":
-        // Warm major chord arpeggio
-        this.tone(523.25, 0, 0.32, 0.042, "sine");
-        this.tone(659.25, 0.08, 0.36, 0.042, "sine");
-        this.tone(783.99, 0.16, 0.48, 0.048, "sine");
-        this.tone(1046.5, 0.24, 0.52, 0.028, "sine");
+        this.tone(523.25, 0, 0.34, 0.14, "sine");
+        this.tone(659.25, 0.08, 0.38, 0.14, "sine");
+        this.tone(783.99, 0.16, 0.5, 0.16, "sine");
+        this.tone(1046.5, 0.24, 0.54, 0.11, "sine");
         break;
       case "cancelled":
-        this.tone(440, 0, 0.22, 0.036, "sine");
-        this.tone(349.23, 0.14, 0.34, 0.032, "sine");
+        this.tone(440, 0, 0.24, 0.14, "sine");
+        this.tone(349.23, 0.14, 0.36, 0.12, "sine");
         break;
     }
   }
 
   playClick() {
     if (!this.enabled || this.suspended) return;
-    this.tone(740, 0, 0.06, 0.024, "sine");
+    this.tone(740, 0, 0.08, 0.11, "sine");
   }
 }
 
