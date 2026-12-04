@@ -18,7 +18,7 @@ import {
   props,
 } from "./lib/index.js";
 
-/** Front facade design of the Ayasha Blooms shoplot. "classic" is the original plain white box. */
+/** Front facade design of the Ayasha Blooms shoplot. "boutique" is the live design Shah chose (4 Dec); "classic" is the original plain white box. */
 export type ShopExteriorStyle = "classic" | "boutique" | "garden";
 
 export interface FrontWindowSpec {

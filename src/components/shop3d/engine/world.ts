@@ -464,7 +464,7 @@ export function buildShopWorld(
   initialPreset: ShopAtmospherePreset,
   opts: { exterior?: ShopExteriorStyle } = {},
 ): BuiltShopWorld {
-  const exteriorStyle: ShopExteriorStyle = opts.exterior ?? "classic";
+  const exteriorStyle: ShopExteriorStyle = opts.exterior ?? "boutique";
   const extSpec = exteriorSpec(exteriorStyle);
   const { M } = arch;
 
