@@ -9,6 +9,7 @@ import type {
 import type { CustomerEmoteKind, LoungeSeatAnchor, PooledCustomer } from "./customers";
 import type { CarParkingBay, MotoParkingBay, PooledCustomerCar, PooledCustomerMoto, PooledRoadVehicle } from "./traffic";
 import { buildAyamGepukShah } from "./ayamGepukShah";
+import { buildSupercar, type BuiltSupercar } from "./supercar";
 import { buildShopExterior, exteriorSpec, type ShopExteriorStyle } from "./exterior";
 import {
   THREE,
@@ -661,6 +662,7 @@ export function buildShopWorld(
     null,
   ];
   const carBays: CarParkingBay[] = [];
+  let supercar: BuiltSupercar | null = null;
   (pk.userData.anchors.bays as { x: number; z: number; ry: number }[]).forEach((b, i) => {
     const c = STATIC_NEIGHBOR_CARS[i];
     if (c) {
@@ -677,6 +679,9 @@ export function buildShopWorld(
         plate: "VED 7472",
         steer: -0.08,
       });
+    } else if (i === 7) {
+      // Bay 7 in front of the boutique: Shah's original plum supercar, parked nose out
+      supercar = buildSupercar({ parent: pk, x: b.x, z: b.z + 0.1, ry: 0, plate: "AB 1" });
     } else if (i >= 5) {
       const wx = -8.2 + b.x;
       const wz = 7.6 + b.z;
@@ -1448,6 +1453,7 @@ export function buildShopWorld(
     upperWindowGlowMat.emissiveIntensity = isNight ? 0.95 : preset === "golden" ? 0.35 : 0.0;
     upperWindowGlowMat.opacity = isNight ? 0.78 : preset === "golden" ? 0.52 : 0.42;
     exterior?.setAtmosphere(preset);
+    (supercar as BuiltSupercar | null)?.setNight(isNight);
     town.setTownNight(isNight);
     ayamGepukShah.setAtmosphere(preset);
     for (const lamp of streetLamps) {
