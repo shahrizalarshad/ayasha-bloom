@@ -9,6 +9,7 @@ import type {
 import type { CustomerEmoteKind, LoungeSeatAnchor, PooledCustomer } from "./customers";
 import type { CarParkingBay, MotoParkingBay, PooledCustomerCar, PooledCustomerMoto, PooledRoadVehicle } from "./traffic";
 import { buildAyamGepukShah } from "./ayamGepukShah";
+import { buildShopExterior, exteriorSpec, type ShopExteriorStyle } from "./exterior";
 import {
   THREE,
   scene,
@@ -459,7 +460,12 @@ function disposeGroupChildren(g: THREE_NS.Group) {
   }
 }
 
-export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWorld {
+export function buildShopWorld(
+  initialPreset: ShopAtmospherePreset,
+  opts: { exterior?: ShopExteriorStyle } = {},
+): BuiltShopWorld {
+  const exteriorStyle: ShopExteriorStyle = opts.exterior ?? "boutique";
+  const extSpec = exteriorSpec(exteriorStyle);
   const { M } = arch;
 
   // Interior B — Luxe Boutique (approved by Shah: blush plaster, light marble floor, plum feature wall, brass frames)
@@ -583,38 +589,41 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     w: 12.6,
     d: 18.8,
     h: 3.6,
-    outer: M.plaster(WHITE),
+    outer: M.plaster(extSpec.upperWall),
     floor: M.concrete(),
     ceiling: "plain",
     skirting: false,
     walls: {
-      front: { openings: [-4.5, -1.5, 1.5, 4.5].map((c) => ({ type: "window", c, w: 1.9, h: 1.4, sill: 1.8, style: "fixed", cols: 2 })) },
+      front: { openings: extSpec.frontWindows.map((fw) => ({ type: "window", style: "fixed", ...fw })) },
       right: { openings: [2.6, 6.6, 10.6, 14.6].map((at) => ({ type: "window", at, w: 1.9, h: 1.4, sill: 1.8, style: "fixed", cols: 2 })) },
     },
   });
-  arch.flatRoof({ parent: upperStorey, y: 7.55, z: -6.8, w: 12.6, d: 18.8, parapet: 0.6, wall: M.plaster(WHITE) });
+  arch.flatRoof({ parent: upperStorey, y: 7.55, z: -6.8, w: 12.6, d: 18.8, parapet: 0.6, wall: M.plaster(extSpec.upperWall) });
   box(1.8, 1.3, 1.8, mat("#d9d9d6", { roughness: 0.5 }), -3, 8.45, -12, upperStorey);
   box(0.9, 0.5, 0.7, mat("#c9c9c9"), 3, 8.05, -3, upperStorey);
   box(12.6, 0.16, 2.4, mat("#ebe6dc"), 0, 3.87, 1.4, upperStorey);
   box(12.6, 0.5, 0.3, mat(WHITE), 0, 3.55, 2.45, upperStorey);
-  [-6.1, 0, 6.1].forEach((x) => arch.column({ x, z: 2.4, w: 0.4, h: 3.8, material: M.plaster(WHITE) }));
-  [-4.5, -1.5, 1.5, 4.5].forEach((x) => box(2.2, 0.08, 0.5, mat(WHITE), x, 7.25, 2.85, upperStorey));
+  if (exteriorStyle === "classic") {
+    [-6.1, 0, 6.1].forEach((x) => arch.column({ x, z: 2.4, w: 0.4, h: 3.8, material: M.plaster(WHITE) }));
+    [-4.5, -1.5, 1.5, 4.5].forEach((x) => box(2.2, 0.08, 0.5, mat(WHITE), x, 7.25, 2.85, upperStorey));
+  }
+  const exterior = buildShopExterior(exteriorStyle, upperStorey);
   [2.6, 6.6, 10.6, 14.6].forEach((a) => box(0.5, 0.08, 2.2, mat(WHITE), 6.55, 7.25, 2.6 - 0.2 - a, upperStorey));
 
   // Illuminated exterior brand fascia signs
   const exteriorSigns = group(0, 0, 0, 0, scene!);
-  const frontSign = brandSign(11.8, 1.35, 0, 4.72, 2.67, 0, exteriorSigns, {
-    tagline: "BRICK BOUQUETS · BANGI",
-    variant: "light",
-    scale: 0.95,
-    glow: 0.15,
-  });
-  const sideSign = brandSign(5.2, 1.2, 6.37, 4.75, -9, PI / 2, exteriorSigns, {
-    variant: "light",
-    scale: 0.85,
-    glow: 0.15,
-  });
-  const frontSignMat = (frontSign.userData.faceMat as THREE_NS.MeshStandardMaterial) ?? null;
+  const frontSign = exterior
+    ? null
+    : brandSign(11.8, 1.35, 0, 4.72, 2.67, 0, exteriorSigns, {
+        tagline: "BRICK BOUQUETS · BANGI",
+        variant: "light",
+        scale: 0.95,
+        glow: 0.15,
+      });
+  const sideSign = brandSign(5.2, 1.2, 6.37, 4.75, -9, PI / 2, exteriorSigns, extSpec.sideSign);
+  const frontSignMat = exterior
+    ? exterior.frontSignMat
+    : ((frontSign?.userData.faceMat as THREE_NS.MeshStandardMaterial) ?? null);
   const sideSignMat = (sideSign.userData.faceMat as THREE_NS.MeshStandardMaterial) ?? null;
 
   arch.floor({ x: 0, y: 0.02, z: 1.5, w: 12.6, d: 2.6, t: 0.1, material: M.floorTile("#ddd6c9", 0.4) });
@@ -865,9 +874,9 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     opacity: isInitialNight ? 0.78 : 0.42,
     depthWrite: false,
   });
-  for (const wx of [-4.5, -1.5, 1.5, 4.5]) {
-    const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.78, 1.28), upperWindowGlowMat);
-    pane.position.set(wx, 6.45, 2.42);
+  for (const fw of extSpec.frontWindows) {
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(fw.w - 0.12, fw.h - 0.12), upperWindowGlowMat);
+    pane.position.set(fw.c, 3.95 + fw.sill + fw.h / 2, 2.42);
     upperStorey.add(pane);
   }
   for (const at of [2.6, 6.6, 10.6, 14.6]) {
@@ -1438,6 +1447,7 @@ export function buildShopWorld(initialPreset: ShopAtmospherePreset): BuiltShopWo
     upperWindowGlowMat.color.set(isNight ? "#ffdfaa" : preset === "golden" ? "#f2cfa6" : "#4b5a68");
     upperWindowGlowMat.emissiveIntensity = isNight ? 0.95 : preset === "golden" ? 0.35 : 0.0;
     upperWindowGlowMat.opacity = isNight ? 0.78 : preset === "golden" ? 0.52 : 0.42;
+    exterior?.setAtmosphere(preset);
     town.setTownNight(isNight);
     ayamGepukShah.setAtmosphere(preset);
     for (const lamp of streetLamps) {
