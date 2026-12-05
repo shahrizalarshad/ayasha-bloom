@@ -108,6 +108,8 @@ export const SHOP_WHATSAPP_FALLBACK = "60169214427";
 export const SHOP_WHATSAPP_DISPLAY = "016-921 4427";
 export const SHOP_INSTAGRAM_HANDLE = "@ayasha.blooms";
 export const SHOP_INSTAGRAM_URL = "https://www.instagram.com/ayasha.blooms/";
+/** Terus buka DM Instagram @ayasha.blooms (app atau web). */
+export const SHOP_INSTAGRAM_DM_URL = "https://ig.me/m/ayasha.blooms";
 
 export type WrapColor = {
   id: string;
@@ -348,3 +350,6 @@ export function toRoman(n: number): string {
   }
   return out;
 }
+
+/** Borang order online di katalog. Dimatikan 5 Dis 2026 (Shah): semua item pre-order 7 hari, pelanggan order melalui WhatsApp dulu. Tukar ke true untuk aktifkan semula. */
+export const ONLINE_ORDER_ENABLED = false;

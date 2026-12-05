@@ -18,6 +18,7 @@ import {
   slugify,
   type Product,
   type ShopSettings,
+  ONLINE_ORDER_ENABLED,
 } from "@/lib/catalog";
 import { todayMY } from "@/lib/orders";
 import { submitPublicOrder } from "../actions";
@@ -133,6 +134,7 @@ export default async function ProductPage({ params }: { params: Params }) {
           </dl>
           {meta.hasPlushieNote && <p className="m-note">{c.plushieDisclaimer}</p>}
 
+          {ONLINE_ORDER_ENABLED && (
           <div className="m-order">
             {settings.accepting_orders ? (
               <CustomerOrderForm
@@ -151,10 +153,17 @@ export default async function ProductPage({ params }: { params: Params }) {
               <p className="m-notice">{c.closed}</p>
             )}
           </div>
+          )}
 
           <div className="m-alt">
-            <div className="m-label">{t.publicOrder.quickOrderTitle}</div>
-            <p className="m-note">{t.publicOrder.quickOrderSub}</p>
+            {ONLINE_ORDER_ENABLED ? (
+              <>
+                <div className="m-label">{t.publicOrder.quickOrderTitle}</div>
+                <p className="m-note">{t.publicOrder.quickOrderSub}</p>
+              </>
+            ) : (
+              !settings.accepting_orders && <p className="m-notice">{c.closed}</p>
+            )}
             <CatalogQuickOrder
               productName={product.name}
               priceText={priceText}

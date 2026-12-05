@@ -20,6 +20,7 @@ import {
   type Category,
   type Product,
   type ShopSettings,
+  ONLINE_ORDER_ENABLED,
 } from "@/lib/catalog";
 import { formatDate, todayMY, whatsAppLink } from "@/lib/orders";
 
@@ -271,7 +272,7 @@ export default async function CatalogPage() {
                         leadDays={lead}
                         variant="magazine"
                         lead={
-                          settings.accepting_orders ? (
+                          ONLINE_ORDER_ENABLED && settings.accepting_orders ? (
                             <Link href={href} className="m-btn">
                               {c.orderThis} <span aria-hidden="true">→</span>
                             </Link>
