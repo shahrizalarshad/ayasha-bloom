@@ -57,8 +57,11 @@ describe("shop3d domain helpers", () => {
     expect(matchProductVariant("Kotak Bunga Wild")).toBe("wild-flower-box");
     expect(matchProductVariant("Thumbelina Mini")).toBe("thumbelina-bouquet");
     expect(matchProductVariant("Wild Flower Luxe")).toBe("wild-flower-bouquet");
+    expect(matchProductVariant("Sunflower / Wildflower Bouquet")).toBe("wild-flower-bouquet");
     expect(matchProductVariant("Classic Rose Bouquet")).toBe("rose-bouquet");
     expect(matchProductVariant("Blush Pink Charm")).toBe("pink-bouquet");
+    expect(matchProductVariant("Orchid Bouquet")).toBe("pink-bouquet");
+    expect(matchProductVariant("Peony Bouquet")).toBe("flower-bouquet");
     expect(matchProductVariant("Custom Mix")).toBe("flower-bouquet");
   });
 

@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import type { PublicOrderState } from "@/app/catalog/actions";
-import { depositAmount } from "@/lib/catalog";
+import { WRAP_COLORS, depositAmount, type CatalogAddonId } from "@/lib/catalog";
 import { useT } from "@/lib/i18n/client";
 import { formatDate, formatRM } from "@/lib/orders";
 import { submitWith } from "@/lib/useFormSubmit";
@@ -44,6 +44,7 @@ export function CustomerOrderForm({
   const [date, setDate] = useState("");
   const [fulfilment, setFulfilment] = useState<"pickup" | "hantar">("pickup");
   const [wrapMood, setWrapMood] = useState<string>("");
+  const [selectedAddons, setSelectedAddons] = useState<CatalogAddonId[]>([]);
   const [cardMessage, setCardMessage] = useState("");
   const [specialNotes, setSpecialNotes] = useState("");
   const [name, setName] = useState("");
@@ -58,7 +59,23 @@ export function CustomerOrderForm({
   const deposit = depositAmount(total, depositPercent);
   const submitForm = submitWith(formAction);
 
-  const combinedDetails = [wrapMood ? `${f.wrapPrefix}: ${wrapMood}` : "", specialNotes.trim()]
+  const addonOptions: { id: CatalogAddonId; label: string }[] = [
+    { id: "gerbera-thumbelina", label: f.addonGerbera },
+    { id: "graduation-plushie", label: f.addonPlushie },
+  ];
+  const selectedAddonLabels = addonOptions
+    .filter((a) => selectedAddons.includes(a.id))
+    .map((a) => a.label);
+
+  function toggleAddon(id: CatalogAddonId) {
+    setSelectedAddons((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  const combinedDetails = [
+    wrapMood ? `${f.wrapPrefix}: ${wrapMood}` : "",
+    selectedAddonLabels.length > 0 ? `${f.addonsPrefix}: ${selectedAddonLabels.join(", ")}` : "",
+    specialNotes.trim(),
+  ]
     .filter(Boolean)
     .join("\n");
 
@@ -208,31 +225,71 @@ export function CustomerOrderForm({
         </div>
       )}
 
-      {/* STEP 2: Wrap Mood & Live Luxury Greeting Card Preview */}
+      {/* STEP 2: Wrap Swatches, Add-Ons & Live Luxury Greeting Card Preview */}
       {step === 2 && (
         <div className="space-y-4">
           <div>
             <span className="label">{f.wrapMood}</span>
+            <p className="mb-2 text-xs text-muted">{f.wrapHint}</p>
             <div className="flex flex-wrap gap-2">
-              {f.wrapMoods.map((mood) => {
-                const on = wrapMood === mood;
+              {WRAP_COLORS.map((swatch) => {
+                const on = wrapMood === swatch.name;
                 return (
                   <button
-                    key={mood}
+                    key={swatch.id}
                     type="button"
                     aria-pressed={on}
-                    onClick={() => setWrapMood(on ? "" : mood)}
-                    className={`min-h-10 cursor-pointer rounded-full border px-3.5 text-xs font-medium transition ${
+                    onClick={() => setWrapMood(on ? "" : swatch.name)}
+                    className={`inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border px-3.5 text-xs font-medium transition ${
                       on
                         ? "border-brand bg-brand-soft text-brand"
                         : "border-line bg-surface text-muted hover:border-brand/40 hover:text-ink"
                     }`}
                   >
-                    {mood}
+                    <span
+                      aria-hidden="true"
+                      className={`size-3.5 shrink-0 rounded-full ${swatch.light ? "border border-ink/25" : "border border-black/10"}`}
+                      style={{ backgroundColor: swatch.hex }}
+                    />
+                    <span>{swatch.name}</span>
                   </button>
                 );
               })}
             </div>
+          </div>
+
+          {/* Optional Separate Add-ons */}
+          <div>
+            <span className="label">{f.addonsLabel}</span>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {addonOptions.map((addon) => {
+                const checked = selectedAddons.includes(addon.id);
+                return (
+                  <button
+                    key={addon.id}
+                    type="button"
+                    aria-pressed={checked}
+                    onClick={() => toggleAddon(addon.id)}
+                    className={`flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-xs font-medium transition ${
+                      checked
+                        ? "border-brand bg-brand-soft text-brand"
+                        : "border-line bg-surface text-muted hover:border-brand/40 hover:text-ink"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`grid size-4 shrink-0 place-items-center rounded border text-[10px] ${
+                        checked ? "border-brand bg-brand text-white" : "border-line bg-canvas"
+                      }`}
+                    >
+                      {checked ? "✓" : ""}
+                    </span>
+                    <span className="leading-snug">{addon.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1.5 text-[11px] text-faint">{f.addonsNote}</p>
           </div>
 
           {/* Live Greeting Card Mockup — Variasi 4 Storybook Brick Garden */}
@@ -312,11 +369,15 @@ export function CustomerOrderForm({
               <div className="font-semibold text-ink">
                 {formatDate(date, lang)} · {fulfilment === "pickup" ? f.pickup : f.delivery}
               </div>
-              {(wrapMood || cardMessage.trim()) && (
+              {(wrapMood || selectedAddonLabels.length > 0 || cardMessage.trim()) && (
                 <div className="text-muted">
-                  {wrapMood ? `${f.wrapPrefix}: ${wrapMood}` : ""}
-                  {wrapMood && cardMessage.trim() ? " · " : ""}
-                  {cardMessage.trim() ? f.cardPreviewLabel : ""}
+                  {[
+                    wrapMood ? `${f.wrapPrefix}: ${wrapMood}` : "",
+                    selectedAddonLabels.length > 0 ? `${f.addonsPrefix}: ${selectedAddonLabels.join(", ")}` : "",
+                    cardMessage.trim() ? f.cardPreviewLabel : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </div>
               )}
             </div>

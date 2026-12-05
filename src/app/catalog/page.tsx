@@ -1,18 +1,24 @@
 import Image from "next/image";
 import Link from "next/link";
 import { BrandEmblem } from "@/components/BrandMark";
+import { CatalogQuickOrder } from "@/components/CatalogQuickOrder";
 import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import {
   DEFAULT_SETTINGS,
+  SHOP_INSTAGRAM_URL,
+  SHOP_WHATSAPP_FALLBACK,
+  WRAP_COLORS,
   addDays,
+  customOrderWhatsAppMessage,
   findEarliestAvailableDate,
+  getProductAuditMeta,
   publicImageUrl,
   type Category,
   type Product,
   type ShopSettings,
 } from "@/lib/catalog";
-import { formatDate, formatRM, todayMY } from "@/lib/orders";
+import { formatDate, formatRM, todayMY, whatsAppLink } from "@/lib/orders";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +41,9 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
 
   const c = t.catalog;
   const settings = { ...DEFAULT_SETTINGS, ...(settingsData ?? {}) } as ShopSettings;
+  const waPhone = settings.whatsapp_phone || SHOP_WHATSAPP_FALLBACK;
+  const customWaHref = whatsAppLink(waPhone, customOrderWhatsAppMessage(lang));
+
   const all = (productData ?? []) as Product[];
   const usedCats = new Set(all.map((p) => p.category_id));
   const categories = ((categoryData ?? []) as Category[]).filter((cat) => usedCats.has(cat.id));
@@ -51,8 +60,15 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
   const thisYear = today.slice(0, 4);
   const shortSlot = earliestSlot ? formatDate(earliestSlot, lang).replace(` ${thisYear}`, "") : null;
 
+  const faqs = [
+    { q: c.faqRushQ, a: c.faqRushA(settings.lead_days) },
+    { q: c.faqPackQ, a: c.faqPackA },
+    { q: c.faqCardQ, a: c.faqCardA },
+    { q: c.faqPayQ, a: c.faqPayA(settings.deposit_percent) },
+  ];
+
   return (
-    <div className="space-y-9">
+    <div className="space-y-10 sm:space-y-12">
       {/* Availability Trust Ribbon */}
       {settings.accepting_orders && shortSlot ? (
         <div className="tag inline-flex flex-wrap items-center gap-x-3 gap-y-1 border border-brand/25 bg-surface px-4 py-2.5 text-[10px] text-brand">
@@ -70,13 +86,25 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
       ) : null}
 
       {/* Editorial Hero */}
-      <div className="max-w-2xl">
+      <div className="max-w-3xl">
         <p className="eyebrow">{c.eyebrow}</p>
         <span aria-hidden="true" className="mt-3 block h-px w-8 bg-brand/45" />
-        <h1 className="display mt-5 text-[2.6rem] leading-[1.02] text-brand sm:text-6xl">{c.hero}</h1>
-        <p className="mt-4 max-w-xl text-[1.12rem] leading-relaxed text-ink/85">{c.intro}</p>
-      </div>
+        <h1 className="display mt-5 text-[2.5rem] leading-[1.03] text-brand sm:text-6xl">{c.hero}</h1>
+        <p className="mt-4 max-w-2xl text-[1.1rem] leading-relaxed text-ink/85">{c.intro}</p>
 
+        {/* Key Clarity Highlights */}
+        <ul className="mt-5 flex flex-wrap gap-2 font-sans text-xs text-brand">
+          {[c.highlightBrick, c.highlightPickup, c.highlightDelivery, c.highlightCard].map((item) => (
+            <li
+              key={item}
+              className="inline-flex items-center gap-1.5 border border-brand/20 bg-surface/90 px-3 py-1.5 font-medium"
+            >
+              <span className="size-1.5 rounded-full bg-brand" aria-hidden="true" />
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
 
       {/* Category / Occasion Chips */}
       {categories.length > 1 && (
@@ -94,12 +122,14 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
           {c.empty}
         </div>
       ) : (
-        <ul className="grid grid-cols-2 gap-x-4 gap-y-9 sm:grid-cols-3 sm:gap-x-7 lg:grid-cols-4">
+        <ul className="grid grid-cols-1 gap-x-5 gap-y-10 min-[420px]:grid-cols-2 sm:grid-cols-3 sm:gap-x-7 lg:grid-cols-4">
           {products.map((p, i) => {
             const img = publicImageUrl(p.image_path);
+            const meta = getProductAuditMeta(p);
+            const priceText = `${p.price_from ? t.common.from : ""}${formatRM(p.price)}`;
             return (
-              <li key={p.id}>
-                <Link href={`/catalog/${p.slug}`} className="group block">
+              <li key={p.id} className="flex flex-col">
+                <Link href={`/catalog/${p.slug}`} className="group block flex-1">
                   <div className="relative aspect-[4/5] overflow-hidden border-[6px] border-surface bg-line-soft shadow-[0_22px_44px_-22px_rgba(94,25,49,0.38)]">
                     {img ? (
                       <Image
@@ -120,20 +150,105 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
                         {c.customisable}
                       </span>
                     )}
+                    <span className="absolute right-2 bottom-2 bg-surface/95 px-2 py-0.5 font-sans text-[10px] font-medium tracking-[0.06em] text-brand">
+                      {c.approxSize(meta.sizeCm)}
+                    </span>
                   </div>
-                  <div className="mt-4 text-center">
-                    <div className="display text-[1.4rem] leading-tight text-brand group-hover:text-brand-dark sm:text-[1.55rem]">{p.name}</div>
-                    <div className="tag mt-1.5 text-[10.5px] text-muted">
-                      {p.price_from && t.common.from}
-                      {formatRM(p.price)}
+                  <div className="mt-3.5 text-center">
+                    <div className="display text-[1.35rem] leading-tight text-brand group-hover:text-brand-dark sm:text-[1.5rem]">
+                      {p.name}
                     </div>
+                    <div className="tag mt-1 text-[10.5px] text-muted">{priceText}</div>
+                    <div className="mt-1.5 flex flex-wrap items-center justify-center gap-1 font-sans text-[10px] text-muted">
+                      <span className="rounded bg-surface px-2 py-0.5 border border-line/80">{c.brickBadge}</span>
+                      {meta.hasPlushieNote && (
+                        <span className="rounded border border-brand/25 bg-brand-soft px-2 py-0.5 font-medium text-brand">
+                          {c.plushieTag}
+                        </span>
+                      )}
+                    </div>
+                    {meta.isThumbelina && (
+                      <p className="mt-1.5 font-sans text-[11px] leading-snug text-muted">{c.thumbelinaMix}</p>
+                    )}
                   </div>
                 </Link>
+
+                <div className="mt-auto pt-1">
+                  <CatalogQuickOrder
+                    productName={p.name}
+                    priceText={priceText}
+                    whatsappPhone={waPhone}
+                    variant="card"
+                  />
+                </div>
               </li>
             );
           })}
         </ul>
       )}
+
+      {/* Wrapping Colours (Fixed Shop Stock Swatches) & Add-Ons Section */}
+      <section className="grid gap-5 lg:grid-cols-2">
+        <div id="wrapping" className="border border-line bg-surface p-6 sm:p-7">
+          <p className="eyebrow">{c.wrapSectionEyebrow}</p>
+          <h2 className="display mt-2 text-[1.8rem] leading-tight text-brand">{c.wrapSectionTitle}</h2>
+          <p className="mt-2 font-sans text-sm leading-relaxed text-muted">{c.wrapSectionIntro}</p>
+
+          <ul className="mt-5 grid grid-cols-2 gap-2.5 font-sans sm:grid-cols-3">
+            {WRAP_COLORS.map((swatch) => (
+              <li
+                key={swatch.id}
+                className="flex items-center gap-2.5 rounded border border-line bg-canvas/70 px-3 py-2.5 text-xs font-medium text-ink"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`size-5 shrink-0 rounded-full ${swatch.light ? "border border-ink/25" : "border border-black/10"}`}
+                  style={{ backgroundColor: swatch.hex }}
+                />
+                <span>{swatch.name}</span>
+              </li>
+            ))}
+          </ul>
+
+          <p className="mt-4 font-sans text-xs text-faint">{c.wrapSectionNote}</p>
+        </div>
+
+        <div id="addons" className="border border-line bg-surface p-6 sm:p-7">
+          <p className="eyebrow">{c.addonsSectionEyebrow}</p>
+          <h2 className="display mt-2 text-[1.8rem] leading-tight text-brand">{c.addonsSectionTitle}</h2>
+          <p className="mt-2 font-sans text-sm leading-relaxed text-muted">{c.addonsSectionIntro}</p>
+
+          <ul className="mt-5 divide-y divide-line-soft font-sans">
+            <li className="flex items-start justify-between gap-3 py-3 first:pt-0">
+              <div>
+                <div className="text-sm font-semibold text-ink">{c.addonGerberaTitle}</div>
+                <p className="mt-0.5 text-xs leading-relaxed text-muted">{c.addonGerberaDesc}</p>
+              </div>
+              <span className="shrink-0 rounded border border-brand/25 bg-brand-soft px-2.5 py-1 text-[10.5px] font-medium text-brand">
+                {c.addonGerberaPrice}
+              </span>
+            </li>
+            <li className="flex items-start justify-between gap-3 py-3">
+              <div>
+                <div className="text-sm font-semibold text-ink">{c.addonPlushieTitle}</div>
+                <p className="mt-0.5 text-xs leading-relaxed text-muted">{c.addonPlushieDesc}</p>
+              </div>
+              <span className="shrink-0 rounded border border-brand/25 bg-brand-soft px-2.5 py-1 text-[10.5px] font-medium text-brand">
+                {c.addonPlushiePrice}
+              </span>
+            </li>
+            <li className="flex items-start justify-between gap-3 pt-3">
+              <div>
+                <div className="text-sm font-semibold text-ink">{c.addonCardTitle}</div>
+                <p className="mt-0.5 text-xs leading-relaxed text-muted">{c.addonCardDesc}</p>
+              </div>
+              <span className="shrink-0 rounded border border-brand/20 bg-canvas px-2.5 py-1 text-[10.5px] font-semibold text-brand">
+                {c.addonCardPrice}
+              </span>
+            </li>
+          </ul>
+        </div>
+      </section>
 
       {/* Brand Trust Strip */}
       <section className="grid grid-cols-1 gap-4 border border-line bg-surface p-6 sm:grid-cols-3 sm:divide-x sm:divide-line sm:p-8">
@@ -148,6 +263,47 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
         <div className="border-t border-line-soft pt-3 sm:border-t-0 sm:pl-5 sm:pt-0">
           <div className="display text-[1.35rem] leading-tight text-brand">{c.trustDepositTitle(settings.deposit_percent)}</div>
           <div className="mt-1 text-[0.98rem] text-muted">{c.trustDepositSub}</div>
+        </div>
+      </section>
+
+      {/* 4-Item Quick FAQ Block */}
+      <section id="faq" className="space-y-4">
+        <div>
+          <p className="eyebrow">{c.faqEyebrow}</p>
+          <h2 className="display mt-2 text-[1.95rem] leading-tight text-brand sm:text-[2.2rem]">{c.faqTitle}</h2>
+        </div>
+        <dl className="grid gap-4 sm:grid-cols-2">
+          {faqs.map((item) => (
+            <div key={item.q} className="border border-line bg-surface p-5 font-sans">
+              <dt className="text-sm font-semibold text-brand">{item.q}</dt>
+              <dd className="mt-1.5 text-xs leading-relaxed text-muted">{item.a}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      {/* Direct WhatsApp & Instagram Custom Order Strip */}
+      <section className="border border-brand/25 bg-surface p-6 text-center sm:p-8">
+        <p className="eyebrow">{c.customEyebrow}</p>
+        <h2 className="display mt-2 text-[1.85rem] leading-tight text-brand sm:text-[2.2rem]">{c.customTitle}</h2>
+        <p className="mx-auto mt-2 max-w-xl font-sans text-sm leading-relaxed text-muted">{c.customIntro}</p>
+        <div className="mt-5 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
+          <a
+            href={customWaHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn w-full bg-[#1f8f4e] text-white hover:bg-[#187540] sm:w-auto"
+          >
+            {c.customWaBtn}
+          </a>
+          <a
+            href={SHOP_INSTAGRAM_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-secondary w-full sm:w-auto"
+          >
+            {c.customIgBtn} ↗
+          </a>
         </div>
       </section>
     </div>

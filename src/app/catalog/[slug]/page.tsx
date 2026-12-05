@@ -3,10 +3,19 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BrandEmblem } from "@/components/BrandMark";
+import { CatalogQuickOrder } from "@/components/CatalogQuickOrder";
 import { CustomerOrderForm } from "@/components/CustomerOrderForm";
 import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
-import { DEFAULT_SETTINGS, addDays, publicImageUrl, type Product, type ShopSettings } from "@/lib/catalog";
+import {
+  DEFAULT_SETTINGS,
+  SHOP_WHATSAPP_FALLBACK,
+  addDays,
+  getProductAuditMeta,
+  publicImageUrl,
+  type Product,
+  type ShopSettings,
+} from "@/lib/catalog";
 import { formatRM, todayMY } from "@/lib/orders";
 import { submitPublicOrder } from "../actions";
 
@@ -41,11 +50,15 @@ export default async function ProductPage({ params }: { params: Params }) {
   const closedDates = ((closed ?? []) as { day: string }[]).map((c) => c.day);
   const fullDates = (full ?? []) as string[];
   const img = publicImageUrl(product.image_path);
+  const meta = getProductAuditMeta(product);
+  const c = t.catalog;
+  const priceText = `${product.price_from ? t.common.from : ""}${formatRM(product.price)}`;
+  const waPhone = settings.whatsapp_phone || SHOP_WHATSAPP_FALLBACK;
 
   return (
     <div className="space-y-5">
       <Link href="/catalog" className="tag inline-flex min-h-10 items-center text-[10.5px] text-muted hover:text-brand">
-        {t.catalog.back}
+        {c.back}
       </Link>
       <div className="grid gap-6 lg:grid-cols-2 lg:gap-12">
         <div className="relative aspect-[4/5] overflow-hidden border-[7px] border-surface bg-line-soft shadow-[0_26px_54px_-22px_rgba(94,25,49,0.38)] lg:sticky lg:top-24 lg:self-start">
@@ -56,23 +69,37 @@ export default async function ProductPage({ params }: { params: Params }) {
               <BrandEmblem className="size-16 opacity-30" />
             </div>
           )}
+          <span className="absolute right-3 bottom-3 bg-surface/95 px-2.5 py-1 font-sans text-xs font-medium tracking-[0.06em] text-brand">
+            {c.approxSizeDetail(meta.sizeCm)}
+          </span>
         </div>
 
         <div className="space-y-6">
           <div>
-            <h1 className="display text-[2.5rem] leading-[1.02] text-brand sm:text-[3.4rem]">{product.name}</h1>
-            <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
-              <p className="display text-[1.7rem] text-ink">
-                {product.price_from && t.common.from}
-                {formatRM(product.price)}
-              </p>
+            <p className="eyebrow">{c.brickBadgeFull}</p>
+            <h1 className="display mt-2 text-[2.5rem] leading-[1.02] text-brand sm:text-[3.4rem]">{product.name}</h1>
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <p className="display text-[1.7rem] text-ink">{priceText}</p>
               <span className="tag inline-flex items-center gap-2 border border-brand/25 px-3 py-1.5 text-[10px] text-brand">
                 <span className="size-1.5 bg-brand" aria-hidden="true" />
-                {t.catalog.readyIn(settings.lead_days)}
+                {c.readyIn(settings.lead_days)}
+              </span>
+              <span className="tag inline-flex items-center border border-line bg-surface px-3 py-1.5 text-[10px] text-muted">
+                {c.approxSize(meta.sizeCm)}
               </span>
             </div>
             {product.description && (
               <p className="mt-5 text-[1.1rem] leading-relaxed whitespace-pre-line text-ink/85">{product.description}</p>
+            )}
+            {meta.isThumbelina && (
+              <p className="mt-3 rounded-lg border border-line bg-surface px-3.5 py-2.5 font-sans text-xs font-medium text-brand">
+                {c.thumbelinaMix}
+              </p>
+            )}
+            {meta.hasPlushieNote && (
+              <p className="mt-3 rounded-lg border border-brand/25 bg-brand-soft/80 px-3.5 py-2.5 font-sans text-xs leading-relaxed text-brand">
+                {c.plushieDisclaimer}
+              </p>
             )}
           </div>
 
@@ -91,9 +118,16 @@ export default async function ProductPage({ params }: { params: Params }) {
             />
           ) : (
             <div className="rounded-2xl border border-line bg-surface px-5 py-4 text-sm text-muted">
-              {t.catalog.closed}
+              {c.closed}
             </div>
           )}
+
+          <CatalogQuickOrder
+            productName={product.name}
+            priceText={priceText}
+            whatsappPhone={waPhone}
+            variant="detail"
+          />
         </div>
       </div>
     </div>

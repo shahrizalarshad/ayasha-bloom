@@ -94,6 +94,144 @@ const IMAGE_TYPES: Record<string, string> = {
   "image/webp": "webp",
 };
 
+export const SHOP_WHATSAPP_FALLBACK = "60169214427";
+export const SHOP_WHATSAPP_DISPLAY = "016-921 4427";
+export const SHOP_INSTAGRAM_HANDLE = "@ayasha.blooms";
+export const SHOP_INSTAGRAM_URL = "https://www.instagram.com/ayasha.blooms/";
+
+export type WrapColor = {
+  id: string;
+  name: string;
+  hex: string;
+  light?: boolean;
+};
+
+/** Pilihan warna kertas wrapping & ribbon tetap mengikut stok kedai (audit katalog). */
+export const WRAP_COLORS: readonly WrapColor[] = [
+  { id: "blush", name: "Blush", hex: "#F4C2C2" },
+  { id: "navy", name: "Navy", hex: "#1E293B" },
+  { id: "black", name: "Black", hex: "#18181B" },
+  { id: "white", name: "White", hex: "#FFFFFF", light: true },
+  { id: "hot-pink", name: "Hot Pink", hex: "#EC4899" },
+] as const;
+
+export type CatalogAddonId = "gerbera-thumbelina" | "graduation-plushie";
+
+export const CATALOG_ADDON_IDS: readonly CatalogAddonId[] = [
+  "gerbera-thumbelina",
+  "graduation-plushie",
+] as const;
+
+export type ProductAuditMeta = {
+  kind: "bouquet" | "box";
+  sizeCm: string;
+  hasPlushieNote: boolean;
+  isThumbelina: boolean;
+};
+
+/** Metadata saiz anggaran & nota add-on berdasarkan nama atau slug produk. */
+export function getProductAuditMeta(product: Pick<Product, "name" | "slug">): ProductAuditMeta {
+  const text = `${product.slug ?? ""} ${product.name ?? ""}`.toLowerCase();
+  const isBox = text.includes("box") || text.includes("kotak");
+  const isThumbelina = text.includes("thumb");
+  const isRose = text.includes("rose") || text.includes("ros");
+  const isPetite = text.includes("petite");
+
+  if (isBox) {
+    return {
+      kind: "box",
+      sizeCm: isPetite ? "~15 × 18 cm" : "~18 × 22 cm",
+      hasPlushieNote: false,
+      isThumbelina: false,
+    };
+  }
+
+  return {
+    kind: "bouquet",
+    sizeCm: isThumbelina ? "~45 cm" : "~35 cm",
+    hasPlushieNote: isThumbelina || isRose,
+    isThumbelina,
+  };
+}
+
+/** Mesej WhatsApp pra-isi untuk order pantas terus dari kad/halaman produk. */
+export function catalogWhatsAppMessage(
+  productName: string,
+  priceText: string,
+  lang: "en" | "ms" = "en",
+): string {
+  if (lang === "ms") {
+    return [
+      `Salam Ayasha Blooms! Saya berminat nak order:`,
+      `• Item: ${productName} (${priceText})`,
+      `• Warna wrap (Blush / Navy / Black / White / Hot Pink): `,
+      `• Tarikh perlu: `,
+      `• Pickup (Bangi / Putrajaya) atau Lalamove: `,
+      `• Add-on (Gerbera Thumbelina / Teddy Bear — pilihan): `,
+      `• Mesej kad ucapan percuma: `,
+    ].join("\n");
+  }
+  return [
+    `Hi Ayasha Blooms! I'd like to order:`,
+    `• Item: ${productName} (${priceText})`,
+    `• Wrap colour (Blush / Navy / Black / White / Hot Pink): `,
+    `• Date needed: `,
+    `• Self-pickup (Bangi / Putrajaya) or Lalamove: `,
+    `• Add-on (Gerbera Thumbelina / Teddy Bear — optional): `,
+    `• Free wish card message: `,
+  ].join("\n");
+}
+
+/** Templat ringkas untuk disalin dan ditampal ke Instagram DM @ayasha.blooms. */
+export function catalogIgDmTemplate(
+  productName: string,
+  priceText: string,
+  lang: "en" | "ms" = "en",
+): string {
+  if (lang === "ms") {
+    return [
+      `Hi @ayasha.blooms! Saya nak order:`,
+      `Item: ${productName} (${priceText})`,
+      `Warna wrap: Blush / Navy / Black / White / Hot Pink`,
+      `Tarikh perlu: `,
+      `Cara terima: Pickup (Bangi / Putrajaya) / Lalamove`,
+      `Add-on: Tiada / Gerbera Thumbelina / Teddy Bear`,
+      `Kad ucapan percuma: `,
+    ].join("\n");
+  }
+  return [
+    `Hi @ayasha.blooms! I'd like to order:`,
+    `Item: ${productName} (${priceText})`,
+    `Wrap colour: Blush / Navy / Black / White / Hot Pink`,
+    `Date needed: `,
+    `Fulfilment: Pickup (Bangi / Putrajaya) / Lalamove`,
+    `Add-on: None / Gerbera Thumbelina / Teddy Bear`,
+    `Free wish card: `,
+  ].join("\n");
+}
+
+/** Mesej WhatsApp untuk tempahan custom. */
+export function customOrderWhatsAppMessage(lang: "en" | "ms" = "en"): string {
+  if (lang === "ms") {
+    return [
+      `Salam Ayasha Blooms! Saya nak tanya untuk custom order bunga blok:`,
+      `• Majlis / Occasion: `,
+      `• Warna wrap (Blush / Navy / Black / White / Hot Pink): `,
+      `• Bajet anggaran: RM`,
+      `• Tarikh perlu: `,
+      `• Pickup (Bangi / Putrajaya) atau Lalamove: `,
+    ].join("\n");
+  }
+  return [
+    `Hi Ayasha Blooms! I'd like to enquire about a custom brick flower order:`,
+    `• Occasion: `,
+    `• Wrap colour (Blush / Navy / Black / White / Hot Pink): `,
+    `• Estimated budget: RM`,
+    `• Date needed: `,
+    `• Pickup (Bangi / Putrajaya) or Lalamove: `,
+  ].join("\n");
+}
+
 /** Semak fail gambar dari borang. Pulangkan null jika tiada fail. */
 export function readImage(
   raw: FormDataEntryValue | null,

@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { addDays, depositAmount, findEarliestAvailableDate, slugify } from "./catalog";
+import {
+  WRAP_COLORS,
+  addDays,
+  catalogIgDmTemplate,
+  catalogWhatsAppMessage,
+  customOrderWhatsAppMessage,
+  depositAmount,
+  findEarliestAvailableDate,
+  getProductAuditMeta,
+  slugify,
+} from "./catalog";
 
 describe("slugify", () => {
   it("buat slug dari nama", () => {
@@ -28,5 +38,70 @@ describe("findEarliestAvailableDate", () => {
   });
   it("pulangkan null jika semua tarikh penuh", () => {
     expect(findEarliestAvailableDate("2026-11-25", "2026-11-26", ["2026-11-25", "2026-11-26"])).toBeNull();
+  });
+});
+
+describe("catalogue audit helpers", () => {
+  it("mempunyai 5 warna wrap tetap mengikut audit", () => {
+    expect(WRAP_COLORS.map((w) => [w.name, w.hex])).toEqual([
+      ["Blush", "#F4C2C2"],
+      ["Navy", "#1E293B"],
+      ["Black", "#18181B"],
+      ["White", "#FFFFFF"],
+      ["Hot Pink", "#EC4899"],
+    ]);
+  });
+
+  it("mengembalikan saiz anggaran dan nota add-on tepat untuk semua 7 produk", () => {
+    expect(getProductAuditMeta({ name: "Peony Bouquet", slug: "flower-bouquet" })).toEqual({
+      kind: "bouquet",
+      sizeCm: "~35 cm",
+      hasPlushieNote: false,
+      isThumbelina: false,
+    });
+    expect(getProductAuditMeta({ name: "Orchid Bouquet", slug: "pink-bouquet" }).sizeCm).toBe("~35 cm");
+    expect(getProductAuditMeta({ name: "Sunflower / Wildflower Bouquet", slug: "wild-flower-bouquet" }).sizeCm).toBe("~35 cm");
+    expect(getProductAuditMeta({ name: "Thumbelina Bouquet", slug: "thumbelina-bouquet" })).toEqual({
+      kind: "bouquet",
+      sizeCm: "~45 cm",
+      hasPlushieNote: true,
+      isThumbelina: true,
+    });
+    expect(getProductAuditMeta({ name: "Rose Bouquet", slug: "rose-bouquet" })).toEqual({
+      kind: "bouquet",
+      sizeCm: "~35 cm",
+      hasPlushieNote: true,
+      isThumbelina: false,
+    });
+    expect(getProductAuditMeta({ name: "Wild Flower Box", slug: "wild-flower-box" })).toEqual({
+      kind: "box",
+      sizeCm: "~18 × 22 cm",
+      hasPlushieNote: false,
+      isThumbelina: false,
+    });
+    expect(getProductAuditMeta({ name: "Petite Flower Box", slug: "petite-flower-box" })).toEqual({
+      kind: "box",
+      sizeCm: "~15 × 18 cm",
+      hasPlushieNote: false,
+      isThumbelina: false,
+    });
+  });
+
+  it("menjana mesej WhatsApp pra-isi dan templat IG DM dwibahasa", () => {
+    const waEn = catalogWhatsAppMessage("Peony Bouquet", "RM100.00", "en");
+    expect(waEn).toContain("Peony Bouquet (RM100.00)");
+    expect(waEn).toContain("Blush / Navy / Black / White / Hot Pink");
+    expect(waEn).toContain("Bangi / Putrajaya");
+
+    const waMs = catalogWhatsAppMessage("Orchid Bouquet", "RM100.00", "ms");
+    expect(waMs).toContain("Orchid Bouquet (RM100.00)");
+    expect(waMs).toContain("Gerbera Thumbelina");
+
+    const igMs = catalogIgDmTemplate("Thumbelina Bouquet", "RM249.00", "ms");
+    expect(igMs).toContain("@ayasha.blooms");
+    expect(igMs).toContain("Thumbelina Bouquet (RM249.00)");
+
+    expect(customOrderWhatsAppMessage("en")).toContain("custom brick flower");
+    expect(customOrderWhatsAppMessage("ms")).toContain("custom order bunga blok");
   });
 });

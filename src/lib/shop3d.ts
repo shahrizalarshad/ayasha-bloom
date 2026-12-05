@@ -145,9 +145,12 @@ export function matchProductVariant(design: string, slug?: string | null): ShopB
   if (text.includes("petite")) return "petite-flower-box";
   if (text.includes("box") || text.includes("kotak")) return "wild-flower-box";
   if (text.includes("thumb")) return "thumbelina-bouquet";
-  if (text.includes("wild")) return "wild-flower-bouquet";
+  if (text.includes("wild") || text.includes("sunflower")) return "wild-flower-bouquet";
   if (text.includes("rose") || text.includes("ros")) return "rose-bouquet";
-  if (text.includes("pink") || text.includes("blush")) return "pink-bouquet";
+  if (text.includes("pink") || text.includes("blush") || text.includes("orchid") || text.includes("orkid")) {
+    return "pink-bouquet";
+  }
+  if (text.includes("peony")) return "flower-bouquet";
   return "flower-bouquet";
 }
 
