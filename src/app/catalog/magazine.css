@@ -124,12 +124,13 @@
   color: var(--muted);
 }
 .mag .m-plate-caption a {
-  text-decoration: none;
   color: var(--wine);
+  text-decoration: underline;
+  text-decoration-color: rgba(123, 35, 65, 0.45);
+  text-underline-offset: 4px;
 }
 .mag .m-plate-caption a:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  text-decoration-color: var(--wine);
 }
 .mag .m-tagline {
   text-align: center;
@@ -668,7 +669,8 @@
   font-style: italic;
   text-transform: none;
   font-weight: 500;
-  color: var(--rose);
+  /* Slightly deeper than --rose so the large italic word keeps 3:1 contrast on paper. */
+  color: #b8667f;
 }
 .mag .m-statement > p {
   max-width: 46ch;
