@@ -95,7 +95,8 @@ describe("catalogue audit helpers", () => {
 
     const waMs = catalogWhatsAppMessage("Orchid Bouquet", "RM100.00", "ms");
     expect(waMs).toContain("Orchid Bouquet (RM100.00)");
-    expect(waMs).toContain("Gerbera Thumbelina");
+    expect(waMs).toContain("Teddy Bear");
+    expect(waMs).not.toContain("Gerbera");
 
     const igMs = catalogIgDmTemplate("Thumbelina Bouquet", "RM249.00", "ms");
     expect(igMs).toContain("@ayasha.blooms");
