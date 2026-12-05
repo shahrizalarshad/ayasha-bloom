@@ -482,7 +482,7 @@ export function CustomerOrderForm({
             <button type="button" onClick={() => setStep(2)} className="btn-secondary shrink-0 px-4">
               {f.backStep}
             </button>
-            <button className="btn flex-1 bg-[#1f8f4e] shadow-none hover:bg-[#187540]" disabled={pending || dateBlocked}>
+            <button className="btn flex-1 bg-[#187540] shadow-none hover:bg-[#125c32]" disabled={pending || dateBlocked}>
               {pending ? f.submitting : f.submit}
             </button>
           </div>

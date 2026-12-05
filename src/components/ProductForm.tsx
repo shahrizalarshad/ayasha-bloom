@@ -166,6 +166,52 @@ export function ProductForm({ action, product, imageUrl, categories }: Props) {
             <input type="checkbox" name="active" defaultChecked={product?.active ?? true} className="size-4 accent-brand" />
             {f.active}
           </label>
+          <label className="flex min-h-10 cursor-pointer items-center gap-2.5 text-sm">
+            <input type="checkbox" name="featured" defaultChecked={product?.featured ?? false} className="size-4 accent-brand" />
+            {f.featured}
+          </label>
+          <fieldset className="space-y-3 border-t border-line pt-4">
+            <legend className="section-title">{f.specTitle}</legend>
+            <p className="text-xs text-faint">{f.specHint}</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="label" htmlFor="spec_style">
+                  {f.specStyle}
+                </label>
+                <input
+                  id="spec_style"
+                  name="spec_style"
+                  defaultValue={product?.spec_style ?? ""}
+                  placeholder={f.specStylePlaceholder}
+                  className="input"
+                />
+              </div>
+              <div>
+                <label className="label" htmlFor="spec_wrap">
+                  {f.specWrap}
+                </label>
+                <input
+                  id="spec_wrap"
+                  name="spec_wrap"
+                  defaultValue={product?.spec_wrap ?? ""}
+                  placeholder={f.specWrapPlaceholder}
+                  className="input"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="label" htmlFor="spec_choose">
+                {f.specChoose}
+              </label>
+              <input
+                id="spec_choose"
+                name="spec_choose"
+                defaultValue={product?.spec_choose ?? ""}
+                placeholder={f.specChoosePlaceholder}
+                className="input"
+              />
+            </div>
+          </fieldset>
         </section>
       </div>
 

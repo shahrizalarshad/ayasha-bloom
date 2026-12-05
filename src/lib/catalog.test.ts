@@ -8,6 +8,8 @@ import {
   depositAmount,
   findEarliestAvailableDate,
   getProductAuditMeta,
+  productJsonLd,
+  productMetaDescription,
   slugify,
 } from "./catalog";
 
@@ -111,5 +113,38 @@ describe("catalogue audit helpers", () => {
 
     expect(customOrderWhatsAppMessage("en")).toContain("custom brick flower");
     expect(customOrderWhatsAppMessage("ms")).toContain("custom order bunga blok");
+  });
+});
+
+describe("catalogue product SEO", () => {
+  const p = {
+    name: "Peony Bouquet",
+    slug: "flower-bouquet",
+    description: "Peach peonies </script> and daisies.",
+    price: 100,
+    price_from: false,
+    image_path: "products/x/1.jpg",
+  };
+
+  it("meta description names brick flowers, price and fulfilment, within 300 chars", () => {
+    const d = productMetaDescription(p);
+    expect(d).toContain("Peony Bouquet");
+    expect(d).toContain("brick flowers");
+    expect(d).toContain("RM100");
+    expect(d).toContain("Lalamove");
+    expect(d.length).toBeLessThanOrEqual(300);
+    expect(productMetaDescription({ ...p, price_from: true, description: "x".repeat(800) }).length).toBeLessThanOrEqual(300);
+  });
+
+  it("JSON-LD is a pre-order Product in MYR and cannot close the script tag", () => {
+    const raw = productJsonLd(p, true);
+    expect(raw).not.toContain("</script>");
+    const data = JSON.parse(raw);
+    expect(data["@type"]).toBe("Product");
+    expect(data.url).toBe("https://ayashablooms.com/catalog/flower-bouquet");
+    expect(data.offers.priceCurrency).toBe("MYR");
+    expect(data.offers.price).toBe("100.00");
+    expect(data.offers.availability).toBe("https://schema.org/PreOrder");
+    expect(JSON.parse(productJsonLd(p, false)).offers.availability).toBe("https://schema.org/OutOfStock");
   });
 });

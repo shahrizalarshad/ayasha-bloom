@@ -62,7 +62,7 @@ export function CatalogQuickOrder({
             target="_blank"
             rel="noopener noreferrer"
             aria-label={c.waQuickLabel(productName)}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#1f8f4e] px-4 font-sans text-xs font-medium tracking-[0.12em] text-white uppercase transition hover:bg-[#187540] active:scale-[0.98]"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#187540] px-4 font-sans text-xs font-medium tracking-[0.12em] text-white uppercase transition hover:bg-[#125c32] active:scale-[0.98]"
           >
             <WhatsAppIcon className="size-4 shrink-0" />
             <span>{c.waQuickBtn}</span>
@@ -99,7 +99,7 @@ export function CatalogQuickOrder({
         target="_blank"
         rel="noopener noreferrer"
         aria-label={c.waQuickLabel(productName)}
-        className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded bg-[#1f8f4e] px-2 text-[10.5px] font-medium tracking-[0.06em] text-white uppercase transition hover:bg-[#187540] active:scale-[0.98]"
+        className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded bg-[#187540] px-2 text-[10.5px] font-medium tracking-[0.06em] text-white uppercase transition hover:bg-[#125c32] active:scale-[0.98]"
       >
         <WhatsAppIcon className="size-3.5 shrink-0" />
         <span className="truncate">{c.waQuickBtn}</span>

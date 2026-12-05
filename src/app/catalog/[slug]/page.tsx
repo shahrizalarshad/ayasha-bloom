@@ -12,6 +12,8 @@ import {
   SHOP_WHATSAPP_FALLBACK,
   addDays,
   getProductAuditMeta,
+  productJsonLd,
+  productMetaDescription,
   publicImageUrl,
   type Product,
   type ShopSettings,
@@ -31,7 +33,19 @@ async function getProduct(slug: string) {
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const p = await getProduct((await params).slug);
-  return { title: p ? p.name : { absolute: "Ayasha Blooms" } };
+  if (!p) return { title: { absolute: "Ayasha Blooms" } };
+  const title = `${p.name} · Everlasting Brick Flowers · Ayasha Blooms`;
+  const description = productMetaDescription(p);
+  const img = publicImageUrl(p.image_path);
+  const images = img ? [{ url: img, alt: p.name }] : [{ url: "/brand/og-image.png", width: 1200, height: 630, alt: "Ayasha Blooms" }];
+  const url = `/catalog/${p.slug}`;
+  return {
+    title: { absolute: title },
+    description,
+    alternates: { canonical: url },
+    openGraph: { type: "website", siteName: "Ayasha Blooms", url, title, description, images },
+    twitter: { card: "summary_large_image", title, description, images: images.map((i) => i.url) },
+  };
 }
 
 export default async function ProductPage({ params }: { params: Params }) {
@@ -55,8 +69,11 @@ export default async function ProductPage({ params }: { params: Params }) {
   const priceText = `${product.price_from ? t.common.from : ""}${formatRM(product.price)}`;
   const waPhone = settings.whatsapp_phone || SHOP_WHATSAPP_FALLBACK;
 
+  const jsonLd = productJsonLd(product, settings.accepting_orders);
+
   return (
     <div className="space-y-5">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
       <Link href="/catalog" className="tag inline-flex min-h-10 items-center text-[10.5px] text-muted hover:text-brand">
         {c.back}
       </Link>
