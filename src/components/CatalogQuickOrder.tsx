@@ -13,6 +13,7 @@ type Props = {
   productName: string;
   priceText: string;
   whatsappPhone: string;
+  leadDays?: number;
   variant?: "card" | "detail";
 };
 
@@ -21,14 +22,15 @@ export function CatalogQuickOrder({
   productName,
   priceText,
   whatsappPhone,
+  leadDays,
   variant = "card",
 }: Props) {
   const { lang, t } = useT();
   const c = t.catalog;
   const [copied, setCopied] = useState(false);
 
-  const waHref = whatsAppLink(whatsappPhone, catalogWhatsAppMessage(productName, priceText, lang));
-  const igText = catalogIgDmTemplate(productName, priceText, lang);
+  const waHref = whatsAppLink(whatsappPhone, catalogWhatsAppMessage(productName, priceText, lang, leadDays));
+  const igText = catalogIgDmTemplate(productName, priceText, lang, leadDays);
 
   async function handleCopyIg() {
     try {
