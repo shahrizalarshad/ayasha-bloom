@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { PUBLIC_CATALOG_URL } from "@/lib/catalog";
 import { redirect } from "next/navigation";
 import { BrandBadge } from "@/components/BrandMark";
 import { LangSwitch } from "@/components/LangSwitch";
@@ -40,9 +40,9 @@ export default async function StaffLayout({ children }: { children: React.ReactN
                 {t.nav.logout}
               </button>
             </form>
-            <Link href="/catalog" className="btn-secondary w-full">
+            <a href={PUBLIC_CATALOG_URL} className="btn-secondary w-full">
               {t.login.backToCatalog}
-            </Link>
+            </a>
           </div>
         </div>
       </div>

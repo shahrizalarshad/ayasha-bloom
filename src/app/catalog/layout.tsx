@@ -3,6 +3,7 @@ import { EB_Garamond } from "next/font/google";
 import Link from "next/link";
 import { LangSwitch } from "@/components/LangSwitch";
 import {
+  PUBLIC_SITE_URL,
   SHOP_INSTAGRAM_HANDLE,
   SHOP_INSTAGRAM_URL,
   SHOP_WHATSAPP_FALLBACK,
@@ -15,7 +16,14 @@ const garamond = EB_Garamond({ subsets: ["latin"], variable: "--font-garamond", 
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: { absolute: t.catalog.metaTitle }, description: t.catalog.metaDescription };
+  return {
+    // Customers see the catalogue at ayashablooms.com/catalog (proxied), so share/SEO URLs use it.
+    metadataBase: new URL(PUBLIC_SITE_URL),
+    title: { absolute: t.catalog.metaTitle },
+    description: t.catalog.metaDescription,
+    openGraph: { images: [{ url: "/brand/og-image.png", width: 1200, height: 630, alt: "Ayasha Blooms" }] },
+    twitter: { card: "summary_large_image", images: ["/brand/og-image.png"] },
+  };
 }
 
 export default async function CatalogLayout({ children }: { children: React.ReactNode }) {

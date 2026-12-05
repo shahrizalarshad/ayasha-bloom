@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { PUBLIC_CATALOG_URL } from "@/lib/catalog";
 import { useActionState, useState } from "react";
 import { BrandBadge } from "@/components/BrandMark";
 import { InstallApp } from "@/components/InstallApp";
@@ -77,9 +77,9 @@ export default function LoginPage() {
         </button>
       </form>
       <p className="mt-6 text-center text-sm">
-        <Link href="/catalog" className="inline-flex min-h-10 items-center font-medium text-muted transition hover:text-brand">
+        <a href={PUBLIC_CATALOG_URL} className="inline-flex min-h-10 items-center font-medium text-muted transition hover:text-brand">
           {t.login.backToCatalog}
-        </Link>
+        </a>
       </p>
     </div>
   );
