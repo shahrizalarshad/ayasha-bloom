@@ -60,7 +60,6 @@ export function CustomerOrderForm({
   const submitForm = submitWith(formAction);
 
   const addonOptions: { id: CatalogAddonId; label: string }[] = [
-    { id: "gerbera-thumbelina", label: f.addonGerbera },
     { id: "graduation-plushie", label: f.addonPlushie },
   ];
   const selectedAddonLabels = addonOptions

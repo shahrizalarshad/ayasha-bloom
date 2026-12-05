@@ -221,15 +221,6 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
           <ul className="mt-5 divide-y divide-line-soft font-sans">
             <li className="flex items-start justify-between gap-3 py-3 first:pt-0">
               <div>
-                <div className="text-sm font-semibold text-ink">{c.addonGerberaTitle}</div>
-                <p className="mt-0.5 text-xs leading-relaxed text-muted">{c.addonGerberaDesc}</p>
-              </div>
-              <span className="shrink-0 rounded border border-brand/25 bg-brand-soft px-2.5 py-1 text-[10.5px] font-medium text-brand">
-                {c.addonGerberaPrice}
-              </span>
-            </li>
-            <li className="flex items-start justify-between gap-3 py-3">
-              <div>
                 <div className="text-sm font-semibold text-ink">{c.addonPlushieTitle}</div>
                 <p className="mt-0.5 text-xs leading-relaxed text-muted">{c.addonPlushieDesc}</p>
               </div>

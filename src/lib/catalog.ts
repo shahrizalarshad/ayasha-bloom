@@ -115,10 +115,9 @@ export const WRAP_COLORS: readonly WrapColor[] = [
   { id: "hot-pink", name: "Hot Pink", hex: "#EC4899" },
 ] as const;
 
-export type CatalogAddonId = "gerbera-thumbelina" | "graduation-plushie";
+export type CatalogAddonId = "graduation-plushie";
 
 export const CATALOG_ADDON_IDS: readonly CatalogAddonId[] = [
-  "gerbera-thumbelina",
   "graduation-plushie",
 ] as const;
 
@@ -167,7 +166,7 @@ export function catalogWhatsAppMessage(
       `• Warna wrap (Blush / Navy / Black / White / Hot Pink): `,
       `• Tarikh perlu: `,
       `• Pickup (Bangi / Putrajaya) atau Lalamove: `,
-      `• Add-on (Gerbera Thumbelina / Teddy Bear — pilihan): `,
+      `• Add-on (Teddy Bear — pilihan): `,
       `• Mesej kad ucapan percuma: `,
     ].join("\n");
   }
@@ -177,7 +176,7 @@ export function catalogWhatsAppMessage(
     `• Wrap colour (Blush / Navy / Black / White / Hot Pink): `,
     `• Date needed: `,
     `• Self-pickup (Bangi / Putrajaya) or Lalamove: `,
-    `• Add-on (Gerbera Thumbelina / Teddy Bear — optional): `,
+    `• Add-on (Teddy Bear — optional): `,
     `• Free wish card message: `,
   ].join("\n");
 }
@@ -195,7 +194,7 @@ export function catalogIgDmTemplate(
       `Warna wrap: Blush / Navy / Black / White / Hot Pink`,
       `Tarikh perlu: `,
       `Cara terima: Pickup (Bangi / Putrajaya) / Lalamove`,
-      `Add-on: Tiada / Gerbera Thumbelina / Teddy Bear`,
+      `Add-on: Tiada / Teddy Bear`,
       `Kad ucapan percuma: `,
     ].join("\n");
   }
@@ -205,7 +204,7 @@ export function catalogIgDmTemplate(
     `Wrap colour: Blush / Navy / Black / White / Hot Pink`,
     `Date needed: `,
     `Fulfilment: Pickup (Bangi / Putrajaya) / Lalamove`,
-    `Add-on: None / Gerbera Thumbelina / Teddy Bear`,
+    `Add-on: None / Teddy Bear`,
     `Free wish card: `,
   ].join("\n");
 }
