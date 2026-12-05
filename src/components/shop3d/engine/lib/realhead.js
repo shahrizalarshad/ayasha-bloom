@@ -61,20 +61,20 @@ export const FACES = {
     yaw: 0,
     pitch: 0,
     ipd: 0.061,
-    noseTip: -0.036,
-    subnasal: -0.0457,
-    alarHalf: 0.0172,
-    lipTop: -0.0567,
-    lipLine: -0.065,
-    lipBot: -0.075,
-    mouthHalf: 0.0252,
-    chin: -0.0989,
-    brow: 0.0237,
-    jaw: 0.95,
-    cheek: 1.08,
+    noseTip: -0.0378,
+    subnasal: -0.0469,
+    alarHalf: 0.0158,
+    lipTop: -0.063,
+    lipLine: -0.0709,
+    lipBot: -0.0802,
+    mouthHalf: 0.0212,
+    chin: -0.104,
+    brow: 0.0225,
+    jaw: 0.9,
+    cheek: 1.0,
     hairColor: '#181210',
-    wide: 0.93,
-    tall: 0.89,
+    wide: 0.92,
+    tall: 0.9,
     deep: 0.94,
   },
 };
@@ -942,16 +942,16 @@ export function realHood(sh, o = {}) {
   // Razor-smooth subtle inner anak tudung (pure smooth cosine arch tucked neatly inside bawal opening, zero bumps!)
   if (o.inner !== null)
     add(
-      grid(96, 14, (u, v) => {
+      grid(160, 14, (u, v) => {
         const az = -0.86 + u * 1.72,
           ye = edgeY(az),
           peek = 0.032 * Math.pow(Math.max(0, Math.cos((az / 0.86) * (Math.PI / 2))), 1.35),
           y0 = ye - peek,
           y1 = Math.min(0.95, ye + 0.24);
         const yRel = y0 + (y1 - y0) * v;
-        S(yRel, az, p, true);
+        S(yRel, az, p, false);
         N(yRel, az, n);
-        p.addScaledVector(n, 0.0036 + 0.0016 * v);
+        p.addScaledVector(n, 0.0048 + 0.0016 * v);
         return p.clone();
       }),
       clothMaterial(o.inner || '#2a2226', { rough: 0.88, bump: 0.08 }),
