@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   SHOP_INSTAGRAM_URL,
   catalogIgDmTemplate,
@@ -14,7 +14,9 @@ type Props = {
   priceText: string;
   whatsappPhone: string;
   leadDays?: number;
-  variant?: "card" | "detail";
+  variant?: "card" | "detail" | "magazine";
+  /** Magazine variant: extra element rendered first in the button row (e.g. the "Order online" link). */
+  lead?: ReactNode;
 };
 
 /** Butang order pantas: WhatsApp mesej pra-isi & salin templat IG DM untuk setiap item katalog. */
@@ -24,6 +26,7 @@ export function CatalogQuickOrder({
   whatsappPhone,
   leadDays,
   variant = "card",
+  lead,
 }: Props) {
   const { lang, t } = useT();
   const c = t.catalog;
@@ -47,6 +50,32 @@ export function CatalogQuickOrder({
     }
     setCopied(true);
     window.setTimeout(() => setCopied(false), 2200);
+  }
+
+  if (variant === "magazine") {
+    return (
+      <>
+        <div className="m-actions">
+          {lead}
+          <a
+            href={waHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={c.waQuickLabel(productName)}
+            className="m-btn m-btn-wa"
+          >
+            <WhatsAppIcon />
+            <span>{c.waQuickBtn}</span>
+          </a>
+        </div>
+        <button type="button" onClick={handleCopyIg} aria-live="polite" className="m-linkbtn">
+          <CopyIcon copied={copied} className="size-3.5 shrink-0" />
+          <span>
+            {copied ? c.igCopiedBtn : c.igCopyBtn} · <b>{productName}</b>
+          </span>
+        </button>
+      </>
+    );
   }
 
   if (variant === "detail") {

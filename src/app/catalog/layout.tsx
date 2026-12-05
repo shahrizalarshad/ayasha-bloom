@@ -11,6 +11,7 @@ import {
 } from "@/lib/catalog";
 import { getT } from "@/lib/i18n/server";
 import { whatsAppLink } from "@/lib/orders";
+import "./magazine.css";
 
 const garamond = EB_Garamond({ subsets: ["latin"], variable: "--font-garamond", display: "swap" });
 
@@ -75,37 +76,35 @@ export default async function CatalogLayout({ children }: { children: React.Reac
         </div>
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-8 sm:py-14">{children}</main>
-      <footer className="border-t border-line bg-line-soft/60 py-8">
-        <div className="mx-auto flex max-w-6xl flex-col items-center gap-4 px-4 sm:flex-row sm:justify-between sm:px-8">
-          <div className="flex flex-col items-center gap-1 sm:items-start">
-            <div className="flex items-center gap-3">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/logo-mark.svg" alt="" aria-hidden="true" className="size-7 shrink-0" />
-              <p className="display text-xl text-brand italic">{t.catalog.tagline}</p>
+      <footer id="contact" className="mag mag-footer">
+        <div className="mx-auto max-w-6xl px-4 sm:px-8">
+          <div className="m-cols">
+            <div>
+              <div className="m-brand">
+                Ayasha
+                <br />
+                Blooms
+              </div>
+              <div className="m-fine">{t.catalog.footerBased}</div>
             </div>
-            <p className="font-sans text-xs text-muted">{t.catalog.footerLocation}</p>
-          </div>
-          <div className="tag flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-[10px] text-muted">
-            <a
-              href={waHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-10 items-center font-semibold text-[#187540] hover:underline"
-            >
-              {t.catalog.customWaBtn}
-            </a>
-            <a
-              href={SHOP_INSTAGRAM_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-10 items-center hover:text-brand"
-            >
-              {SHOP_INSTAGRAM_HANDLE}
-            </a>
-            <a href="https://ayashablooms.com" className="inline-flex min-h-10 items-center hover:text-brand">
-              ayashablooms.com
-            </a>
-            <span className="whitespace-nowrap">© Ayasha Blooms</span>
+            <div className="m-mid">
+              <div className="m-label">{t.catalog.footerOrderLabel}</div>
+              <a href={SHOP_INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className="m-handle">
+                {SHOP_INSTAGRAM_HANDLE}
+              </a>
+              <div className="m-actions">
+                <a href={waHref} target="_blank" rel="noopener noreferrer" className="m-btn m-btn-wa">
+                  {t.catalog.customWaBtn}
+                </a>
+              </div>
+            </div>
+            <div className="m-r">
+              <div className="m-label whitespace-pre-line">{t.catalog.footerRight}</div>
+              <div className="m-fine">{t.catalog.footerFine}</div>
+              <div className="m-fine">
+                <a href="https://ayashablooms.com">ayashablooms.com</a> · © Ayasha Blooms
+              </div>
+            </div>
           </div>
         </div>
       </footer>

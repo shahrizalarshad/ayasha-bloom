@@ -1,35 +1,34 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { BrandEmblem } from "@/components/BrandMark";
 import { CatalogQuickOrder } from "@/components/CatalogQuickOrder";
 import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import {
   DEFAULT_SETTINGS,
-  SHOP_INSTAGRAM_URL,
   SHOP_WHATSAPP_FALLBACK,
   WRAP_COLORS,
   addDays,
   customOrderWhatsAppMessage,
   findEarliestAvailableDate,
   getProductAuditMeta,
+  plateBandWord,
   publicImageUrl,
+  slugify,
+  toRoman,
   type Category,
   type Product,
   type ShopSettings,
 } from "@/lib/catalog";
-import { formatDate, formatRM, todayMY, whatsAppLink } from "@/lib/orders";
+import { formatDate, todayMY, whatsAppLink } from "@/lib/orders";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { alternates: { canonical: "/catalog" } };
 
-type SearchParams = Promise<{ category?: string; k?: string }>;
+type Section = { id: string; name: string; blurb: string | null; products: Product[] };
 
-export default async function CatalogPage({ searchParams }: { searchParams: SearchParams }) {
-  const { category, k } = await searchParams;
-  const activeCat = category ?? k;
+export default async function CatalogPage() {
   const [supabase, { lang, t }] = await Promise.all([createClient(), getT()]);
   const today = todayMY();
 
@@ -44,277 +43,406 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
 
   const c = t.catalog;
   const settings = { ...DEFAULT_SETTINGS, ...(settingsData ?? {}) } as ShopSettings;
+  const lead = settings.lead_days;
   const waPhone = settings.whatsapp_phone || SHOP_WHATSAPP_FALLBACK;
-  const customWaHref = whatsAppLink(waPhone, customOrderWhatsAppMessage(lang, settings.lead_days));
+  const customWaHref = whatsAppLink(waPhone, customOrderWhatsAppMessage(lang, lead));
 
   const all = (productData ?? []) as Product[];
-  const usedCats = new Set(all.map((p) => p.category_id));
-  const categories = ((categoryData ?? []) as Category[]).filter((cat) => usedCats.has(cat.id));
-  const products = activeCat ? all.filter((p) => p.category_id === activeCat) : all;
+  const categories = (categoryData ?? []) as Category[];
+
+  // Group products into magazine "collections" in category order; uncategorised go last.
+  const sections: Section[] = [];
+  for (const cat of categories) {
+    const items = all.filter((p) => p.category_id === cat.id);
+    if (items.length === 0) continue;
+    const lower = cat.name.toLowerCase();
+    const blurb = /box|kotak/.test(lower) ? c.collBoxBlurb : /bouquet|jambangan/.test(lower) ? c.collBouquetBlurb : null;
+    sections.push({ id: slugify(cat.name) || cat.id, name: cat.name, blurb, products: items });
+  }
+  const loose = all.filter((p) => !p.category_id || !categories.some((cat) => cat.id === p.category_id));
+  if (loose.length > 0) sections.push({ id: "more", name: c.collOther, blurb: null, products: loose });
+
+  // Number every product once, in reading order (No. 01, No. 02…).
+  const ordered = sections.flatMap((s) => s.products.map((p) => ({ p, section: s })));
+  const numberOf = new Map(ordered.map(({ p }, i) => [p.id, String(i + 1).padStart(2, "0")]));
+  const priceText = (p: Product) => `${p.price_from ? t.common.from : ""}${rm(p.price)}`;
+
+  const cover = all.find((p) => p.featured && p.image_path) ?? all.find((p) => p.image_path) ?? null;
+  const coverImg = cover ? publicImageUrl(cover.image_path) : null;
+  const minPrice = all.length > 0 ? Math.min(...all.map((p) => Number(p.price))) : null;
 
   const blocked = [
     ...((closedData ?? []) as { day: string }[]).map((row) => row.day),
     ...((fullData ?? []) as string[]),
   ];
-  const minDate = addDays(today, settings.lead_days);
   const earliestSlot = settings.accepting_orders
-    ? findEarliestAvailableDate(minDate, addDays(today, 120), blocked)
+    ? findEarliestAvailableDate(addDays(today, lead), addDays(today, 120), blocked)
     : null;
-  const thisYear = today.slice(0, 4);
-  const shortSlot = earliestSlot ? formatDate(earliestSlot, lang).replace(` ${thisYear}`, "") : null;
+  const shortSlot = earliestSlot ? formatDate(earliestSlot, lang).replace(` ${today.slice(0, 4)}`, "") : null;
 
   const faqs = [
-    { q: c.faqRushQ, a: c.faqRushA(settings.lead_days) },
+    { q: c.faqRushQ, a: c.faqRushA(lead) },
     { q: c.faqPackQ, a: c.faqPackA },
     { q: c.faqCardQ, a: c.faqCardA },
     { q: c.faqPayQ, a: c.faqPayA(settings.deposit_percent) },
   ];
 
   return (
-    <div className="space-y-10 sm:space-y-12">
-      {/* Availability Trust Ribbon */}
-      {settings.accepting_orders && shortSlot ? (
-        <div className="tag inline-flex flex-wrap items-center gap-x-3 gap-y-1 border border-brand/25 bg-surface px-4 py-2.5 text-[10px] text-brand">
-          <span className="inline-flex items-center gap-2">
-            <span className="size-1.5 bg-brand" aria-hidden="true" />
-            <span>{c.nextOpenSlot(shortSlot)}</span>
-          </span>
-          <span className="opacity-70" aria-hidden="true">
-            ·
-          </span>
-          <span className="opacity-85">{c.leadDays(settings.lead_days)}</span>
+    <div className="mag">
+      {/* ===== MASTHEAD ===== */}
+      <header className="m-hero">
+        <div className="m-top">
+          <div className="m-label">
+            {c.magKicker}
+            <br />
+            {c.magKicker2}
+            <span className="m-dash" />
+          </div>
+          <div className="m-no">{c.magIssue}</div>
         </div>
-      ) : !settings.accepting_orders ? (
-        <div className="rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-muted">{c.closed}</div>
-      ) : null}
+        <h1>
+          <span aria-hidden="true">Ayasha</span>
+          <span className="sr-only">{c.magH1Sr}</span>
+        </h1>
+        <div className="m-hero-grid">
+          <div className="m-side">
+            <div className="m-label whitespace-pre-line">{c.magArranged}</div>
+            <span className="m-dash" />
+            <div className="m-label m-gap whitespace-pre-line">{c.magGift}</div>
+            <span className="m-dash" />
+            <p>{c.magGiftBody}</p>
+          </div>
 
-      {/* Editorial Hero */}
-      <div className="max-w-3xl">
-        <p className="eyebrow">{c.eyebrow}</p>
-        <span aria-hidden="true" className="mt-3 block h-px w-8 bg-brand/45" />
-        <h1 className="display mt-5 text-[2.5rem] leading-[1.03] text-brand sm:text-6xl">{c.hero}</h1>
-        <p className="mt-4 max-w-2xl text-[1.1rem] leading-relaxed text-ink/85">{c.intro}</p>
+          <div className="m-hero-plate">
+            {cover ? (
+              <>
+                <Plate product={cover} img={coverImg} band="Blooms" priority href={`/catalog/${cover.slug}`} />
+                <p className="m-plate-caption">
+                  {c.onTheCover} · <Link href={`/catalog/${cover.slug}`}>{cover.name}</Link> · {priceText(cover)}
+                </p>
+              </>
+            ) : (
+              <Plate product={null} img={null} band="Blooms" />
+            )}
+          </div>
 
-        {/* Key Clarity Highlights */}
-        <ul className="mt-5 flex flex-wrap gap-2 font-sans text-xs text-brand">
-          {[c.highlightBrick, c.highlightPickup, c.highlightDelivery, c.highlightCard].map((item) => (
-            <li
-              key={item}
-              className="inline-flex items-center gap-1.5 border border-brand/20 bg-surface/90 px-3 py-1.5 font-medium"
-            >
-              <span className="size-1.5 rounded-full bg-brand" aria-hidden="true" />
-              <span>{item}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      {/* Category / Occasion Chips */}
-      {categories.length > 1 && (
-        <nav className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" aria-label={c.categories}>
-          <Chip href="/catalog" on={!activeCat} label={t.common.all} />
-          {categories.map((cat) => (
-            <Chip key={cat.id} href={`/catalog?category=${cat.id}`} on={activeCat === cat.id} label={cat.name} />
-          ))}
-        </nav>
-      )}
-
-      {/* 4:5 Editorial Lookbook Grid */}
-      {products.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line px-4 py-16 text-center text-sm text-muted">
-          {c.empty}
+          <div className="m-specs">
+            <Fact label={c.factBased} value={c.factBasedV} />
+            <Fact label={c.factPreorder} value={c.factPreorderV(lead)} />
+            <Fact label={c.factPickup} value={c.factPickupV} />
+            <Fact label={c.factDelivery} value={c.factDeliveryV} />
+            <Fact label={c.factOrder} value={c.factOrderV} />
+            {minPrice !== null && <Fact label={c.factPrices} value={c.factPricesV(rm(minPrice))} last />}
+          </div>
         </div>
+
+        <div className="m-tagline">
+          <div className="m-big">{c.statementBig}</div>
+          <div className="m-small">{c.statementSmall}</div>
+        </div>
+        {settings.accepting_orders ? (
+          <div className="m-notice">
+            <span className="m-label">{c.preorderChip}</span>
+            <p>
+              {c.preorderText(lead)}
+              {shortSlot && (
+                <>
+                  {" "}
+                  <b>{c.nextOpenSlot(shortSlot)}.</b>
+                </>
+              )}
+            </p>
+          </div>
+        ) : (
+          <div className="m-notice">
+            <p>{c.closed}</p>
+          </div>
+        )}
+      </header>
+
+      {/* ===== SECTION NAV ===== */}
+      <nav className="m-nav" aria-label={c.categories}>
+        <div className="m-nav-inner">
+          <a href="#contents">{c.contents}</a>
+          {sections.map((s) => (
+            <a key={s.id} href={`#${s.id}`}>
+              {s.name}
+            </a>
+          ))}
+          <a href="#custom">{c.navCustom}</a>
+          <a href="#contact">{c.navContact}</a>
+        </div>
+      </nav>
+
+      {all.length === 0 ? (
+        <p className="m-collection text-center">{c.empty}</p>
       ) : (
-        <ul className="grid grid-cols-1 gap-x-5 gap-y-10 min-[420px]:grid-cols-2 sm:grid-cols-3 sm:gap-x-7 lg:grid-cols-4">
-          {products.map((p, i) => {
-            const img = publicImageUrl(p.image_path);
-            const meta = getProductAuditMeta(p);
-            const priceText = `${p.price_from ? t.common.from : ""}${formatRM(p.price)}`;
-            return (
-              <li key={p.id} className="flex flex-col">
-                <Link href={`/catalog/${p.slug}`} className="group block flex-1">
-                  <div className="relative aspect-[4/5] overflow-hidden border-[6px] border-surface bg-line-soft shadow-[0_22px_44px_-22px_rgba(94,25,49,0.38)]">
-                    {img ? (
-                      <Image
-                        src={img}
-                        alt={p.name}
-                        fill
-                        priority={i < 4}
-                        sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
-                        className="object-cover transition duration-500 group-hover:scale-[1.03]"
-                      />
-                    ) : (
-                      <div className="grid size-full place-items-center">
-                        <BrandEmblem className="size-12 opacity-30" />
-                      </div>
-                    )}
-                    {p.price_from && (
-                      <span className="tag absolute top-2.5 left-2.5 bg-surface/95 px-2.5 py-1 text-[9px] text-brand">
-                        {c.customisable}
+        <>
+          {/* ===== CONTENTS ===== */}
+          <section className="m-contents" id="contents" aria-labelledby="contents-title">
+            <div className="m-col-head">
+              <h2 id="contents-title">{c.contents}</h2>
+              <div>
+                <div className="m-label">{c.magKicker2}</div>
+                <p>{c.contentsSub}</p>
+              </div>
+            </div>
+            <ol>
+              {ordered.map(({ p }) => {
+                const img = publicImageUrl(p.image_path);
+                return (
+                  <li key={p.id}>
+                    <a href={`#p-${p.slug}`}>
+                      <span className="m-c-no">{numberOf.get(p.id)}</span>
+                      <span className="m-c-thumb">
+                        {img && <Image src={img} alt="" fill sizes="44px" />}
                       </span>
-                    )}
-                    <span className="absolute right-2 bottom-2 bg-surface/95 px-2 py-0.5 font-sans text-[10px] font-medium tracking-[0.06em] text-brand">
-                      {c.approxSize(meta.sizeCm)}
-                    </span>
-                  </div>
-                  <div className="mt-3.5 text-center">
-                    <div className="display text-[1.35rem] leading-tight text-brand group-hover:text-brand-dark sm:text-[1.5rem]">
-                      {p.name}
-                    </div>
-                    <div className="tag mt-1 text-[10.5px] text-muted">{priceText}</div>
-                    <div className="mt-1.5 flex flex-wrap items-center justify-center gap-1 font-sans text-[10px] text-muted">
-                      <span className="rounded bg-surface px-2 py-0.5 border border-line/80">{c.brickBadge}</span>
-                      {meta.hasPlushieNote && (
-                        <span className="rounded border border-brand/25 bg-brand-soft px-2 py-0.5 font-medium text-brand">
-                          {c.plushieTag}
-                        </span>
-                      )}
-                    </div>
-                    {meta.isThumbelina && (
-                      <p className="mt-1.5 font-sans text-[11px] leading-snug text-muted">{c.thumbelinaMix}</p>
-                    )}
-                  </div>
-                </Link>
+                      <span className="m-c-name">{p.name}</span>
+                      <span className="m-c-lead" aria-hidden="true" />
+                      <span className="m-c-price">{priceText(p)}</span>
+                    </a>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
 
-                <div className="mt-auto pt-1">
-                  <CatalogQuickOrder
-                    productName={p.name}
-                    priceText={priceText}
-                    whatsappPhone={waPhone}
-                    leadDays={settings.lead_days}
-                    variant="card"
-                  />
+          {/* ===== COLLECTIONS ===== */}
+          {sections.map((s, si) => (
+            <section key={s.id} className="m-collection" id={s.id} aria-labelledby={`${s.id}-title`}>
+              <div className="m-col-head">
+                <h2 id={`${s.id}-title`}>{s.name}</h2>
+                <div>
+                  <div className="m-label">{c.collection(toRoman(si + 1))}</div>
+                  {s.blurb && <p>{s.blurb}</p>}
                 </div>
-              </li>
-            );
-          })}
-        </ul>
+              </div>
+              {s.products.map((p) => {
+                const n = numberOf.get(p.id) ?? "";
+                const meta = getProductAuditMeta(p);
+                const img = publicImageUrl(p.image_path);
+                const href = `/catalog/${p.slug}`;
+                const facts: [string, string][] = [
+                  ...(p.spec_style ? [[c.specStyle, p.spec_style] as [string, string]] : []),
+                  ...(p.spec_choose ? [[c.specChoose, p.spec_choose] as [string, string]] : []),
+                  ...(p.spec_wrap
+                    ? [[meta.kind === "box" ? c.specBox : c.specWrap, p.spec_wrap] as [string, string]]
+                    : []),
+                  [c.specSize, meta.sizeCm],
+                  [c.specLead, c.specLeadV(lead)],
+                ];
+                return (
+                  <article
+                    key={p.id}
+                    id={`p-${p.slug}`}
+                    className={`m-item${Number(n) % 2 === 0 ? " m-flip" : ""}`}
+                    aria-labelledby={`p-${p.slug}-name`}
+                  >
+                    <div className="m-plate-wrap">
+                      <Plate product={p} img={img} band={plateBandWord(p.name)} href={href} size={meta.sizeCm} />
+                    </div>
+                    <div className="m-info">
+                      <div className="m-label">{c.itemNo(n, s.name)}</div>
+                      <span className="m-dash" />
+                      <h3 id={`p-${p.slug}-name`}>
+                        <Link href={href}>{p.name}</Link>
+                      </h3>
+                      <div className="m-price">{priceText(p)}</div>
+                      <div className="m-tags">
+                        <span className="m-tag m-tag-solid">{c.brickBadge}</span>
+                        {p.price_from && <span className="m-tag">{c.customisable}</span>}
+                        {meta.hasPlushieNote && <span className="m-tag">{c.plushieTag}</span>}
+                      </div>
+                      {p.description && <p className="m-desc">{p.description}</p>}
+                      <dl className="m-facts">
+                        {facts.map(([k, v]) => (
+                          <div key={k} className="contents">
+                            <dt>{k}</dt>
+                            <dd>{v}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                      {meta.hasPlushieNote && <p className="m-note">{c.plushieDisclaimer}</p>}
+                      <CatalogQuickOrder
+                        productName={p.name}
+                        priceText={priceText(p)}
+                        whatsappPhone={waPhone}
+                        leadDays={lead}
+                        variant="magazine"
+                        lead={
+                          settings.accepting_orders ? (
+                            <Link href={href} className="m-btn">
+                              {c.orderThis} <span aria-hidden="true">→</span>
+                            </Link>
+                          ) : null
+                        }
+                      />
+                    </div>
+                  </article>
+                );
+              })}
+            </section>
+          ))}
+        </>
       )}
 
-      {/* Wrapping Colours (Fixed Shop Stock Swatches) & Add-Ons Section */}
-      <section className="grid gap-5 lg:grid-cols-2">
-        <div id="wrapping" className="border border-line bg-surface p-6 sm:p-7">
-          <p className="eyebrow">{c.wrapSectionEyebrow}</p>
-          <h2 className="display mt-2 text-[1.8rem] leading-tight text-brand">{c.wrapSectionTitle}</h2>
-          <p className="mt-2 font-sans text-sm leading-relaxed text-muted">{c.wrapSectionIntro}</p>
-
-          <ul className="mt-5 grid grid-cols-2 gap-2.5 font-sans sm:grid-cols-3">
-            {WRAP_COLORS.map((swatch) => (
-              <li
-                key={swatch.id}
-                className="flex items-center gap-2.5 rounded border border-line bg-canvas/70 px-3 py-2.5 text-xs font-medium text-ink"
-              >
-                <span
-                  aria-hidden="true"
-                  className={`size-5 shrink-0 rounded-full ${swatch.light ? "border border-ink/25" : "border border-black/10"}`}
-                  style={{ backgroundColor: swatch.hex }}
-                />
-                <span>{swatch.name}</span>
+      {/* ===== GOOD TO KNOW ===== */}
+      <section className="m-collection" id="notes" aria-labelledby="notes-title">
+        <div className="m-col-head">
+          <h2 id="notes-title">{c.notesTitle}</h2>
+          <div>
+            <div className="m-label">{c.notesLabel}</div>
+          </div>
+        </div>
+        <div className="m-notes">
+          <div id="wrapping">
+            <div className="m-label">{c.wrapSectionEyebrow}</div>
+            <h3>{c.wrapSectionTitle}</h3>
+            <p className="m-intro">{c.wrapSectionIntro}</p>
+            <ul className="m-swatches">
+              {WRAP_COLORS.map((swatch) => (
+                <li key={swatch.id}>
+                  <span aria-hidden="true" style={{ backgroundColor: swatch.hex }} />
+                  {swatch.name}
+                </li>
+              ))}
+            </ul>
+            <p className="m-note">{c.wrapSectionNote}</p>
+          </div>
+          <div id="addons">
+            <div className="m-label">{c.addonsSectionEyebrow}</div>
+            <h3>{c.addonsSectionTitle}</h3>
+            <p className="m-intro">{c.addonsSectionIntro}</p>
+            <ul className="m-rows">
+              <li>
+                <span className="m-r-title">{c.addonPlushieTitle}</span>
+                <span className="m-r-price">{c.addonPlushiePrice}</span>
+                <span className="m-r-desc">{c.addonPlushieDesc}</span>
               </li>
-            ))}
-          </ul>
-
-          <p className="mt-4 font-sans text-xs text-faint">{c.wrapSectionNote}</p>
-        </div>
-
-        <div id="addons" className="border border-line bg-surface p-6 sm:p-7">
-          <p className="eyebrow">{c.addonsSectionEyebrow}</p>
-          <h2 className="display mt-2 text-[1.8rem] leading-tight text-brand">{c.addonsSectionTitle}</h2>
-          <p className="mt-2 font-sans text-sm leading-relaxed text-muted">{c.addonsSectionIntro}</p>
-
-          <ul className="mt-5 divide-y divide-line-soft font-sans">
-            <li className="flex items-start justify-between gap-3 py-3 first:pt-0">
-              <div>
-                <div className="text-sm font-semibold text-ink">{c.addonPlushieTitle}</div>
-                <p className="mt-0.5 text-xs leading-relaxed text-muted">{c.addonPlushieDesc}</p>
-              </div>
-              <span className="shrink-0 rounded border border-brand/25 bg-brand-soft px-2.5 py-1 text-[10.5px] font-medium text-brand">
-                {c.addonPlushiePrice}
-              </span>
-            </li>
-            <li className="flex items-start justify-between gap-3 pt-3">
-              <div>
-                <div className="text-sm font-semibold text-ink">{c.addonCardTitle}</div>
-                <p className="mt-0.5 text-xs leading-relaxed text-muted">{c.addonCardDesc}</p>
-              </div>
-              <span className="shrink-0 rounded border border-brand/20 bg-canvas px-2.5 py-1 text-[10.5px] font-semibold text-brand">
-                {c.addonCardPrice}
-              </span>
-            </li>
-          </ul>
+              <li>
+                <span className="m-r-title">{c.addonCardTitle}</span>
+                <span className="m-r-price">{c.addonCardPrice}</span>
+                <span className="m-r-desc">{c.addonCardDesc}</span>
+              </li>
+            </ul>
+          </div>
+          <div className="m-faq" id="faq">
+            <div className="m-label">{c.faqEyebrow}</div>
+            <h3>{c.faqTitle}</h3>
+            <dl>
+              {faqs.map((item) => (
+                <div key={item.q}>
+                  <dt>{item.q}</dt>
+                  <dd>{item.a}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         </div>
       </section>
 
-      {/* Brand Trust Strip */}
-      <section className="grid grid-cols-1 gap-4 border border-line bg-surface p-6 sm:grid-cols-3 sm:divide-x sm:divide-line sm:p-8">
-        <div className="sm:pr-4">
-          <div className="display text-[1.35rem] leading-tight text-brand">{c.trustEternalTitle}</div>
-          <div className="mt-1 text-[0.98rem] text-muted">{c.trustEternalSub}</div>
-        </div>
-        <div className="border-t border-line-soft pt-3 sm:border-t-0 sm:px-5 sm:pt-0">
-          <div className="display text-[1.35rem] leading-tight text-brand">{c.trustCardTitle}</div>
-          <div className="mt-1 text-[0.98rem] text-muted">{c.trustCardSub}</div>
-        </div>
-        <div className="border-t border-line-soft pt-3 sm:border-t-0 sm:pl-5 sm:pt-0">
-          <div className="display text-[1.35rem] leading-tight text-brand">{c.trustDepositTitle(settings.deposit_percent)}</div>
-          <div className="mt-1 text-[0.98rem] text-muted">{c.trustDepositSub}</div>
-        </div>
-      </section>
-
-      {/* 4-Item Quick FAQ Block */}
-      <section id="faq" className="space-y-4">
-        <div>
-          <p className="eyebrow">{c.faqEyebrow}</p>
-          <h2 className="display mt-2 text-[1.95rem] leading-tight text-brand sm:text-[2.2rem]">{c.faqTitle}</h2>
-        </div>
-        <dl className="grid gap-4 sm:grid-cols-2">
-          {faqs.map((item) => (
-            <div key={item.q} className="border border-line bg-surface p-5 font-sans">
-              <dt className="text-sm font-semibold text-brand">{item.q}</dt>
-              <dd className="mt-1.5 text-xs leading-relaxed text-muted">{item.a}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      {/* Direct WhatsApp & Instagram Custom Order Strip */}
-      <section className="border border-brand/25 bg-surface p-6 text-center sm:p-8">
-        <p className="eyebrow">{c.customEyebrow}</p>
-        <h2 className="display mt-2 text-[1.85rem] leading-tight text-brand sm:text-[2.2rem]">{c.customTitle}</h2>
-        <p className="mx-auto mt-2 max-w-xl font-sans text-sm leading-relaxed text-muted">{c.customIntro}</p>
-        <div className="mt-5 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
-          <a
-            href={customWaHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn w-full bg-[#187540] text-white hover:bg-[#125c32] sm:w-auto"
-          >
-            {c.customWaBtn}
+      {/* ===== CUSTOM ORDER STATEMENT ===== */}
+      <section className="m-statement" id="custom" aria-labelledby="custom-title">
+        <div className="m-label">{c.customLabel}</div>
+        <span className="m-dash" />
+        <h2 id="custom-title">
+          {c.customBig1} <em>{c.customBigEm}</em> {c.customBig2}
+        </h2>
+        <p>{c.customBody(lead)}</p>
+        <div className="m-actions">
+          <a href={customWaHref} target="_blank" rel="noopener noreferrer" className="m-btn m-btn-wa">
+            {c.customAsk}
           </a>
-          <a
-            href={SHOP_INSTAGRAM_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn-secondary w-full sm:w-auto"
-          >
-            {c.customIgBtn} ↗
-          </a>
+        </div>
+        <div className="m-areas">
+          <div>
+            <div className="m-label">{c.factPreorder}</div>
+            <div className="m-v">{c.factPreorderV(lead)}</div>
+          </div>
+          <div>
+            <div className="m-label">{c.factPickup}</div>
+            <div className="m-v">Bangi · Putrajaya</div>
+          </div>
+          <div>
+            <div className="m-label">{c.factDelivery}</div>
+            <div className="m-v">Lalamove</div>
+          </div>
         </div>
       </section>
     </div>
   );
 }
 
-function Chip({ href, on, label }: { href: string; on: boolean; label: string }) {
+/** Catalogue prices read like a magazine: RM100, RM119.50. */
+function rm(n: number): string {
+  const v = Number(n);
+  return `RM${v % 1 === 0 ? v.toFixed(0) : v.toFixed(2)}`;
+}
+
+function Fact({ label, value, last }: { label: string; value: string; last?: boolean }) {
   return (
-    <Link
-      href={href}
-      aria-current={on ? "page" : undefined}
-      className={`tag flex h-10 shrink-0 items-center border px-4 text-[10.5px] transition ${
-        on ? "border-brand bg-brand text-canvas" : "border-brand/30 bg-transparent text-brand hover:border-brand"
-      }`}
-    >
-      {label}
+    <>
+      <div className="m-label">{label}</div>
+      <div className="m-v whitespace-pre-line">{value}</div>
+      {!last && <span className="m-dash" />}
+    </>
+  );
+}
+
+/** Poster plate: rose block behind, framed photo, vertical wine band with a short word. */
+function Plate({
+  product,
+  img,
+  band,
+  href,
+  priority,
+  size,
+}: {
+  product: Product | null;
+  img: string | null;
+  band: string;
+  href?: string;
+  priority?: boolean;
+  size?: string;
+}) {
+  const inner = (
+    <>
+      <span className="m-block" aria-hidden="true" />
+      <span className="m-band" aria-hidden="true">
+        <span>{band}</span>
+        <PeonyIcon />
+      </span>
+      <span className="m-frame">
+        <span className="m-frame-inner block">
+          {img && product ? (
+            <Image
+              src={img}
+              alt={product.name}
+              fill
+              priority={priority}
+              sizes="(min-width: 821px) 420px, 76vw"
+            />
+          ) : null}
+          {size && <span className="m-size">≈ {size}</span>}
+        </span>
+      </span>
+    </>
+  );
+  return href ? (
+    <Link href={href} className="m-plate" tabIndex={-1} aria-hidden="true">
+      {inner}
     </Link>
+  ) : (
+    <div className="m-plate">{inner}</div>
+  );
+}
+
+function PeonyIcon() {
+  return (
+    <svg viewBox="0 0 60 60" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
+      <path d="M30 34c-9 0-15-5-15-12 4 2 7 1 9-2-1 5 2 8 6 8s7-3 6-8c2 3 5 4 9 2 0 7-6 12-15 12z" />
+      <path d="M22 22c0-6 4-10 8-10s8 4 8 10M26 18c1-3 2-4 4-4s3 1 4 4" />
+      <path d="M30 34v20M30 44c-5-1-8-4-9-8M30 48c5-1 8-4 9-8" />
+    </svg>
   );
 }

@@ -8,9 +8,11 @@ import {
   depositAmount,
   findEarliestAvailableDate,
   getProductAuditMeta,
+  plateBandWord,
   productJsonLd,
   productMetaDescription,
   slugify,
+  toRoman,
 } from "./catalog";
 
 describe("slugify", () => {
@@ -146,5 +148,19 @@ describe("catalogue product SEO", () => {
     expect(data.offers.price).toBe("100.00");
     expect(data.offers.availability).toBe("https://schema.org/PreOrder");
     expect(JSON.parse(productJsonLd(p, false)).offers.availability).toBe("https://schema.org/OutOfStock");
+  });
+});
+
+describe("magazine plate helpers", () => {
+  it("band word", () => {
+    expect(plateBandWord("Peony Bouquet")).toBe("Peony");
+    expect(plateBandWord("Sunflower / Wildflower Bouquet")).toBe("Sunflower");
+    expect(plateBandWord("Wild Flower Box")).toBe("WildFlower");
+    expect(plateBandWord("Petite Flower Box")).toBe("Petite");
+    expect(plateBandWord("Thumbelina Bouquet")).toBe("Thumbelina");
+    expect(plateBandWord("Bouquet")).toBe("Blooms");
+  });
+  it("roman numerals", () => {
+    expect([1, 2, 3, 4, 5, 9, 12].map(toRoman)).toEqual(["I", "II", "III", "IV", "V", "IX", "XII"]);
   });
 });

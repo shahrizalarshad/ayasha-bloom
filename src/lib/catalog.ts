@@ -316,3 +316,35 @@ export function productJsonLd(
   };
   return JSON.stringify(data).replace(/</g, "\\u003c");
 }
+
+/** Short word for the vertical wine band on a catalogue poster plate ("Peony Bouquet" → "Peony"). */
+export function plateBandWord(name: string): string {
+  const core = name
+    .split("/")[0]
+    .replace(/\b(bouquet|box|kotak|jambangan)\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!core) return "Blooms";
+  const joined = core.replace(/\s/g, "");
+  return joined.length <= 10 ? joined : core.split(" ")[0];
+}
+
+/** I, II, III… for catalogue collection numbers. */
+export function toRoman(n: number): string {
+  const map: [number, string][] = [
+    [10, "X"],
+    [9, "IX"],
+    [5, "V"],
+    [4, "IV"],
+    [1, "I"],
+  ];
+  let out = "";
+  let rest = Math.max(1, Math.min(39, Math.floor(n)));
+  for (const [v, s] of map) {
+    while (rest >= v) {
+      out += s;
+      rest -= v;
+    }
+  }
+  return out;
+}
