@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import {
+  SHOP_INSTAGRAM_DM_URL,
   SHOP_INSTAGRAM_URL,
   catalogIgDmTemplate,
   catalogWhatsAppMessage,
@@ -65,15 +66,22 @@ export function CatalogQuickOrder({
             className="m-btn m-btn-wa"
           >
             <WhatsAppIcon />
-            <span>{c.waQuickBtn}</span>
+            <span>{c.waPreorderBtn(leadDays ?? 7)}</span>
           </a>
         </div>
-        <button type="button" onClick={handleCopyIg} aria-live="polite" className="m-linkbtn">
-          <CopyIcon copied={copied} className="size-3.5 shrink-0" />
-          <span>
-            {copied ? c.igCopiedBtn : c.igCopyBtn} · <b>{productName}</b>
-          </span>
-        </button>
+        <a
+          href={SHOP_INSTAGRAM_DM_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => void handleCopyIg()}
+          aria-label={c.igDmLabel(productName)}
+          className="m-linkbtn"
+        >
+          <span>{c.igDmLink}</span>
+        </a>
+        <span aria-live="polite" className="m-note block">
+          {copied ? c.igDmCopied : ""}
+        </span>
       </>
     );
   }
