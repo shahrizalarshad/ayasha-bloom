@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BrandEmblem } from "@/components/BrandMark";
+import { CatalogPlate, rm } from "@/components/CatalogPlate";
 import { CatalogQuickOrder } from "@/components/CatalogQuickOrder";
 import { CustomerOrderForm } from "@/components/CustomerOrderForm";
 import { getT } from "@/lib/i18n/server";
@@ -12,13 +11,15 @@ import {
   SHOP_WHATSAPP_FALLBACK,
   addDays,
   getProductAuditMeta,
+  plateBandWord,
   productJsonLd,
   productMetaDescription,
   publicImageUrl,
+  slugify,
   type Product,
   type ShopSettings,
 } from "@/lib/catalog";
-import { formatRM, todayMY } from "@/lib/orders";
+import { todayMY } from "@/lib/orders";
 import { submitPublicOrder } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -55,97 +56,113 @@ export default async function ProductPage({ params }: { params: Params }) {
 
   const [supabase, { t }] = await Promise.all([createClient(), getT()]);
   const today = todayMY();
-  const [{ data: s }, { data: closed }, { data: full }] = await Promise.all([
+  const [{ data: s }, { data: closed }, { data: full }, { data: cat }] = await Promise.all([
     supabase.from("shop_settings").select("*").eq("id", 1).maybeSingle(),
     supabase.from("closed_dates").select("day").gte("day", today),
     supabase.rpc("public_full_dates", { p_from: today, p_to: addDays(today, 120) }),
+    product.category_id
+      ? supabase.from("product_categories").select("name").eq("id", product.category_id).maybeSingle()
+      : Promise.resolve({ data: null }),
   ]);
   const settings = { ...DEFAULT_SETTINGS, ...(s ?? {}) } as ShopSettings;
+  const lead = settings.lead_days;
   const closedDates = ((closed ?? []) as { day: string }[]).map((c) => c.day);
   const fullDates = (full ?? []) as string[];
   const img = publicImageUrl(product.image_path);
   const meta = getProductAuditMeta(product);
   const c = t.catalog;
-  const priceText = `${product.price_from ? t.common.from : ""}${formatRM(product.price)}`;
+  const priceText = `${product.price_from ? t.common.from : ""}${rm(product.price)}`;
   const waPhone = settings.whatsapp_phone || SHOP_WHATSAPP_FALLBACK;
+  const categoryName = (cat as { name: string } | null)?.name ?? null;
+
+  const facts: [string, string][] = [
+    ...(product.spec_style ? [[c.specStyle, product.spec_style] as [string, string]] : []),
+    ...(product.spec_choose ? [[c.specChoose, product.spec_choose] as [string, string]] : []),
+    ...(product.spec_wrap
+      ? [[meta.kind === "box" ? c.specBox : c.specWrap, product.spec_wrap] as [string, string]]
+      : []),
+    [c.specSize, meta.sizeCm],
+    [c.specLead, c.specLeadV(lead)],
+  ];
 
   const jsonLd = productJsonLd(product, settings.accepting_orders);
 
   return (
-    <div className="space-y-5">
+    <div className="mag">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
-      <Link href="/catalog" className="tag inline-flex min-h-10 items-center text-[10.5px] text-muted hover:text-brand">
-        {c.back}
-      </Link>
-      <div className="grid gap-6 lg:grid-cols-2 lg:gap-12">
-        <div className="relative aspect-[4/5] overflow-hidden border-[7px] border-surface bg-line-soft shadow-[0_26px_54px_-22px_rgba(94,25,49,0.38)] lg:sticky lg:top-24 lg:self-start">
-          {img ? (
-            <Image src={img} alt={product.name} fill priority sizes="(min-width: 1024px) 50vw, 100vw" className="object-cover" />
-          ) : (
-            <div className="grid size-full place-items-center">
-              <BrandEmblem className="size-16 opacity-30" />
-            </div>
-          )}
-          <span className="absolute right-3 bottom-3 bg-surface/95 px-2.5 py-1 font-sans text-xs font-medium tracking-[0.06em] text-brand">
-            {c.approxSizeDetail(meta.sizeCm)}
-          </span>
+      <nav className="m-crumbs" aria-label={c.categories}>
+        <Link href="/catalog">{c.back}</Link>
+        {categoryName && (
+          <>
+            <span aria-hidden="true">/</span>
+            <Link href={`/catalog#${slugify(categoryName)}`}>{categoryName}</Link>
+          </>
+        )}
+      </nav>
+
+      <div className="m-product">
+        <div className="m-product-plate">
+          <CatalogPlate
+            product={product}
+            img={img}
+            band={plateBandWord(product.name)}
+            priority
+            size={meta.sizeCm}
+            sizes="(min-width: 821px) 440px, 76vw"
+          />
         </div>
 
-        <div className="space-y-6">
-          <div>
-            <p className="eyebrow">{c.brickBadgeFull}</p>
-            <h1 className="display mt-2 text-[2.5rem] leading-[1.02] text-brand sm:text-[3.4rem]">{product.name}</h1>
-            <div className="mt-2.5 flex flex-wrap items-center gap-2">
-              <p className="display text-[1.7rem] text-ink">{priceText}</p>
-              <span className="tag inline-flex items-center gap-2 border border-brand/25 px-3 py-1.5 text-[10px] text-brand">
-                <span className="size-1.5 bg-brand" aria-hidden="true" />
-                {c.readyIn(settings.lead_days)}
-              </span>
-              <span className="tag inline-flex items-center border border-line bg-surface px-3 py-1.5 text-[10px] text-muted">
-                {c.approxSize(meta.sizeCm)}
-              </span>
-            </div>
-            {product.description && (
-              <p className="mt-5 text-[1.1rem] leading-relaxed whitespace-pre-line text-ink/85">{product.description}</p>
-            )}
-            {meta.isThumbelina && (
-              <p className="mt-3 rounded-lg border border-line bg-surface px-3.5 py-2.5 font-sans text-xs font-medium text-brand">
-                {c.thumbelinaMix}
-              </p>
-            )}
-            {meta.hasPlushieNote && (
-              <p className="mt-3 rounded-lg border border-brand/25 bg-brand-soft/80 px-3.5 py-2.5 font-sans text-xs leading-relaxed text-brand">
-                {c.plushieDisclaimer}
-              </p>
+        <div className="m-product-info">
+          <div className="m-label">{c.brickBadgeFull}</div>
+          <span className="m-dash" />
+          <h1>{product.name}</h1>
+          <div className="m-price">{priceText}</div>
+          <div className="m-tags">
+            <span className="m-tag m-tag-solid">{c.readyIn(lead)}</span>
+            {product.price_from && <span className="m-tag">{c.customisable}</span>}
+            {meta.hasPlushieNote && <span className="m-tag">{c.plushieTag}</span>}
+          </div>
+          {product.description && <p className="m-desc whitespace-pre-line">{product.description}</p>}
+          <dl className="m-facts">
+            {facts.map(([k, v]) => (
+              <div key={k} className="contents">
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          </dl>
+          {meta.hasPlushieNote && <p className="m-note">{c.plushieDisclaimer}</p>}
+
+          <div className="m-order">
+            {settings.accepting_orders ? (
+              <CustomerOrderForm
+                action={submitPublicOrder.bind(null, product.id)}
+                minDate={addDays(today, lead)}
+                maxDate={addDays(today, 120)}
+                closedDates={closedDates}
+                fullDates={fullDates}
+                price={Number(product.price)}
+                priceFrom={product.price_from}
+                deliveryFee={Number(settings.delivery_fee)}
+                depositPercent={settings.deposit_percent}
+                note={settings.order_note}
+              />
+            ) : (
+              <p className="m-notice">{c.closed}</p>
             )}
           </div>
 
-          {settings.accepting_orders ? (
-            <CustomerOrderForm
-              action={submitPublicOrder.bind(null, product.id)}
-              minDate={addDays(today, settings.lead_days)}
-              maxDate={addDays(today, 120)}
-              closedDates={closedDates}
-              fullDates={fullDates}
-              price={Number(product.price)}
-              priceFrom={product.price_from}
-              deliveryFee={Number(settings.delivery_fee)}
-              depositPercent={settings.deposit_percent}
-              note={settings.order_note}
+          <div className="m-alt">
+            <div className="m-label">{t.publicOrder.quickOrderTitle}</div>
+            <p className="m-note">{t.publicOrder.quickOrderSub}</p>
+            <CatalogQuickOrder
+              productName={product.name}
+              priceText={priceText}
+              whatsappPhone={waPhone}
+              leadDays={lead}
+              variant="magazine"
             />
-          ) : (
-            <div className="rounded-2xl border border-line bg-surface px-5 py-4 text-sm text-muted">
-              {c.closed}
-            </div>
-          )}
-
-          <CatalogQuickOrder
-            productName={product.name}
-            priceText={priceText}
-            whatsappPhone={waPhone}
-            leadDays={settings.lead_days}
-            variant="detail"
-          />
+          </div>
         </div>
       </div>
     </div>
