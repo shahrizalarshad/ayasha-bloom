@@ -65,7 +65,7 @@ export default async function CatalogLayout({ children }: { children: React.Reac
               href={waHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-10 items-center gap-1.5 rounded bg-[#1f8f4e] px-3 font-sans text-[11px] font-medium tracking-[0.08em] text-white uppercase transition hover:bg-[#187540]"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded bg-[#187540] px-3 font-sans text-[11px] font-medium tracking-[0.08em] text-white uppercase transition hover:bg-[#125c32]"
             >
               <span aria-hidden="true">💬</span>
               <span>{t.catalog.footerWa}</span>
@@ -90,7 +90,7 @@ export default async function CatalogLayout({ children }: { children: React.Reac
               href={waHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-10 items-center font-semibold text-[#1f8f4e] hover:underline"
+              className="inline-flex min-h-10 items-center font-semibold text-[#187540] hover:underline"
             >
               {t.catalog.customWaBtn}
             </a>

@@ -13,6 +13,17 @@ function text(formData: FormData, key: string): string | null {
   return v === "" ? null : v;
 }
 
+const SPEC_KEYS = ["spec_style", "spec_wrap", "spec_choose", "featured"];
+
+/** PostgREST "column not found" (spec columns before the 5 Dec migration has run). */
+function isMissingColumn(error: { code?: string; message?: string }) {
+  return error.code === "PGRST204" || error.code === "42703";
+}
+
+function withoutSpecs(row: Record<string, unknown>) {
+  return Object.fromEntries(Object.entries(row).filter(([k]) => !SPEC_KEYS.includes(k)));
+}
+
 function refresh() {
   revalidatePath("/products");
   revalidatePath("/catalog", "layout");
@@ -46,22 +57,42 @@ export async function saveProduct(
     active: formData.get("active") === "on",
     sort,
   };
+  const featured = formData.get("featured") === "on";
+  const specs: Record<string, unknown> = {
+    spec_style: text(formData, "spec_style"),
+    spec_wrap: text(formData, "spec_wrap"),
+    spec_choose: text(formData, "spec_choose"),
+    featured,
+  };
 
   const supabase = await createClient();
+  // Only one product can headline the catalogue masthead.
+  if (featured) {
+    let clear = supabase.from("products").update({ featured: false }).eq("featured", true);
+    if (id) clear = clear.neq("id", id);
+    await clear;
+  }
+  Object.assign(row, specs);
   let productId = id;
   let oldImage: string | null = null;
   if (id) {
     const { data: existing } = await supabase.from("products").select("image_path").eq("id", id).maybeSingle();
     oldImage = existing?.image_path ?? null;
     if (removeImage && !image) row.image_path = null;
-    const { error } = await supabase.from("products").update(row).eq("id", id);
+    let { error } = await supabase.from("products").update(row).eq("id", id);
+    if (error && isMissingColumn(error)) {
+      ({ error } = await supabase.from("products").update(withoutSpecs(row)).eq("id", id));
+    }
     if (error) return { error: error.code === "23505" ? e.errSlugTaken : error.message };
     if (removeImage && !image && oldImage) {
       await supabase.storage.from("produk").remove([oldImage]);
     }
   } else {
-    const { data, error } = await supabase.from("products").insert(row).select("id").single();
-    if (error) return { error: error.code === "23505" ? e.errSlugTaken : error.message };
+    let { data, error } = await supabase.from("products").insert(row).select("id").single();
+    if (error && isMissingColumn(error)) {
+      ({ data, error } = await supabase.from("products").insert(withoutSpecs(row)).select("id").single());
+    }
+    if (error || !data) return { error: error?.code === "23505" ? e.errSlugTaken : (error?.message ?? "") };
     productId = data.id as string;
   }
 

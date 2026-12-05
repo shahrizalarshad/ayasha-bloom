@@ -11,6 +11,11 @@ export type Product = {
   image_path: string | null;
   active: boolean;
   sort: number;
+  /** Catalogue spec box (added 5 Dec 2026; undefined until the migration runs). */
+  spec_style?: string | null;
+  spec_wrap?: string | null;
+  spec_choose?: string | null;
+  featured?: boolean;
 };
 
 export type ShopSettings = {
@@ -271,4 +276,43 @@ export function readImage(
   if (!ext) return { error: msg.errImageType };
   if (raw.size > 5 * 1024 * 1024) return { error: msg.errImageSize };
   return { file: raw, ext };
+}
+
+/** Meta description for a product page: what it is, that it never wilts, price, and how to get it. */
+export function productMetaDescription(p: Pick<Product, "name" | "description" | "price" | "price_from">): string {
+  const price = `${p.price_from ? "From " : ""}RM${Number(p.price) % 1 === 0 ? Number(p.price).toFixed(0) : Number(p.price).toFixed(2)}`;
+  const desc = (p.description ?? "").replace(/\s+/g, " ").trim();
+  const base = `${p.name}: everlasting brick flowers hand-built in Bangi that never wilt. ${price}.`;
+  const tail = " Pickup in Bangi / Putrajaya or Lalamove delivery.";
+  const room = 300 - base.length - tail.length - 1;
+  const middle = desc && room > 40 ? ` ${desc.length > room ? `${desc.slice(0, room - 1).trimEnd()}…` : desc}` : "";
+  return `${base}${middle}${tail}`;
+}
+
+/** Schema.org Product JSON-LD for a catalogue product page, safe to inline in a script tag. */
+export function productJsonLd(
+  p: Pick<Product, "name" | "slug" | "description" | "price" | "image_path">,
+  acceptingOrders: boolean,
+): string {
+  const url = `${PUBLIC_CATALOG_URL}/${p.slug}`;
+  const img = publicImageUrl(p.image_path);
+  const data = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: p.name,
+    description: p.description ?? `${p.name}, everlasting brick flowers by Ayasha Blooms.`,
+    url,
+    ...(img && { image: [img] }),
+    brand: { "@type": "Brand", name: "Ayasha Blooms" },
+    category: "Brick flower bouquet",
+    offers: {
+      "@type": "Offer",
+      url,
+      priceCurrency: "MYR",
+      price: Number(p.price).toFixed(2),
+      availability: acceptingOrders ? "https://schema.org/PreOrder" : "https://schema.org/OutOfStock",
+      seller: { "@type": "Organization", name: "Ayasha Blooms", url: PUBLIC_SITE_URL },
+    },
+  };
+  return JSON.stringify(data).replace(/</g, "\\u003c");
 }

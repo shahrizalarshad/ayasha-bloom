@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { BrandEmblem } from "@/components/BrandMark";
@@ -21,6 +22,8 @@ import {
 import { formatDate, formatRM, todayMY, whatsAppLink } from "@/lib/orders";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { alternates: { canonical: "/catalog" } };
 
 type SearchParams = Promise<{ category?: string; k?: string }>;
 
@@ -284,7 +287,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
             href={customWaHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="btn w-full bg-[#1f8f4e] text-white hover:bg-[#187540] sm:w-auto"
+            className="btn w-full bg-[#187540] text-white hover:bg-[#125c32] sm:w-auto"
           >
             {c.customWaBtn}
           </a>

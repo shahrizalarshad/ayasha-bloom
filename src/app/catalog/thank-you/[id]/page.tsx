@@ -184,7 +184,7 @@ export default async function ThankYouPage({ params }: { params: Promise<{ id: s
         )}
 
         {wa && (
-          <a href={wa} target="_blank" rel="noopener noreferrer" className="btn w-full bg-[#1f8f4e] shadow-none hover:bg-[#187540]">
+          <a href={wa} target="_blank" rel="noopener noreferrer" className="btn w-full bg-[#187540] shadow-none hover:bg-[#125c32]">
             {k.sendWa}
           </a>
         )}
