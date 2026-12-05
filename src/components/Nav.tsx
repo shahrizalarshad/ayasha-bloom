@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { PUBLIC_CATALOG_URL } from "@/lib/catalog";
 import { usePathname } from "next/navigation";
 import { useT } from "@/lib/i18n/client";
 import { BrandLogo } from "./BrandMark";
@@ -151,14 +152,14 @@ export function SideNav({ email, logout }: { email: string; logout: () => Promis
         </Link>
       </nav>
       <div className="mt-auto space-y-3 px-4 pb-3">
-        <Link
-          href="/catalog"
+        <a
+          href={PUBLIC_CATALOG_URL}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex min-h-9 items-center px-1 text-sm font-medium text-muted transition hover:text-brand"
         >
           {t.nav.viewCatalog}
-        </Link>
+        </a>
         <div>
           <LangSwitch />
         </div>

@@ -94,6 +94,11 @@ const IMAGE_TYPES: Record<string, string> = {
   "image/webp": "webp",
 };
 
+/** Public site that serves the customer catalogue (proxied from this app). */
+export const PUBLIC_SITE_URL = "https://ayashablooms.com";
+/** Customer-facing catalogue link. Share this one, not app.ayashablooms.com (staff only). */
+export const PUBLIC_CATALOG_URL = `${PUBLIC_SITE_URL}/catalog`;
+
 export const SHOP_WHATSAPP_FALLBACK = "60169214427";
 export const SHOP_WHATSAPP_DISPLAY = "016-921 4427";
 export const SHOP_INSTAGRAM_HANDLE = "@ayasha.blooms";
