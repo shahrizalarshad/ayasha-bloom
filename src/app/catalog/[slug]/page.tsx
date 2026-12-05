@@ -126,6 +126,7 @@ export default async function ProductPage({ params }: { params: Params }) {
             productName={product.name}
             priceText={priceText}
             whatsappPhone={waPhone}
+            leadDays={settings.lead_days}
             variant="detail"
           />
         </div>

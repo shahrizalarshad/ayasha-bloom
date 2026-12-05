@@ -42,7 +42,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
   const c = t.catalog;
   const settings = { ...DEFAULT_SETTINGS, ...(settingsData ?? {}) } as ShopSettings;
   const waPhone = settings.whatsapp_phone || SHOP_WHATSAPP_FALLBACK;
-  const customWaHref = whatsAppLink(waPhone, customOrderWhatsAppMessage(lang));
+  const customWaHref = whatsAppLink(waPhone, customOrderWhatsAppMessage(lang, settings.lead_days));
 
   const all = (productData ?? []) as Product[];
   const usedCats = new Set(all.map((p) => p.category_id));
@@ -178,6 +178,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Sear
                     productName={p.name}
                     priceText={priceText}
                     whatsappPhone={waPhone}
+                    leadDays={settings.lead_days}
                     variant="card"
                   />
                 </div>

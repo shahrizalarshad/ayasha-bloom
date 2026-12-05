@@ -36,7 +36,7 @@ export const DEFAULT_SETTINGS: ShopSettings = {
   duitnow_qr_path: null,
   deposit_percent: 50,
   daily_order_limit: 5,
-  lead_days: 2,
+  lead_days: 7,
   delivery_fee: 0,
   order_note: null,
 };
@@ -153,31 +153,49 @@ export function getProductAuditMeta(product: Pick<Product, "name" | "slug">): Pr
   };
 }
 
+/** Baris "Tarikh perlu" dengan nota pre-order ikut lead_days kedai. */
+function dateNeededLine(lang: "en" | "ms", leadDays: number): string {
+  if (lang === "ms") {
+    return leadDays > 0
+      ? `Tarikh perlu (pre-order, minimum ${leadDays} hari dari hari ini): `
+      : `Tarikh perlu: `;
+  }
+  return leadDays > 0
+    ? `Date needed (pre-order, at least ${leadDays} days from today): `
+    : `Date needed: `;
+}
+
+const WISH_CARD_LINE = {
+  ms: "Kad ucapan percuma disertakan (kosong, anda tulis sendiri ucapannya)",
+  en: "Free wish card included (blank, you write your own message)",
+} as const;
+
 /** Mesej WhatsApp pra-isi untuk order pantas terus dari kad/halaman produk. */
 export function catalogWhatsAppMessage(
   productName: string,
   priceText: string,
   lang: "en" | "ms" = "en",
+  leadDays: number = DEFAULT_SETTINGS.lead_days,
 ): string {
   if (lang === "ms") {
     return [
       `Salam Ayasha Blooms! Saya berminat nak order:`,
       `• Item: ${productName} (${priceText})`,
       `• Warna wrap (Blush / Navy / Black / White / Hot Pink): `,
-      `• Tarikh perlu: `,
+      `• ${dateNeededLine("ms", leadDays)}`,
       `• Pickup (Bangi / Putrajaya) atau Lalamove: `,
       `• Add-on (Teddy Bear — pilihan): `,
-      `• Mesej kad ucapan percuma: `,
+      `• ${WISH_CARD_LINE.ms}`,
     ].join("\n");
   }
   return [
     `Hi Ayasha Blooms! I'd like to order:`,
     `• Item: ${productName} (${priceText})`,
     `• Wrap colour (Blush / Navy / Black / White / Hot Pink): `,
-    `• Date needed: `,
+    `• ${dateNeededLine("en", leadDays)}`,
     `• Self-pickup (Bangi / Putrajaya) or Lalamove: `,
     `• Add-on (Teddy Bear — optional): `,
-    `• Free wish card message: `,
+    `• ${WISH_CARD_LINE.en}`,
   ].join("\n");
 }
 
@@ -186,38 +204,42 @@ export function catalogIgDmTemplate(
   productName: string,
   priceText: string,
   lang: "en" | "ms" = "en",
+  leadDays: number = DEFAULT_SETTINGS.lead_days,
 ): string {
   if (lang === "ms") {
     return [
       `Hi @ayasha.blooms! Saya nak order:`,
       `Item: ${productName} (${priceText})`,
       `Warna wrap: Blush / Navy / Black / White / Hot Pink`,
-      `Tarikh perlu: `,
+      dateNeededLine("ms", leadDays),
       `Cara terima: Pickup (Bangi / Putrajaya) / Lalamove`,
       `Add-on: Tiada / Teddy Bear`,
-      `Kad ucapan percuma: `,
+      WISH_CARD_LINE.ms,
     ].join("\n");
   }
   return [
     `Hi @ayasha.blooms! I'd like to order:`,
     `Item: ${productName} (${priceText})`,
     `Wrap colour: Blush / Navy / Black / White / Hot Pink`,
-    `Date needed: `,
+    dateNeededLine("en", leadDays),
     `Fulfilment: Pickup (Bangi / Putrajaya) / Lalamove`,
     `Add-on: None / Teddy Bear`,
-    `Free wish card: `,
+    WISH_CARD_LINE.en,
   ].join("\n");
 }
 
 /** Mesej WhatsApp untuk tempahan custom. */
-export function customOrderWhatsAppMessage(lang: "en" | "ms" = "en"): string {
+export function customOrderWhatsAppMessage(
+  lang: "en" | "ms" = "en",
+  leadDays: number = DEFAULT_SETTINGS.lead_days,
+): string {
   if (lang === "ms") {
     return [
       `Salam Ayasha Blooms! Saya nak tanya untuk custom order bunga blok:`,
       `• Majlis / Occasion: `,
       `• Warna wrap (Blush / Navy / Black / White / Hot Pink): `,
       `• Bajet anggaran: RM`,
-      `• Tarikh perlu: `,
+      `• ${dateNeededLine("ms", leadDays)}`,
       `• Pickup (Bangi / Putrajaya) atau Lalamove: `,
     ].join("\n");
   }
@@ -226,7 +248,7 @@ export function customOrderWhatsAppMessage(lang: "en" | "ms" = "en"): string {
     `• Occasion: `,
     `• Wrap colour (Blush / Navy / Black / White / Hot Pink): `,
     `• Estimated budget: RM`,
-    `• Date needed: `,
+    `• ${dateNeededLine("en", leadDays)}`,
     `• Pickup (Bangi / Putrajaya) or Lalamove: `,
   ].join("\n");
 }

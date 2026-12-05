@@ -97,6 +97,13 @@ describe("catalogue audit helpers", () => {
     expect(waMs).toContain("Orchid Bouquet (RM100.00)");
     expect(waMs).toContain("Teddy Bear");
     expect(waMs).not.toContain("Gerbera");
+    expect(waMs).toContain("minimum 7 hari dari hari ini");
+    expect(waMs).toContain("tulis sendiri");
+    expect(waEn).toContain("at least 7 days from today");
+    expect(waEn).toContain("Free wish card included");
+    expect(waEn).not.toContain("wish card message");
+    expect(catalogWhatsAppMessage("X", "RM1", "en", 3)).toContain("at least 3 days");
+    expect(catalogWhatsAppMessage("X", "RM1", "en", 0)).toContain("Date needed: ");
 
     const igMs = catalogIgDmTemplate("Thumbelina Bouquet", "RM249.00", "ms");
     expect(igMs).toContain("@ayasha.blooms");
