@@ -21,6 +21,15 @@ import {
   people,
 } from "./lib/index.js";
 import { ShopDirector, type DirectorSnapshot } from "./director";
+import {
+  computeArcControlPoint,
+  computeFlyDuration,
+  DEFAULT_ORBIT_TARGET_BOUNDS,
+  easeCameraFly,
+  evalQuadraticBezier,
+  expDampFactor,
+  normalizeWheelDelta,
+} from "./cameraMath";
 import { shopSound } from "./sound";
 import type { CrowdDensityMode } from "./traffic";
 import { ShopWeatherController } from "./weather";
@@ -142,16 +151,19 @@ export class ShopEngine {
   private paused = false;
   private lastTime = 0;
 
-  // Smooth camera transition
+  // Smooth camera transition (C2 quintic easing + subtle quadratic Bezier arc)
   private fly: {
-    fromPos: THREE_NS.Vector3;
-    toPos: THREE_NS.Vector3;
+    fromPos: [number, number, number];
+    controlPos: [number, number, number];
+    toPos: [number, number, number];
     fromLook: THREE_NS.Vector3;
     toLook: THREE_NS.Vector3;
     fromFov: number;
     toFov: number;
     t: number;
     duration: number;
+    targetCutaway: boolean;
+    cutawayApplied: boolean;
   } | null = null;
 
   private currentPreset: CameraPresetId = "overview";
@@ -163,6 +175,9 @@ export class ShopEngine {
   private orbitDragging = false;
   private walkMode = false;
   private keysDown = new Set<string>();
+  private walkVelX = 0;
+  private walkVelZ = 0;
+  private zoomVelocity = 0;
   private tvTimer = 0;
   private tvIdx = 0;
   private tvBasePos = new THREE.Vector3();
@@ -175,12 +190,23 @@ export class ShopEngine {
   private pendingEvents: ShopTimelineEvent[] = [];
   private lastPosterKey = "";
 
-  // Raycasting
+  // Raycasting (coalesced in rAF with cached rect so mouse orbiting never stutters)
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
   private pointerDownPos = { x: 0, y: 0 };
+  private pointerClientX = 0;
+  private pointerClientY = 0;
+  private pointerDirty = false;
+  private hoverPickCooldown = 0;
+  private canvasRect: DOMRect | null = null;
   private hoveredPick: ShopStationId | "shah" | "aisyah" | null = null;
   private hoveredEntityLabel: string | null = null;
+
+  // Reusable scratch vectors to avoid per-frame allocations in the animation loop
+  private _v1 = new THREE.Vector3();
+  private _v2 = new THREE.Vector3();
+  private _v3 = new THREE.Vector3();
+  private _up = new THREE.Vector3(0, 1, 0);
 
   // FPS sampling
   private fpsFrames = 0;
@@ -204,6 +230,26 @@ export class ShopEngine {
     this.callbacks.onShopTvChange?.(enabled);
   }
 
+  private updateCanvasCursor() {
+    const dom = this.renderer?.domElement;
+    if (!dom) return;
+    if (this.orbitDragging) {
+      dom.style.cursor = "grabbing";
+    } else if (this.hoveredPick || this.hoveredEntityLabel) {
+      dom.style.cursor = "pointer";
+    } else {
+      dom.style.cursor = "grab";
+    }
+  }
+
+  private flushControlsDamping() {
+    if (!this.controls) return;
+    const prevDamping = this.controls.enableDamping;
+    this.controls.enableDamping = false;
+    this.controls.update();
+    this.controls.enableDamping = prevDamping;
+  }
+
   async init(initialState: ShopState, quality: GraphicsQuality = "high") {
     this.quality = quality;
     this.latestState = initialState;
@@ -214,6 +260,9 @@ export class ShopEngine {
       const { renderer, camera } = initCore(this.container, { maxDpr: quality === "eco" ? 1.25 : 1.75 });
       this.renderer = renderer;
       this.camera = camera;
+      this.canvasRect = renderer.domElement.getBoundingClientRect();
+      renderer.domElement.style.cursor = "grab";
+      renderer.domElement.style.touchAction = "none";
 
       const my = malaysiaTimePreset();
       this.lastAppliedAtmosphere = my.preset;
@@ -246,27 +295,33 @@ export class ShopEngine {
 
       fx.post(quality);
 
-      // Smooth, bounded laptop OrbitControls (no uncanny closeups, no going under floor)
+      // Smooth, bounded OrbitControls (frame-rate independent damping updated in loop; horizontal floor panning)
       const controls = new OrbitControls(camera, renderer.domElement);
       controls.enableDamping = true;
-      controls.dampingFactor = 0.065;
-      controls.rotateSpeed = 0.72;
+      controls.dampingFactor = 0.08;
+      controls.rotateSpeed = 0.68;
       controls.zoomSpeed = 0.9;
-      controls.panSpeed = 0.7;
+      controls.panSpeed = 0.78;
+      controls.screenSpacePanning = false;
       controls.minDistance = 2.3;
       controls.maxDistance = 42;
       controls.maxPolarAngle = Math.PI * 0.485;
       controls.minPolarAngle = 0.14;
       controls.addEventListener("start", () => {
-        this.fly = null;
+        if (this.fly) {
+          this.fly = null;
+          this.flushControlsDamping();
+        }
         this.setFollowActiveInternal(false);
         this.setShopTvInternal(false);
         this.orbitDragging = true;
+        this.updateCanvasCursor();
         fx.setPostInteracting(true);
       });
       controls.addEventListener("end", () => {
         this.orbitDragging = false;
-        fx.setPostInteracting(false);
+        this.updateCanvasCursor();
+        if (!this.fly) fx.setPostInteracting(false);
       });
       this.controls = controls;
 
@@ -309,11 +364,15 @@ export class ShopEngine {
       if (width < 50 || height < 50) return;
       resizeCore(width, height, this.quality === "eco" ? 1.25 : 1.75);
       fx.resizePost(width, height);
+      this.canvasRect = dom.getBoundingClientRect();
       if (this.camera) people.fitTagsNow(this.camera);
     });
     this.resizeObserver.observe(this.container);
 
+    // Intercept wheel in capture phase for smooth exponentially damped zoom (pinch-to-zoom remains native)
+    dom.addEventListener("wheel", this.handleWheel, { passive: false, capture: true });
     dom.addEventListener("pointermove", this.handlePointerMove);
+    dom.addEventListener("pointerleave", this.handlePointerLeave);
     dom.addEventListener("pointerdown", this.handlePointerDown);
     dom.addEventListener("pointerup", this.handlePointerUp);
     dom.addEventListener("webglcontextlost", this.handleContextLost);
@@ -322,7 +381,31 @@ export class ShopEngine {
     window.addEventListener("keydown", this.handleWalkKeyDown);
     window.addEventListener("keyup", this.handleWalkKeyUp);
     window.addEventListener("blur", this.handleWindowBlur);
+    window.addEventListener("resize", this.handleWindowResize);
   }
+
+  private handleWindowResize = () => {
+    if (this.renderer?.domElement) {
+      this.canvasRect = this.renderer.domElement.getBoundingClientRect();
+    }
+  };
+
+  private handleWheel = (e: WheelEvent) => {
+    if (!this.controls || !this.camera || !this.controls.enabled || !this.controls.enableZoom) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+
+    if (this.fly) {
+      this.fly = null;
+      this.flushControlsDamping();
+      if (!this.orbitDragging) fx.setPostInteracting(false);
+    }
+    this.setFollowActiveInternal(false);
+    this.setShopTvInternal(false);
+
+    const impulse = normalizeWheelDelta(e.deltaY, e.deltaMode);
+    this.zoomVelocity = Math.max(-3.6, Math.min(3.6, this.zoomVelocity + impulse * 0.72));
+  };
 
   private handleContextLost = (e: Event) => {
     e.preventDefault();
@@ -367,7 +450,11 @@ export class ShopEngine {
       if (code.startsWith("Arrow")) e.preventDefault();
       this.keysDown.add(code);
       if (code !== "ShiftLeft" && code !== "ShiftRight") {
-        this.fly = null;
+        if (this.fly) {
+          this.fly = null;
+          this.flushControlsDamping();
+          if (!this.orbitDragging) fx.setPostInteracting(false);
+        }
         this.setFollowActiveInternal(false);
         this.clearFollowEntity();
         this.setShopTvInternal(false);
@@ -381,6 +468,9 @@ export class ShopEngine {
 
   private handleWindowBlur = () => {
     this.keysDown.clear();
+    this.walkVelX = 0;
+    this.walkVelZ = 0;
+    this.zoomVelocity = 0;
   };
 
   private pickSceneAtClient(
@@ -388,7 +478,8 @@ export class ShopEngine {
     clientY: number,
   ): { station: ShopStationId | "shah" | "aisyah" | null; entity: FollowableEntity | null } {
     if (!this.renderer || !this.camera || !this.world) return { station: null, entity: null };
-    const rect = this.renderer.domElement.getBoundingClientRect();
+    const rect = this.canvasRect ?? this.renderer.domElement.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return { station: null, entity: null };
     this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointer, this.camera);
@@ -413,28 +504,53 @@ export class ShopEngine {
     return { station: null, entity: null };
   }
 
-  private handlePointerMove = (e: PointerEvent) => {
-    if (!this.world || !this.renderer) return;
-    const { station, entity } = this.pickSceneAtClient(e.clientX, e.clientY);
+  private applyHoverResult(station: ShopStationId | "shah" | "aisyah" | null, entityLabel: string | null) {
+    if (station !== this.hoveredPick || entityLabel !== this.hoveredEntityLabel) {
+      this.hoveredPick = station;
+      this.hoveredEntityLabel = entityLabel;
+      this.updateCanvasCursor();
+      const stationHover = station === "shah" ? "assembly" : station === "aisyah" ? "wrapping" : station;
+      this.world?.setHoverStation(stationHover);
+      this.callbacks.onHoverChange?.(station);
+      this.callbacks.onHoverEntityChange?.(entityLabel);
+    }
+  }
 
+  private updateHoverPick(dt: number) {
+    if (this.hoverPickCooldown > 0) this.hoverPickCooldown -= dt;
+    if (!this.pointerDirty || this.hoverPickCooldown > 0) return;
+    if (this.orbitDragging || this.fly || Math.abs(this.zoomVelocity) > 0.08) return;
+    if (!this.world || !this.renderer) return;
+
+    this.pointerDirty = false;
+    this.hoverPickCooldown = 0.045;
+
+    const { station, entity } = this.pickSceneAtClient(this.pointerClientX, this.pointerClientY);
     let entityLabel: string | null = null;
     if (entity && this.director) {
       entityLabel = this.director.resolveFollowEntity(entity)?.label ?? null;
     }
+    this.applyHoverResult(station, entityLabel);
+  }
 
-    if (station !== this.hoveredPick || entityLabel !== this.hoveredEntityLabel) {
-      this.hoveredPick = station;
-      this.hoveredEntityLabel = entityLabel;
-      this.renderer.domElement.style.cursor = station || entityLabel ? "pointer" : "grab";
-      const stationHover = station === "shah" ? "assembly" : station === "aisyah" ? "wrapping" : station;
-      this.world.setHoverStation(stationHover);
-      this.callbacks.onHoverChange?.(station);
-      this.callbacks.onHoverEntityChange?.(entityLabel);
-    }
+  private handlePointerMove = (e: PointerEvent) => {
+    this.pointerClientX = e.clientX;
+    this.pointerClientY = e.clientY;
+    // Skip scheduling hover raycasts while dragging a mouse button
+    if (e.buttons !== 0 || this.orbitDragging) return;
+    this.pointerDirty = true;
+  };
+
+  private handlePointerLeave = () => {
+    this.pointerDirty = false;
+    this.applyHoverResult(null, null);
   };
 
   private handlePointerDown = (e: PointerEvent) => {
     this.pointerDownPos = { x: e.clientX, y: e.clientY };
+    if (this.renderer?.domElement) {
+      this.canvasRect = this.renderer.domElement.getBoundingClientRect();
+    }
   };
 
   private handlePointerUp = (e: PointerEvent) => {
@@ -466,8 +582,61 @@ export class ShopEngine {
     this.camera.position.set(...p.pos);
     this.controls.target.set(...p.look);
     this.camera.updateProjectionMatrix();
-    this.controls.update();
+    this.flushControlsDamping();
     this.world.updateTagVisibility(this.camera);
+  }
+
+  private startFly(
+    toPos: [number, number, number],
+    toLook: [number, number, number],
+    toFov: number,
+    baseDuration: number,
+    targetCutaway: boolean,
+  ) {
+    if (!this.camera || !this.controls || !this.world) return;
+    const fromPos: [number, number, number] = [
+      this.camera.position.x,
+      this.camera.position.y,
+      this.camera.position.z,
+    ];
+    const fromLookTuple: [number, number, number] = [
+      this.controls.target.x,
+      this.controls.target.y,
+      this.controls.target.z,
+    ];
+
+    this.zoomVelocity = 0;
+    this.walkVelX = 0;
+    this.walkVelZ = 0;
+    this.flushControlsDamping();
+
+    const duration = computeFlyDuration(fromPos, toPos, fromLookTuple, toLook, baseDuration);
+    const controlPos = computeArcControlPoint(fromPos, toPos, targetCutaway || fromPos[1] > 8 || toPos[1] > 8);
+
+    // Enable cutaway immediately when lifting into top-down view; defer restoring roof until descending below ceiling
+    let cutawayApplied = false;
+    if (targetCutaway) {
+      this.world.setCutaway(true);
+      cutawayApplied = true;
+    } else if (fromPos[1] < 4.5 && toPos[1] < 4.5) {
+      this.world.setCutaway(false);
+      cutawayApplied = true;
+    }
+
+    fx.setPostInteracting(true);
+    this.fly = {
+      fromPos,
+      controlPos,
+      toPos,
+      fromLook: this.controls.target.clone(),
+      toLook: new THREE.Vector3(...toLook),
+      fromFov: this.camera.fov,
+      toFov,
+      t: 0,
+      duration,
+      targetCutaway,
+      cutawayApplied,
+    };
   }
 
   flyToPreset(id: CameraPresetId, duration = 0.95) {
@@ -477,39 +646,19 @@ export class ShopEngine {
     this.setFollowActiveInternal(false);
     this.clearFollowEntity();
     if (this.walkMode) this.setWalkMode(false);
-    this.world.setCutaway(!!p.cutaway);
     this.tvBaseCaptured = false;
-    this.fly = {
-      fromPos: this.camera.position.clone(),
-      toPos: new THREE.Vector3(...p.pos),
-      fromLook: this.controls.target.clone(),
-      toLook: new THREE.Vector3(...p.look),
-      fromFov: this.camera.fov,
-      toFov: p.fov,
-      t: 0,
-      duration,
-    };
+    this.startFly(p.pos, p.look, p.fov, duration, !!p.cutaway);
     this.callbacks.onPresetChange?.(id);
   }
 
   focusStation(station: ShopStationId) {
     if (!this.camera || !this.controls || !this.world) return;
     const anchor = STATION_ANCHORS[station];
-    this.world.setCutaway(false);
     this.setFollowActiveInternal(false);
     this.setShopTvInternal(false);
     this.clearFollowEntity();
     if (this.walkMode) this.setWalkMode(false);
-    this.fly = {
-      fromPos: this.camera.position.clone(),
-      toPos: new THREE.Vector3(...anchor.cameraPos),
-      fromLook: this.controls.target.clone(),
-      toLook: new THREE.Vector3(...anchor.cameraLook),
-      fromFov: this.camera.fov,
-      toFov: 52,
-      t: 0,
-      duration: 0.85,
-    };
+    this.startFly(anchor.cameraPos, anchor.cameraLook, 52, 0.85, false);
   }
 
   followEntity(entity: FollowableEntity) {
@@ -517,7 +666,12 @@ export class ShopEngine {
     const resolved = this.director.resolveFollowEntity(entity);
     if (!resolved) return;
     this.world.setCutaway(false);
-    this.fly = null;
+    if (this.fly) {
+      this.fly = null;
+      this.flushControlsDamping();
+      if (!this.orbitDragging) fx.setPostInteracting(false);
+    }
+    this.zoomVelocity = 0;
     this.setFollowActiveInternal(false);
     this.setShopTvInternal(false);
     if (this.walkMode) this.setWalkMode(false);
@@ -538,10 +692,9 @@ export class ShopEngine {
     this.walkMode = enabled;
     if (this.controls) {
       this.controls.minDistance = enabled ? 0.45 : 2.3;
+      this.controls.enablePan = !enabled;
     }
     if (enabled && this.camera && this.controls && this.world) {
-      this.world.setCutaway(false);
-      this.fly = null;
       this.setFollowActiveInternal(false);
       this.clearFollowEntity();
       this.setShopTvInternal(false);
@@ -552,21 +705,12 @@ export class ShopEngine {
         cx = 0.65;
         cz = -2.2;
       }
-      const fwd = new THREE.Vector3();
+      const fwd = this._v1;
       this.camera.getWorldDirection(fwd);
       fwd.y = 0;
       if (fwd.lengthSq() < 0.01) fwd.set(0, 0, -1);
       fwd.normalize();
-      this.fly = {
-        fromPos: this.camera.position.clone(),
-        toPos: new THREE.Vector3(cx, 1.62, cz),
-        fromLook: this.controls.target.clone(),
-        toLook: new THREE.Vector3(cx + fwd.x * 0.65, 1.56, cz + fwd.z * 0.65),
-        fromFov: this.camera.fov,
-        toFov: 60,
-        t: 0,
-        duration: 0.65,
-      };
+      this.startFly([cx, 1.62, cz], [cx + fwd.x * 0.65, 1.56, cz + fwd.z * 0.65], 60, 0.72, false);
     }
     this.callbacks.onWalkModeChange?.(enabled);
   }
@@ -578,7 +722,12 @@ export class ShopEngine {
       this.setShopTvInternal(false);
       if (this.walkMode) this.setWalkMode(false);
       this.world.setCutaway(false);
-      this.fly = null;
+      if (this.fly) {
+        this.fly = null;
+        this.flushControlsDamping();
+        if (!this.orbitDragging) fx.setPostInteracting(false);
+      }
+      this.zoomVelocity = 0;
     }
   }
 
@@ -589,7 +738,7 @@ export class ShopEngine {
       this.clearFollowEntity();
       if (this.walkMode) this.setWalkMode(false);
       this.tvIdx = 0;
-      this.flyToPreset(SHOP_TV_SEQUENCE[0], 1.2);
+      this.flyToPreset(SHOP_TV_SEQUENCE[0], 1.25);
     }
   }
 
@@ -601,6 +750,7 @@ export class ShopEngine {
     const rect = this.container.getBoundingClientRect();
     resizeCore(rect.width, rect.height, q === "eco" ? 1.25 : 1.75);
     fx.post(q);
+    this.canvasRect = this.renderer.domElement.getBoundingClientRect();
   }
 
   setAtmosphereMode(mode: ShopAtmospherePreset | "auto") {
@@ -668,32 +818,50 @@ export class ShopEngine {
   }
 
   private applyWalkMovement(dt: number) {
-    if (!this.camera || !this.controls || this.keysDown.size === 0) return;
+    if (!this.camera || !this.controls) return;
     let f = 0;
     let r = 0;
-    if (this.keysDown.has("KeyW") || this.keysDown.has("ArrowUp")) f += 1;
-    if (this.keysDown.has("KeyS") || this.keysDown.has("ArrowDown")) f -= 1;
-    if (this.keysDown.has("KeyD") || this.keysDown.has("ArrowRight")) r += 1;
-    if (this.keysDown.has("KeyA") || this.keysDown.has("ArrowLeft")) r -= 1;
-    if (f === 0 && r === 0) return;
+    if (this.keysDown.size > 0) {
+      if (this.keysDown.has("KeyW") || this.keysDown.has("ArrowUp")) f += 1;
+      if (this.keysDown.has("KeyS") || this.keysDown.has("ArrowDown")) f -= 1;
+      if (this.keysDown.has("KeyD") || this.keysDown.has("ArrowRight")) r += 1;
+      if (this.keysDown.has("KeyA") || this.keysDown.has("ArrowLeft")) r -= 1;
+    }
 
-    const fwd = new THREE.Vector3();
-    this.camera.getWorldDirection(fwd);
-    fwd.y = 0;
-    if (fwd.lengthSq() < 0.0001) fwd.set(0, 0, -1);
-    fwd.normalize();
-    const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    let targetVx = 0;
+    let targetVz = 0;
+    if (f !== 0 || r !== 0) {
+      const fwd = this._v1;
+      this.camera.getWorldDirection(fwd);
+      fwd.y = 0;
+      if (fwd.lengthSq() < 0.0001) fwd.set(0, 0, -1);
+      fwd.normalize();
+      const right = this._v2.set(-fwd.z, 0, fwd.x);
+      const move = this._v3.set(0, 0, 0).addScaledVector(fwd, f).addScaledVector(right, r).normalize();
+      const fast = this.keysDown.has("ShiftLeft") || this.keysDown.has("ShiftRight");
+      const speed = fast ? 6.4 : 3.6;
+      targetVx = move.x * speed;
+      targetVz = move.z * speed;
+    }
 
-    const move = new THREE.Vector3().addScaledVector(fwd, f).addScaledVector(right, r).normalize();
-    const fast = this.keysDown.has("ShiftLeft") || this.keysDown.has("ShiftRight");
-    const speed = fast ? 6.4 : 3.6;
-    const dx = move.x * speed * dt;
-    const dz = move.z * speed * dt;
+    // Smooth acceleration & glide-to-stop deceleration
+    const accel = f !== 0 || r !== 0 ? expDampFactor(11, dt) : expDampFactor(9.5, dt);
+    this.walkVelX += (targetVx - this.walkVelX) * accel;
+    this.walkVelZ += (targetVz - this.walkVelZ) * accel;
+
+    if (Math.abs(this.walkVelX) < 0.01 && Math.abs(this.walkVelZ) < 0.01) {
+      this.walkVelX = 0;
+      this.walkVelZ = 0;
+      return;
+    }
+
+    const dx = this.walkVelX * dt;
+    const dz = this.walkVelZ * dt;
 
     const curX = this.camera.position.x;
     const curZ = this.camera.position.z;
     const candX = Math.max(-24, Math.min(24, curX + dx));
-    const candZ = Math.max(-15.2, Math.min(22, curZ + dz));
+    const candZ = Math.max(-15.2, Math.min(39, curZ + dz));
 
     // Slide smoothly along walls/counters instead of clipping through them in Walk Mode
     let nextX = candX;
@@ -703,6 +871,8 @@ export class ShopEngine {
       const canZ = !isWalkBlocked(curX, candZ);
       nextX = canX ? candX : curX;
       nextZ = canZ ? candZ : curZ;
+      if (!canX) this.walkVelX = 0;
+      if (!canZ) this.walkVelZ = 0;
     }
 
     const appliedDx = nextX - curX;
@@ -714,7 +884,47 @@ export class ShopEngine {
     this.controls.target.z += appliedDz;
 
     if (this.walkMode) {
-      this.camera.position.y += (1.62 - this.camera.position.y) * Math.min(1, dt * 6);
+      this.camera.position.y += (1.62 - this.camera.position.y) * expDampFactor(6.5, dt);
+    }
+  }
+
+  private applySmoothWheelZoom(dt: number) {
+    if (!this.camera || !this.controls || this.fly) return;
+    if (Math.abs(this.zoomVelocity) < 0.0008) {
+      this.zoomVelocity = 0;
+      return;
+    }
+    const decay = Math.exp(-10.5 * dt);
+    const step = this.zoomVelocity * (1 - decay);
+    this.zoomVelocity *= decay;
+
+    const offset = this._v1.copy(this.camera.position).sub(this.controls.target);
+    const dist = offset.length();
+    if (dist < 0.001) return;
+
+    const nextDist = Math.max(
+      this.controls.minDistance,
+      Math.min(this.controls.maxDistance, dist * Math.exp(step * 0.24)),
+    );
+    offset.multiplyScalar(nextDist / dist);
+    this.camera.position.copy(this.controls.target).add(offset);
+  }
+
+  private clampOrbitTargetInPlace() {
+    if (!this.controls || !this.camera || this.walkMode) return;
+    const t = this.controls.target;
+    const b = DEFAULT_ORBIT_TARGET_BOUNDS;
+    const nx = Math.max(b.minX, Math.min(b.maxX, t.x));
+    const ny = Math.max(b.minY, Math.min(b.maxY, t.y));
+    const nz = Math.max(b.minZ, Math.min(b.maxZ, t.z));
+    const dx = nx - t.x;
+    const dy = ny - t.y;
+    const dz = nz - t.z;
+    if (dx !== 0 || dy !== 0 || dz !== 0) {
+      t.set(nx, ny, nz);
+      this.camera.position.x += dx;
+      this.camera.position.y += dy;
+      this.camera.position.z += dz;
     }
   }
 
@@ -733,92 +943,129 @@ export class ShopEngine {
     this.director.update(dt);
     this.weather?.update(dt);
 
-    // 2. WASD / Arrow walk-around movement
+    // 2. Smooth WASD / Arrow walk-around movement + damped mouse-wheel zoom
     this.applyWalkMovement(dt);
+    this.applySmoothWheelZoom(dt);
 
-    // 3. Smooth cubic camera fly-to / Entity Follow Cam / Staff Follow / Shop TV
+    // 3. Smooth C2 quintic Bezier camera fly-to / Entity Follow Cam / Staff Follow / Shop TV
     if (this.fly) {
       this.fly.t += dt / this.fly.duration;
       const u = Math.min(1, this.fly.t);
-      const ease = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
-      this.camera.position.lerpVectors(this.fly.fromPos, this.fly.toPos, ease);
+      const ease = easeCameraFly(u);
+      const [px, py, pz] = evalQuadraticBezier(this.fly.fromPos, this.fly.controlPos, this.fly.toPos, ease);
+      this.camera.position.set(px, py, pz);
       this.controls.target.lerpVectors(this.fly.fromLook, this.fly.toLook, ease);
-      this.camera.fov = this.fly.fromFov + (this.fly.toFov - this.fly.fromFov) * ease;
-      this.camera.updateProjectionMatrix();
-      if (u >= 1) this.fly = null;
-    } else if (this.followedEntity) {
-      const target = this.director.resolveFollowEntity(this.followedEntity);
-      if (!target) {
-        this.clearFollowEntity();
-      } else {
-        if (
-          target.entity.kind !== this.followedEntity.kind ||
-          target.entity.id !== this.followedEntity.id ||
-          target.label !== this.followedLabel
-        ) {
-          this.followedEntity = target.entity;
-          this.followedLabel = target.label;
-          this.callbacks.onFollowEntityChange?.({ entity: target.entity, label: target.label });
+
+      if (Math.abs(this.fly.toFov - this.fly.fromFov) > 0.001) {
+        this.camera.fov = this.fly.fromFov + (this.fly.toFov - this.fly.fromFov) * ease;
+        this.camera.updateProjectionMatrix();
+      }
+
+      if (!this.fly.cutawayApplied && !this.fly.targetCutaway && py < 4.5) {
+        this.world.setCutaway(false);
+        this.fly.cutawayApplied = true;
+      }
+
+      // Drive camera orientation directly during fly so OrbitControls never clamps or fights mid-flight
+      this.camera.lookAt(this.controls.target);
+
+      if (u >= 1) {
+        if (!this.fly.cutawayApplied) this.world.setCutaway(this.fly.targetCutaway);
+        this.camera.position.set(...this.fly.toPos);
+        this.controls.target.copy(this.fly.toLook);
+        if (Math.abs(this.camera.fov - this.fly.toFov) > 0.001) {
+          this.camera.fov = this.fly.toFov;
+          this.camera.updateProjectionMatrix();
         }
-        const tgt = new THREE.Vector3(...target.pos);
-        this.controls.target.lerp(tgt, Math.min(1, dt * 4.5));
-        if (!this.orbitDragging) {
-          const isInside = tgt.z < 0.2 && Math.abs(tgt.x) < 6.0;
-          const backX = -Math.sin(target.yaw) * target.distance * 0.72 + Math.cos(target.yaw) * target.distance * 0.45;
-          const backZ = -Math.cos(target.yaw) * target.distance * 0.72 - Math.sin(target.yaw) * target.distance * 0.45;
-          let desiredX = tgt.x + backX;
-          let desiredY = target.height;
-          let desiredZ = tgt.z + backZ;
-          if (isInside) {
-            desiredX = Math.max(-5.2, Math.min(5.2, desiredX));
-            desiredY = Math.min(2.35, desiredY);
-            desiredZ = Math.max(-14.6, Math.min(-0.6, desiredZ));
+        this.fly = null;
+        this.flushControlsDamping();
+        if (!this.orbitDragging) fx.setPostInteracting(false);
+      }
+    } else {
+      if (this.followedEntity) {
+        const target = this.director.resolveFollowEntity(this.followedEntity);
+        if (!target) {
+          this.clearFollowEntity();
+        } else {
+          if (
+            target.entity.kind !== this.followedEntity.kind ||
+            target.entity.id !== this.followedEntity.id ||
+            target.label !== this.followedLabel
+          ) {
+            this.followedEntity = target.entity;
+            this.followedLabel = target.label;
+            this.callbacks.onFollowEntityChange?.({ entity: target.entity, label: target.label });
           }
-          this.camera.position.lerp(new THREE.Vector3(desiredX, desiredY, desiredZ), Math.min(1, dt * 2.2));
+          const tgt = this._v1.set(...target.pos);
+          this.controls.target.lerp(tgt, expDampFactor(5.2, dt));
+          if (!this.orbitDragging) {
+            const isInside = tgt.z < 0.2 && Math.abs(tgt.x) < 6.0;
+            const backX = -Math.sin(target.yaw) * target.distance * 0.72 + Math.cos(target.yaw) * target.distance * 0.45;
+            const backZ = -Math.cos(target.yaw) * target.distance * 0.72 - Math.sin(target.yaw) * target.distance * 0.45;
+            let desiredX = tgt.x + backX;
+            let desiredY = target.height;
+            let desiredZ = tgt.z + backZ;
+            if (isInside) {
+              desiredX = Math.max(-5.2, Math.min(5.2, desiredX));
+              desiredY = Math.min(2.35, desiredY);
+              desiredZ = Math.max(-14.6, Math.min(-0.6, desiredZ));
+            }
+            this._v2.set(desiredX, desiredY, desiredZ);
+            this.camera.position.lerp(this._v2, expDampFactor(2.8, dt));
+          }
+        }
+      } else if (this.followActive) {
+        const snap = this.director.getSnapshot();
+        if (snap.activeActorPos) {
+          const tgt = this._v1.set(...snap.activeActorPos);
+          this.controls.target.lerp(tgt, expDampFactor(3.8, dt));
+          const desiredPos = this._v2.set(
+            Math.max(-5.2, Math.min(5.2, tgt.x * 0.7 + 1.2)),
+            2.25,
+            Math.max(-11.5, Math.min(-1.2, tgt.z + 3.8)),
+          );
+          this.camera.position.lerp(desiredPos, expDampFactor(2.4, dt));
+        }
+      } else if (this.shopTvMode) {
+        // Gentle bounded sinusoidal camera sway with smooth ramp-in + periodic scene cuts
+        if (!this.tvBaseCaptured) {
+          this.tvBasePos.copy(this.camera.position);
+          this.tvBaseLook.copy(this.controls.target);
+          this.tvBaseCaptured = true;
+        }
+        this.tvTimer += dt;
+        const ramp = Math.min(1, this.tvTimer / 1.8);
+        const swayAngle = Math.sin(this.tvTimer * 0.34) * 0.14 * ramp;
+        const offset = this._v1.copy(this.tvBasePos).sub(this.tvBaseLook);
+        offset.applyAxisAngle(this._up, swayAngle);
+        const nextPos = this._v2.copy(this.tvBaseLook).add(offset);
+        const indoorPreset =
+          this.currentPreset === "overview" ||
+          this.currentPreset === "workshop" ||
+          this.currentPreset === "counter" ||
+          this.currentPreset === "lounge";
+        if (indoorPreset) {
+          nextPos.x = Math.max(-5.45, Math.min(5.45, nextPos.x));
+          nextPos.z = Math.max(-15.1, Math.min(-0.55, nextPos.z));
+        }
+        this.camera.position.lerp(nextPos, expDampFactor(4.5, dt));
+        if (this.tvTimer >= 14) {
+          this.tvTimer = 0;
+          this.tvIdx = (this.tvIdx + 1) % SHOP_TV_SEQUENCE.length;
+          this.flyToPreset(SHOP_TV_SEQUENCE[this.tvIdx], 1.55);
         }
       }
-    } else if (this.followActive) {
-      const snap = this.director.getSnapshot();
-      if (snap.activeActorPos) {
-        const tgt = new THREE.Vector3(...snap.activeActorPos);
-        this.controls.target.lerp(tgt, Math.min(1, dt * 3.2));
-        const desiredPos = new THREE.Vector3(
-          Math.max(-5.2, Math.min(5.2, tgt.x * 0.7 + 1.2)),
-          2.25,
-          Math.max(-11.5, Math.min(-1.2, tgt.z + 3.8)),
-        );
-        this.camera.position.lerp(desiredPos, Math.min(1, dt * 1.8));
-      }
-    } else if (this.shopTvMode) {
-      // Gentle bounded sinusoidal camera sway (clamped cleanly inside walls for indoor shots) + periodic scene cuts
-      if (!this.tvBaseCaptured) {
-        this.tvBasePos.copy(this.camera.position);
-        this.tvBaseLook.copy(this.controls.target);
-        this.tvBaseCaptured = true;
-      }
-      this.tvTimer += dt;
-      const swayAngle = Math.sin(this.tvTimer * 0.36) * 0.14;
-      const offset = this.tvBasePos.clone().sub(this.tvBaseLook);
-      offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), swayAngle);
-      const nextPos = this.tvBaseLook.clone().add(offset);
-      const indoorPreset =
-        this.currentPreset === "overview" ||
-        this.currentPreset === "workshop" ||
-        this.currentPreset === "counter" ||
-        this.currentPreset === "lounge";
-      if (indoorPreset) {
-        nextPos.x = Math.max(-5.45, Math.min(5.45, nextPos.x));
-        nextPos.z = Math.max(-15.1, Math.min(-0.55, nextPos.z));
-      }
-      this.camera.position.copy(nextPos);
-      if (this.tvTimer >= 14) {
-        this.tvTimer = 0;
-        this.tvIdx = (this.tvIdx + 1) % SHOP_TV_SEQUENCE.length;
-        this.flyToPreset(SHOP_TV_SEQUENCE[this.tvIdx], 1.6);
-      }
+
+      // Frame-rate independent OrbitControls damping (identical silky glide on 30/60/120/144Hz)
+      const dampRate = this.walkMode ? 7.5 : 5.8;
+      this.controls.dampingFactor = expDampFactor(dampRate, dt);
+      this.controls.update(dt);
+      this.clampOrbitTargetInPlace();
     }
 
-    this.controls.update();
+    // Throttled hover picking (skipped while orbiting/flying/zooming so mouse view never drops frames)
+    this.updateHoverPick(dt);
+
     fx.followSkyCamera(this.camera);
     this.world.updateTagVisibility(this.camera);
     runBeforeHooks(this.camera);
@@ -859,7 +1106,9 @@ export class ShopEngine {
     this.resizeObserver?.disconnect();
     const dom = this.renderer?.domElement;
     if (dom) {
+      dom.removeEventListener("wheel", this.handleWheel, { capture: true });
       dom.removeEventListener("pointermove", this.handlePointerMove);
+      dom.removeEventListener("pointerleave", this.handlePointerLeave);
       dom.removeEventListener("pointerdown", this.handlePointerDown);
       dom.removeEventListener("pointerup", this.handlePointerUp);
       dom.removeEventListener("webglcontextlost", this.handleContextLost);
@@ -869,6 +1118,7 @@ export class ShopEngine {
     window.removeEventListener("keydown", this.handleWalkKeyDown);
     window.removeEventListener("keyup", this.handleWalkKeyUp);
     window.removeEventListener("blur", this.handleWindowBlur);
+    window.removeEventListener("resize", this.handleWindowResize);
     this.controls?.dispose();
     shopSound.dispose();
     this.world?.markDisposed();
