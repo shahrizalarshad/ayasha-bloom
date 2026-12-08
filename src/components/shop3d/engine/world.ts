@@ -9,6 +9,7 @@ import type {
 import type { CustomerEmoteKind, LoungeSeatAnchor, PooledCustomer } from "./customers";
 import type { CarParkingBay, MotoParkingBay, PooledCustomerCar, PooledCustomerMoto, PooledRoadVehicle } from "./traffic";
 import { buildAyamGepukShah } from "./ayamGepukShah";
+import { buildBeachfront } from "./beach";
 import { buildSupercar, type BuiltSupercar } from "./supercar";
 import { buildShopExterior, exteriorSpec, type ShopExteriorStyle } from "./exterior";
 import {
@@ -640,7 +641,8 @@ export function buildShopWorld(
   arch.downpipe({ parent: upperStorey, x: 6.3, y: 3.74, z: -15.9, ry: PI / 2, h: 3.76 });
 
   // ------------------------------------------------------------------ MALAYSIAN TOWN & STREET
-  env.ground({ kind: "asphalt", w: 260, d: 260 });
+  // Asphalt ground ends cleanly at z = 20.2 where the beachfront promenade begins
+  env.ground({ kind: "asphalt", w: 280, d: 152, x: -10, z: -55.8 });
   // Shoplot terrace row leaves exact 24.8m gap [-18.5, +6.3] for Ayam Gepuk Shah (2 lots) + Ayasha Blooms (2 lots)
   town.shoplotRow({ x: -6.1, z: -6.4, units: [{}, { storeys: 3 }], gapFor: { at: 2, w: 24.8 } });
   const ayamGepukShah = buildAyamGepukShah({ x: -12.4, z: -6.4, parent: scene, initialPreset });
@@ -830,13 +832,15 @@ export function buildShopWorld(
   env.sidewalk({ from: [7.55, 3.6], to: [7.55, -50], w: 2.5, h: 0.08, kerb: 1 });
   env.sidewalk({ from: [17.6, 10], to: [17.6, -50], w: 2.5, h: 0.08, kerb: -1 });
   env.sidewalk({ from: [-80, 18.9], to: [60, 18.9], w: 2.6, h: 0.08, kerb: -1 });
-  env.ground({ kind: "paving", w: 140, d: 8, x: -10, z: 24.2, y: 0.015 });
+  // Scenic Malaysian beachfront ("Pantai") directly across the main road (z >= 20.2)
+  const beachfront = buildBeachfront(scene, initialPreset);
   town.shoplotRow({ x: 28.2, z: -16, ry: -PI / 2, units: 4, signOffset: 5 });
   // Offset mosque slightly east of the side-road axis with landscaped greenery framing the backdrop
   town.mosque({ x: 23.5, z: -76 });
   town.apartmentBlock({ x: -30, z: -95, floors: 14, haze: 0.35 });
   town.apartmentBlock({ x: -80, z: -70, floors: 10, ry: 0.5, haze: 0.4, color: "#e9ded6" });
-  town.skyline({ radius: 210, arc: [-180, 180], count: 40, style: "suburb" });
+  // Keep suburban skyline behind & beside the shoplots so the front ocean horizon stays completely open
+  town.skyline({ radius: 210, arc: [-92, 92], count: 24, style: "suburb" });
   // Back-alley landscaped lawn & perimeter wall cleanly west of the side street (x <= 6.15) so the side road stays completely open
   env.ground({ kind: "grass", w: 76, d: 34, x: -31.85, z: -41.5, y: 0.008 });
   const alleyWallMat = mat("#dfd7cc", { roughness: 0.88 });
@@ -854,9 +858,6 @@ export function buildShopWorld(
     [-42, -26],
     [-44, -8],
     [-36, 4.5],
-    [-34, 19.4],
-    [-12, 19.6],
-    [42, 19.4],
     [10, -55],
     [18, -54],
   ].forEach(([x, z], i) => env.tree({ kind: i % 3 === 2 ? "ketapang" : "angsana", x, z, h: 9.2 + (i % 3) }));
@@ -890,8 +891,6 @@ export function buildShopWorld(
     sidePane.position.set(6.12, 6.45, 2.6 - 0.2 - at);
     upperStorey.add(sidePane);
   }
-  env.powerLines({ points: [[-70, 20.3], [-40, 20.3], [-10, 20.3]] });
-  vehicles.parkedRow({ x: -14, z: 24.5, n: 9, seed: 4, gaps: 0.3 });
 
   // Yellow RIDER bay outside the side door
   const yel = mat("#e9c22f", { roughness: 0.7 });
@@ -1456,6 +1455,7 @@ export function buildShopWorld(
     (supercar as BuiltSupercar | null)?.setNight(isNight);
     town.setTownNight(isNight);
     ayamGepukShah.setAtmosphere(preset);
+    beachfront.setAtmosphere(preset);
     for (const lamp of streetLamps) {
       (lamp.userData.lamp as { setNight?: (on: boolean) => void } | undefined)?.setNight?.(isNight);
     }
@@ -1686,6 +1686,9 @@ export function buildShopWorld(
       const baseScale = STATION_ANCHORS[hoverTarget].ringRadius;
       hoverRing.scale.setScalar(baseScale * (1 + Math.sin(time * 3.5) * 0.025));
     }
+
+    // Rolling coastal waves, ocean shimmer & bobbing sampan boats
+    beachfront.update(time, dt);
 
     // Sparkle particles over active assembly / wrapping table
     if (sparklePos) {
