@@ -30,6 +30,12 @@ export type ShopSettings = {
   lead_days: number;
   delivery_fee: number;
   order_note: string | null;
+  /** Mod Cuti (added 15 Dec 2026; undefined until the migration runs). */
+  holiday_mode?: boolean;
+  holiday_start?: string | null;
+  holiday_end?: string | null;
+  holiday_message_en?: string | null;
+  holiday_message_ms?: string | null;
 };
 
 export const DEFAULT_SETTINGS: ShopSettings = {
@@ -44,7 +50,59 @@ export const DEFAULT_SETTINGS: ShopSettings = {
   lead_days: 7,
   delivery_fee: 0,
   order_note: null,
+  holiday_mode: false,
+  holiday_start: null,
+  holiday_end: null,
+  holiday_message_en: null,
+  holiday_message_ms: null,
 };
+
+export type HolidayState = {
+  /** The shop is on holiday today: the catalogue is closed. */
+  active: boolean;
+  /** A holiday is switched on but starts later (show a heads-up to staff). */
+  upcoming: boolean;
+  /** First closed day, if set. */
+  start: string | null;
+  /** Day the shop opens again, if set. */
+  reopen: string | null;
+  /** Staff's own message in the current language, if any. */
+  message: string | null;
+};
+
+/**
+ * Mod Cuti: the holiday is active when the switch is on and `today` (MYT, YYYY-MM-DD)
+ * is on/after `holiday_start` (if set) and before `holiday_end` (the reopen day, if set).
+ * Once the reopen day comes the shop opens by itself, even if staff forget the switch.
+ */
+export function getHolidayState(
+  s: Pick<
+    ShopSettings,
+    | "holiday_mode"
+    | "holiday_start"
+    | "holiday_end"
+    | "holiday_message_en"
+    | "holiday_message_ms"
+  >,
+  today: string,
+  lang: "en" | "ms" = "en",
+): HolidayState {
+  const start = s.holiday_start || null;
+  const reopen = s.holiday_end || null;
+  const on = Boolean(s.holiday_mode) && (!reopen || today < reopen);
+  const started = !start || today >= start;
+  const raw =
+    lang === "ms"
+      ? s.holiday_message_ms || s.holiday_message_en
+      : s.holiday_message_en || s.holiday_message_ms;
+  return {
+    active: on && started,
+    upcoming: on && !started,
+    start,
+    reopen,
+    message: raw?.trim() || null,
+  };
+}
 
 /** URL awam untuk fail dalam bucket "produk". */
 export function publicImageUrl(path: string | null | undefined): string | null {
@@ -78,7 +136,8 @@ export function findEarliestAvailableDate(
   maxDate: string,
   blockedDates: Iterable<string>,
 ): string | null {
-  const blocked = blockedDates instanceof Set ? blockedDates : new Set(blockedDates);
+  const blocked =
+    blockedDates instanceof Set ? blockedDates : new Set(blockedDates);
   let cursor = minDate;
   for (let i = 0; i <= 180; i++) {
     if (cursor > maxDate) return null;
@@ -141,7 +200,9 @@ export type ProductAuditMeta = {
 };
 
 /** Metadata saiz anggaran & nota add-on berdasarkan nama atau slug produk. */
-export function getProductAuditMeta(product: Pick<Product, "name" | "slug">): ProductAuditMeta {
+export function getProductAuditMeta(
+  product: Pick<Product, "name" | "slug">,
+): ProductAuditMeta {
   const text = `${product.slug ?? ""} ${product.name ?? ""}`.toLowerCase();
   const isBox = text.includes("box") || text.includes("kotak");
   const isThumbelina = text.includes("thumb");
@@ -281,13 +342,18 @@ export function readImage(
 }
 
 /** Meta description for a product page: what it is, that it never wilts, price, and how to get it. */
-export function productMetaDescription(p: Pick<Product, "name" | "description" | "price" | "price_from">): string {
+export function productMetaDescription(
+  p: Pick<Product, "name" | "description" | "price" | "price_from">,
+): string {
   const price = `${p.price_from ? "From " : ""}RM${Number(p.price) % 1 === 0 ? Number(p.price).toFixed(0) : Number(p.price).toFixed(2)}`;
   const desc = (p.description ?? "").replace(/\s+/g, " ").trim();
   const base = `${p.name}: everlasting brick flowers hand-built in Bangi that never wilt. ${price}.`;
   const tail = " Pickup in Bangi / Putrajaya or Lalamove delivery.";
   const room = 300 - base.length - tail.length - 1;
-  const middle = desc && room > 40 ? ` ${desc.length > room ? `${desc.slice(0, room - 1).trimEnd()}…` : desc}` : "";
+  const middle =
+    desc && room > 40
+      ? ` ${desc.length > room ? `${desc.slice(0, room - 1).trimEnd()}…` : desc}`
+      : "";
   return `${base}${middle}${tail}`;
 }
 
@@ -302,7 +368,8 @@ export function productJsonLd(
     "@context": "https://schema.org",
     "@type": "Product",
     name: p.name,
-    description: p.description ?? `${p.name}, everlasting brick flowers by Ayasha Blooms.`,
+    description:
+      p.description ?? `${p.name}, everlasting brick flowers by Ayasha Blooms.`,
     url,
     ...(img && { image: [img] }),
     brand: { "@type": "Brand", name: "Ayasha Blooms" },
@@ -312,8 +379,14 @@ export function productJsonLd(
       url,
       priceCurrency: "MYR",
       price: Number(p.price).toFixed(2),
-      availability: acceptingOrders ? "https://schema.org/PreOrder" : "https://schema.org/OutOfStock",
-      seller: { "@type": "Organization", name: "Ayasha Blooms", url: PUBLIC_SITE_URL },
+      availability: acceptingOrders
+        ? "https://schema.org/PreOrder"
+        : "https://schema.org/OutOfStock",
+      seller: {
+        "@type": "Organization",
+        name: "Ayasha Blooms",
+        url: PUBLIC_SITE_URL,
+      },
     },
   };
   return JSON.stringify(data).replace(/</g, "\\u003c");

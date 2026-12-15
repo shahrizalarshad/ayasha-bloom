@@ -28,6 +28,13 @@ export async function saveSettings(_prev: ActionResult, formData: FormData): Pro
   if (lead === null) return { error: e.errLead };
   if (deposit === null) return { error: e.errDeposit };
   if (fee === null) return { error: e.errFee };
+  const isoDate = (key: string) => {
+    const v = text(formData, key);
+    return v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+  };
+  const holidayStart = isoDate("holiday_start");
+  const holidayEnd = isoDate("holiday_end");
+  if (holidayStart && holidayEnd && holidayEnd <= holidayStart) return { error: t.holiday.errDates };
   const phoneRaw = text(formData, "whatsapp_phone");
   const qr = readImage(formData.get("duitnow_qr"), t.productForm);
   if (qr && "error" in qr) return { error: qr.error };
@@ -45,6 +52,14 @@ export async function saveSettings(_prev: ActionResult, formData: FormData): Pro
     delivery_fee: fee,
     order_note: text(formData, "order_note"),
   };
+  // Mod Cuti fields are only in the form once the migration has run (see settings page).
+  if (formData.has("holiday_present")) {
+    row.holiday_mode = formData.get("holiday_mode") === "on";
+    row.holiday_start = holidayStart;
+    row.holiday_end = holidayEnd;
+    row.holiday_message_en = text(formData, "holiday_message_en");
+    row.holiday_message_ms = text(formData, "holiday_message_ms");
+  }
 
   if (qr) {
     const { data: current } = await supabase.from("shop_settings").select("duitnow_qr_path").eq("id", 1).single();
@@ -59,6 +74,7 @@ export async function saveSettings(_prev: ActionResult, formData: FormData): Pro
   const { error } = await supabase.from("shop_settings").update(row).eq("id", 1);
   if (error) return { error: error.message };
   revalidatePath("/settings");
+  revalidatePath("/", "layout");
   revalidatePath("/catalog", "layout");
   return { ok: e.saved, ts: Date.now() };
 }
