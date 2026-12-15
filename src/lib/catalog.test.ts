@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  getHolidayState,
   WRAP_COLORS,
   addDays,
   catalogIgDmTemplate,
@@ -38,10 +39,20 @@ describe("depositAmount", () => {
 
 describe("findEarliestAvailableDate", () => {
   it("langkau tarikh tutup dan penuh", () => {
-    expect(findEarliestAvailableDate("2026-11-25", "2026-12-05", ["2026-11-25", "2026-11-26"])).toBe("2026-11-27");
+    expect(
+      findEarliestAvailableDate("2026-11-25", "2026-12-05", [
+        "2026-11-25",
+        "2026-11-26",
+      ]),
+    ).toBe("2026-11-27");
   });
   it("pulangkan null jika semua tarikh penuh", () => {
-    expect(findEarliestAvailableDate("2026-11-25", "2026-11-26", ["2026-11-25", "2026-11-26"])).toBeNull();
+    expect(
+      findEarliestAvailableDate("2026-11-25", "2026-11-26", [
+        "2026-11-25",
+        "2026-11-26",
+      ]),
+    ).toBeNull();
   });
 });
 
@@ -57,33 +68,57 @@ describe("catalogue audit helpers", () => {
   });
 
   it("mengembalikan saiz anggaran dan nota add-on tepat untuk semua 7 produk", () => {
-    expect(getProductAuditMeta({ name: "Peony Bouquet", slug: "flower-bouquet" })).toEqual({
+    expect(
+      getProductAuditMeta({ name: "Peony Bouquet", slug: "flower-bouquet" }),
+    ).toEqual({
       kind: "bouquet",
       sizeCm: "~35 cm",
       hasPlushieNote: false,
       isThumbelina: false,
     });
-    expect(getProductAuditMeta({ name: "Orchid Bouquet", slug: "pink-bouquet" }).sizeCm).toBe("~35 cm");
-    expect(getProductAuditMeta({ name: "Sunflower / Wildflower Bouquet", slug: "wild-flower-bouquet" }).sizeCm).toBe("~35 cm");
-    expect(getProductAuditMeta({ name: "Thumbelina Bouquet", slug: "thumbelina-bouquet" })).toEqual({
+    expect(
+      getProductAuditMeta({ name: "Orchid Bouquet", slug: "pink-bouquet" })
+        .sizeCm,
+    ).toBe("~35 cm");
+    expect(
+      getProductAuditMeta({
+        name: "Sunflower / Wildflower Bouquet",
+        slug: "wild-flower-bouquet",
+      }).sizeCm,
+    ).toBe("~35 cm");
+    expect(
+      getProductAuditMeta({
+        name: "Thumbelina Bouquet",
+        slug: "thumbelina-bouquet",
+      }),
+    ).toEqual({
       kind: "bouquet",
       sizeCm: "~45 cm",
       hasPlushieNote: true,
       isThumbelina: true,
     });
-    expect(getProductAuditMeta({ name: "Rose Bouquet", slug: "rose-bouquet" })).toEqual({
+    expect(
+      getProductAuditMeta({ name: "Rose Bouquet", slug: "rose-bouquet" }),
+    ).toEqual({
       kind: "bouquet",
       sizeCm: "~35 cm",
       hasPlushieNote: true,
       isThumbelina: false,
     });
-    expect(getProductAuditMeta({ name: "Wild Flower Box", slug: "wild-flower-box" })).toEqual({
+    expect(
+      getProductAuditMeta({ name: "Wild Flower Box", slug: "wild-flower-box" }),
+    ).toEqual({
       kind: "box",
       sizeCm: "~18 × 22 cm",
       hasPlushieNote: false,
       isThumbelina: false,
     });
-    expect(getProductAuditMeta({ name: "Petite Flower Box", slug: "petite-flower-box" })).toEqual({
+    expect(
+      getProductAuditMeta({
+        name: "Petite Flower Box",
+        slug: "petite-flower-box",
+      }),
+    ).toEqual({
       kind: "box",
       sizeCm: "~15 × 18 cm",
       hasPlushieNote: false,
@@ -106,15 +141,21 @@ describe("catalogue audit helpers", () => {
     expect(waEn).toContain("at least 7 days from today");
     expect(waEn).toContain("Free wish card included");
     expect(waEn).not.toContain("wish card message");
-    expect(catalogWhatsAppMessage("X", "RM1", "en", 3)).toContain("at least 3 days");
-    expect(catalogWhatsAppMessage("X", "RM1", "en", 0)).toContain("Date needed: ");
+    expect(catalogWhatsAppMessage("X", "RM1", "en", 3)).toContain(
+      "at least 3 days",
+    );
+    expect(catalogWhatsAppMessage("X", "RM1", "en", 0)).toContain(
+      "Date needed: ",
+    );
 
     const igMs = catalogIgDmTemplate("Thumbelina Bouquet", "RM249.00", "ms");
     expect(igMs).toContain("@ayasha.blooms");
     expect(igMs).toContain("Thumbelina Bouquet (RM249.00)");
 
     expect(customOrderWhatsAppMessage("en")).toContain("custom brick flower");
-    expect(customOrderWhatsAppMessage("ms")).toContain("custom order bunga blok");
+    expect(customOrderWhatsAppMessage("ms")).toContain(
+      "custom order bunga blok",
+    );
   });
 });
 
@@ -135,7 +176,13 @@ describe("catalogue product SEO", () => {
     expect(d).toContain("RM100");
     expect(d).toContain("Lalamove");
     expect(d.length).toBeLessThanOrEqual(300);
-    expect(productMetaDescription({ ...p, price_from: true, description: "x".repeat(800) }).length).toBeLessThanOrEqual(300);
+    expect(
+      productMetaDescription({
+        ...p,
+        price_from: true,
+        description: "x".repeat(800),
+      }).length,
+    ).toBeLessThanOrEqual(300);
   });
 
   it("JSON-LD is a pre-order Product in MYR and cannot close the script tag", () => {
@@ -147,7 +194,9 @@ describe("catalogue product SEO", () => {
     expect(data.offers.priceCurrency).toBe("MYR");
     expect(data.offers.price).toBe("100.00");
     expect(data.offers.availability).toBe("https://schema.org/PreOrder");
-    expect(JSON.parse(productJsonLd(p, false)).offers.availability).toBe("https://schema.org/OutOfStock");
+    expect(JSON.parse(productJsonLd(p, false)).offers.availability).toBe(
+      "https://schema.org/OutOfStock",
+    );
   });
 });
 
@@ -161,6 +210,82 @@ describe("magazine plate helpers", () => {
     expect(plateBandWord("Bouquet")).toBe("Blooms");
   });
   it("roman numerals", () => {
-    expect([1, 2, 3, 4, 5, 9, 12].map(toRoman)).toEqual(["I", "II", "III", "IV", "V", "IX", "XII"]);
+    expect([1, 2, 3, 4, 5, 9, 12].map(toRoman)).toEqual([
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V",
+      "IX",
+      "XII",
+    ]);
+  });
+});
+
+describe("getHolidayState (Mod Cuti)", () => {
+  const base = {
+    holiday_mode: true,
+    holiday_start: null,
+    holiday_end: null,
+    holiday_message_en: null,
+    holiday_message_ms: null,
+  };
+
+  it("is off when the switch is off, whatever the dates", () => {
+    const h = getHolidayState(
+      {
+        ...base,
+        holiday_mode: false,
+        holiday_start: "2026-12-01",
+        holiday_end: "2027-01-01",
+      },
+      "2026-12-15",
+    );
+    expect(h.active).toBe(false);
+    expect(h.upcoming).toBe(false);
+  });
+
+  it("is active with no dates until switched off", () => {
+    expect(getHolidayState(base, "2026-12-15").active).toBe(true);
+  });
+
+  it("waits for the start day, then closes, then reopens by itself", () => {
+    const s = {
+      ...base,
+      holiday_start: "2026-12-20",
+      holiday_end: "2027-01-02",
+    };
+    expect(getHolidayState(s, "2026-12-19")).toMatchObject({
+      active: false,
+      upcoming: true,
+    });
+    expect(getHolidayState(s, "2026-12-20")).toMatchObject({
+      active: true,
+      upcoming: false,
+      reopen: "2027-01-02",
+    });
+    expect(getHolidayState(s, "2027-01-01").active).toBe(true);
+    expect(getHolidayState(s, "2027-01-02")).toMatchObject({
+      active: false,
+      upcoming: false,
+    });
+  });
+
+  it("picks the message in the page language and falls back to the other one", () => {
+    const s = {
+      ...base,
+      holiday_message_en: " Back soon ",
+      holiday_message_ms: "Kami bercuti",
+    };
+    expect(getHolidayState(s, "2026-12-15", "en").message).toBe("Back soon");
+    expect(getHolidayState(s, "2026-12-15", "ms").message).toBe("Kami bercuti");
+    expect(
+      getHolidayState(
+        { ...base, holiday_message_en: "Back soon" },
+        "2026-12-15",
+        "ms",
+      ).message,
+    ).toBe("Back soon");
+    expect(getHolidayState(base, "2026-12-15").message).toBeNull();
   });
 });

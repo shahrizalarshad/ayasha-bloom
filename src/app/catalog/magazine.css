@@ -916,3 +916,22 @@
     transition: none;
   }
 }
+
+/* MOD CUTI (holiday page) */
+.mag .m-holiday {
+  padding: 60px 0 40px;
+}
+.mag .m-holiday h1 {
+  font-size: clamp(42px, 7.5vw, 88px);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  line-height: 0.95;
+}
+.mag .m-holiday > p {
+  max-width: 46ch;
+  margin: 22px auto 0;
+}
+.mag .m-holiday .m-actions {
+  justify-content: center;
+  flex-wrap: wrap;
+}

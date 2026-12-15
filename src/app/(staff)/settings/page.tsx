@@ -23,7 +23,9 @@ export default async function SettingsPage() {
   return (
     <div className="max-w-3xl space-y-6">
       <h1 className="font-serif text-[32px] leading-none font-semibold">{st.title}</h1>
-      <SettingsForm action={saveSettings} settings={settings} qrUrl={publicImageUrl(settings.duitnow_qr_path)} />
+      <SettingsForm action={saveSettings} settings={settings} qrUrl={publicImageUrl(settings.duitnow_qr_path)}
+        holidayReady={data ? "holiday_mode" in data : false}
+      />
 
       <section className="card">
         <h2 className="section-title">{st.closedTitle}</h2>

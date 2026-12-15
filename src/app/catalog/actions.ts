@@ -1,7 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { FULFILMENTS } from "@/lib/orders";
+import { DEFAULT_SETTINGS, getHolidayState, type ShopSettings } from "@/lib/catalog";
+import { FULFILMENTS, todayMY } from "@/lib/orders";
 import { translateDbError } from "@/lib/i18n/dict";
 import { getT } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
@@ -24,6 +25,11 @@ export async function submitPublicOrder(
   if (!get("due_date")) return { error: e.errDate };
 
   const supabase = await createClient();
+  // Mod Cuti: no orders while the shop is on holiday (the catalogue page is closed too).
+  const { data: s } = await supabase.from("shop_settings").select("*").eq("id", 1).maybeSingle();
+  if (getHolidayState({ ...DEFAULT_SETTINGS, ...(s ?? {}) } as ShopSettings, todayMY(), lang).active) {
+    return { error: t.catalog.closed };
+  }
   const { data, error } = await supabase
     .rpc("submit_public_order", {
       p_product_id: productId,
